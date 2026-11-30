@@ -5777,5 +5777,53 @@
    }
   },
   "img": "images/lookalikes/g139.jpg"
+ },
+ {
+  "id": "g140",
+  "kanji": [
+   "権",
+   "確"
+  ],
+  "tips": {
+   "権": "authority (ケン): TREE 木 on the left; over the turkey 隹 a slash and two flat bars stick up like horns",
+   "確": "confirm / certain (カク, たしか): STONE 石 (with a box 口) on the left; over the turkey 隹 a dot and a hooked lid 冖 like a hard hat"
+  },
+  "scene": "On the left a proud turkey king perches on a tree branch, tall horns sticking up from its head, pecking a small plastic doll at the foot of the tree; on the right a crane wearing a construction hard hat stands on a big stone block and hammers a cactus with its beak, inspecting it.",
+  "contrast": "Authority: a tree and horns sticking up · confirm: a stone and a hard-hat lid on top",
+  "mn": {
+   "権": {
+    "feature": "A tree (木) on the left, and a slash with two flat bars sticking up over the turkey like horns.",
+    "label": "tree + horns",
+    "strokes": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hook": "AUTHORITY: the turkey king rules from his tree, horns raised high; Ken doll sues for his rights and gets pecked.",
+    "picture": "A proud turkey with tall horns perched on a tree branch like a king, pecking a small blond plastic doll at the foot of the tree.",
+    "img": "images/lookalikes/g140_6a29.jpg"
+   },
+   "確": {
+    "feature": "A stone (石, with a box) on the left, and a dot with a hooked lid (冖) on the turkey like a hard hat.",
+    "label": "stone + hard hat",
+    "strokes": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6
+    ],
+    "hook": "CONFIRM: the crane puts on a hard hat, stands on the stone and hammers the Cactus to confirm it's fixed.",
+    "picture": "A crane bird wearing a yellow construction hard hat standing on a big stone block, hammering a cactus with its beak, inspecting it.",
+    "img": "images/lookalikes/g140_78ba.jpg"
+   }
+  },
+  "img": "images/lookalikes/g140.jpg"
  }
 ]
