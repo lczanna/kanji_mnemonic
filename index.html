@@ -1906,7 +1906,7 @@ function todayHtml() {
         ${studyBtns}
         ${EXAM.qr.length ? `<button class="btn" id="go-practice"><span class="label"><b><span lang="ja">試験練習</span> Extra exam practice</b><small class="muted">${practiceN ? `Today's ${practiceN} item${practiceN > 1 ? 's are' : ' is'} already in Study` : "Today's share is done"} · tap for more listening &amp; reading</small></span><span class="count num">+4</span></button>` : ''}
         ${listenN >= 5 ? `<button class="btn" id="go-listen"><span class="label"><b><span lang="ja">聴解</span> Listening drill</b><small class="muted">20 words and sentences you've studied, by ear only</small></span><span class="count num">▶</span></button>` : ''}
-        ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b><span lang="ja">活用</span> Conjugation drill</b><small class="muted">20 questions on verbs you've studied (passive, causative, potential, volitional, commands, conditionals) and grammar words (動詞, 他動詞, 尊敬語). Weak ones come up more.</small></span><span class="count num">▶</span></button>` : ''}
+        ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b><span lang="ja">活用</span> Conjugation drill</b><small class="muted">20 questions on verbs you've studied (passive, causative, potential, volitional, commands, conditionals) which form fits a sentence, and grammar words (動詞, 他動詞, 尊敬語). Weak ones come up more.</small></span><span class="count num">▶</span></button>` : ''}
         ${!mockDue() && (EXAM.mocks || []).length ? mockBtn() : ''}
         ${extra.length ? `<button class="btn" id="go-extra"><span class="label"><b>Learn 5 more</b><small class="muted">${extraLabel(extra)}, most useful first. Tomorrow's plan counts them.</small></span><span class="count num">+${extra.length}</span></button>` : ''}
         ${triageLeft && !triageFirst ? triageBtn('btn', 'Mark kanji you already know', 'One quick pass. Known kanji also unlock their words.') : ''}
@@ -2604,6 +2604,93 @@ function termHtml(w, r, key) {
   return parts.map(p => kan(p) ? rubyHtml(p, m[++g]) : esc(p)).join('');
 }
 const formName = f => termHtml(CONJ_FORMS[f].jp, CONJ_FORMS[f].r, f);
+// When to use each form: a sentence with a blank, the verb, and four of its forms; only one is grammatical there.
+// [id, verb, form, sentence (漢字《よみ》 marks readings), English, the clue, the other three forms offered]
+const CONJ_USE = [
+  ['u01', '叱る', 'pass', '子《こ》どものころ、よく父《ちち》に（　）ことがあった。', 'As a child, I often got scolded by my father.', '父に + I am the one scolded: the passive (〜られる). The person doing it takes に.', ['caus', 'cp', 'pot']],
+  ['u02', '踏む', 'pass', '電車《でんしゃ》の中《なか》で、よく足《あし》を（　）。', 'On the train, people often step on my foot.', 'Someone does it to MY foot (足を + passive): the "it happened to me" passive.', ['cp', 'pot', 'vol']],
+  ['u03', '盗む', 'pass', 'この町《まち》では、自転車《じてんしゃ》がよく（　）そうだ。', 'I hear bikes often get stolen in this town.', 'The bike receives the action and nobody is named: passive.', ['caus', 'cp', 'vol']],
+  ['u04', '呼ぶ', 'pass', '名前《なまえ》を（　）まで、ここで待《ま》っていてください。', 'Please wait here until your name is called.', 'Your name is called by someone else: passive.', ['caus', 'cp', 'vol']],
+  ['u05', '降る', 'pass', '傘《かさ》がない日《ひ》に限《かぎ》って、雨《あめ》に（　）。', 'It\'s always on days I have no umbrella that I get rained on.', '雨に + the passive of a verb with no object: something annoying happened to you (迷惑の受身).', ['caus', 'pot', 'vol']],
+  ['u06', '使う', 'pass', 'この言葉《ことば》は、若《わか》い人《ひと》の間《あいだ》でよく（　）。', 'This word is often used among young people.', 'The word is the thing being used: passive.', ['caus', 'cp', 'vol']],
+  ['u07', '食べる', 'caus', '母《はは》は子《こ》どもに野菜《やさい》を（　）。', 'Mother makes the children eat vegetables.', 'Mother は + children に + を: she makes someone else do it, the causative (〜させる).', ['pass', 'cp', 'vol']],
+  ['u08', '書く', 'caus', '先生《せんせい》は学生《がくせい》に毎週《まいしゅう》作文《さくぶん》を（　）。', 'The teacher has the students write an essay every week.', 'The teacher makes the students write: causative. (The students would say 書かされる.)', ['pass', 'cp', 'pot']],
+  ['u09', '待つ', 'caus', '彼《かれ》はいつも約束《やくそく》に遅《おく》れて、友《とも》だちを（　）。', 'He\'s always late and keeps his friends waiting.', 'He makes his friends wait (友だちを): causative.', ['pass', 'cp', 'vol']],
+  ['u10', '笑う', 'caus', '田中《たなか》さんは、みんなを（　）のが上手《じょうず》だ。', 'Tanaka is good at making everyone laugh.', 'He makes everyone laugh (みんなを): causative.', ['pass', 'cp', 'vol']],
+  ['u11', '泣く', 'caus', '弟《おとうと》を（　）のは、もうやめなさい。', 'Stop making your little brother cry.', 'You make him cry (弟を): causative.', ['pass', 'cp', 'vol']],
+  ['u12', '習う', 'caus', '娘《むすめ》にピアノを（　）つもりだ。', 'I plan to have my daughter take piano lessons.', 'I let / make my daughter learn (娘に): causative.', ['pass', 'cp', 'vol']],
+  ['u13', '飲む', 'cp', 'お酒《さけ》が苦手《にがて》なのに、飲《の》み会《かい》でいつも先輩《せんぱい》に（　）。', 'I\'m bad with alcohol, but at parties my seniors always make me drink.', 'I don\'t want to, but 先輩に makes me: causative-passive (〜させられる / 〜される), "be made to".', ['caus', 'pass', 'vol']],
+  ['u14', '待つ', 'cp', 'あの病院《びょういん》では、いつも二時間《にじかん》も（　）。', 'At that hospital, you\'re always made to wait two hours.', 'You\'re made to wait, against your will: 待たされる.', ['pass', 'pot', 'vol']],
+  ['u15', '片付ける', 'cp', '寝《ね》る前《まえ》に、いつも母《はは》に部屋《へや》を（　）のが嫌《いや》だった。', 'I hated always being made to tidy my room by my mother before bed.', 'Mother makes me, and I hated it: causative-passive.', ['caus', 'pass', 'vol']],
+  ['u16', '歌う', 'cp', 'カラオケに行《い》くと、いつも部長《ぶちょう》に（　）。', 'Whenever we go to karaoke, the manager always makes me sing.', '部長に + I\'m made to sing: causative-passive.', ['pass', 'pot', 'vol']],
+  ['u17', '書く', 'cp', 'この授業《じゅぎょう》では、学生《がくせい》は毎週《まいしゅう》先生《せんせい》にレポートを（　）。', 'In this class, the teacher makes the students write a report every week.', 'The students are made to write by the teacher (先生に): causative-passive.', ['caus', 'pot', 'vol']],
+  ['u18', '泳ぐ', 'pot', '弟《おとうと》は五歳《ごさい》なのに、もう（　）。', 'My brother is only five but can already swim.', 'An ability, "can": the potential (〜える / 〜られる).', ['pass', 'caus', 'vol']],
+  ['u19', '読む', 'pot', '漢字《かんじ》を勉強《べんきょう》して、新聞《しんぶん》が（　）ようになった。', 'I studied kanji and became able to read the newspaper.', '〜ようになった "came to be able", and the object takes が: potential.', ['caus', 'vol', 'imp']],
+  ['u20', '来る', 'pot', '明日《あした》のパーティー、（　）？', 'Can you come to the party tomorrow?', 'Asking if someone CAN come: potential 来られる (こられる).', ['vol', 'caus', 'imp']],
+  ['u21', '食べる', 'pot', '辛《から》いものも（　）けど、あまり好《す》きじゃない。', 'I can eat spicy food, but I don\'t really like it.', '"Can eat, but don\'t like": potential.', ['caus', 'cp', 'vol']],
+  ['u22', '話す', 'pot', '日本語《にほんご》が少《すこ》し（　）。', 'I can speak a little Japanese.', 'Ability, with が marking the language: potential.', ['caus', 'vol', 'imp']],
+  ['u23', '寝る', 'pot', 'この部屋《へや》は静《しず》かで、よく（　）。', 'This room is quiet; I can sleep well.', '"Can sleep well": potential 寝られる.', ['caus', 'cp', 'imp']],
+  ['u24', '走る', 'vol', '明日《あした》から、毎朝《まいあさ》（　）と思《おも》っています。', 'I\'m thinking of running every morning from tomorrow.', 'Volitional + と思う: "I\'m thinking of doing".', ['imp', 'te', 'masu']],
+  ['u25', '行く', 'vol', '疲《つか》れたね。そろそろ（　）か。', 'We\'re tired, huh. Shall we get going?', 'Suggesting doing it together (〜か = shall we?): volitional.', ['imp', 'ba', 'te']],
+  ['u26', '出る', 'vol', '家《いえ》を（　）としたとき、電話《でんわ》が鳴《な》った。', 'Just as I was about to leave the house, the phone rang.', 'Volitional + とする: "be about to / try to".', ['imp', 'ba', 'pot']],
+  ['u27', '買う', 'vol', '新《あたら》しいパソコンを（　）かどうか、まだ迷《まよ》っている。', 'I\'m still unsure whether to buy a new computer.', '"Whether to (do it)": volitional + かどうか.', ['imp', 'ba', 'te']],
+  ['u28', '覚える', 'vol', '毎日《まいにち》十個《じゅっこ》ずつ単語《たんご》を（　）と決《き》めた。', 'I decided I\'d memorize ten words a day.', 'Your own intention, "I\'ll do it": volitional + と.', ['imp', 'te', 'masu']],
+  ['u29', '止まる', 'imp', '交差点《こうさてん》の前《まえ》に「（　）」と書《か》いてある。', 'In front of the intersection, it says "STOP".', 'Road signs give orders: the command form.', ['vol', 'ba', 'nai']],
+  ['u30', '急ぐ', 'imp', '「早《はや》く（　）！」と、父《ちち》は怒《おこ》って命令《めいれい》した。', '"Hurry up!" my father ordered angrily.', 'An angry order (命令した): the command form, blunt and rude.', ['vol', 'ba', 'pot']],
+  ['u31', '寝る', 'imp', '父《ちち》に「早《はや》く（　）」と命令《めいれい》された。', 'My father ordered me to go to bed.', 'Quoting an order (命令された): command form 寝ろ.', ['vol', 'ba', 'pot']],
+  ['u32', '来る', 'imp', '「こっちへ（　）！」と警官《けいかん》が命令《めいれい》した。', '"Come here!" the police officer ordered.', 'An order: 来い (こい), the command of 来る.', ['vol', 'ba', 'pot']],
+  ['u33', '走る', 'imp', 'コーチが「もっと速《はや》く（　）！」と命令《めいれい》した。', 'The coach ordered "Run faster!"', 'An order from a coach: command form.', ['vol', 'ba', 'pot']],
+  ['u34', '押す', 'ba', 'このボタンを（　）、ドアが開《ひら》きます。', 'If you press this button, the door opens.', 'A condition and what always follows: ば.', ['vol', 'pot', 'imp']],
+  ['u35', 'する', 'ba', '毎日《まいにち》練習《れんしゅう》（　）、上手《じょうず》になりますよ。', 'If you practice every day, you\'ll get good.', 'Condition → result (advice): ば, すれば.', ['vol', 'pot', 'imp']],
+  ['u36', '急ぐ', 'ba', '今《いま》（　）、まだ電車《でんしゃ》に間《ま》に合《あ》う。', 'If you hurry now, you can still make the train.', 'If X, then Y: ば.', ['vol', 'pot', 'imp']],
+  ['u37', '読む', 'ba', 'この本《ほん》は（　）読《よ》むほど面白《おもしろ》くなる。', 'The more you read this book, the more interesting it gets.', '〜ば〜ほど: "the more … the more".', ['tara', 'te', 'pot']],
+  ['u38', '聞く', 'ba', 'わからないときは、先生《せんせい》に（　）いい。', 'When you don\'t understand, you just need to ask the teacher.', '〜ばいい: "you just need to / you should".', ['vol', 'pot', 'imp']],
+  ['u39', '着く', 'tara', '駅《えき》に（　）、電話《でんわ》してください。', 'When you get to the station, please call me.', 'Once X happens, then do Y, and a request follows: たら. ば can\'t be followed by a request after an action like this.', ['ba', 'ta', 'vol']],
+  ['u40', '開ける', 'tara', '窓《まど》を（　）、富士山《ふじさん》が見《み》えた。', 'When I opened the window, I could see Mt Fuji.', '〜たら〜た: "when I did X, I found Y" (a discovery). ば can\'t report a past fact.', ['ba', 'vol', 'nai']],
+  ['u41', '帰る', 'tara', '家《いえ》に（　）、すぐ手《て》を洗《あら》いなさい。', 'As soon as you get home, wash your hands.', 'After X, do Y (an instruction follows): たら.', ['ba', 'vol', 'nai']],
+  ['u42', '出る', 'tara', '大学《だいがく》を（　）、日本《にほん》で働《はたら》きたい。', 'After I graduate from university, I want to work in Japan.', 'Once X is done, then Y (your wish): たら.', ['ba', 'vol', 'nai']],
+  ['u43', '飲む', 'tara', 'この薬《くすり》を（　）、すぐに眠《ねむ》くなった。', 'When I took this medicine, I got sleepy right away.', '〜たら〜た: what happened after X. ば can\'t report a past fact.', ['ba', 'vol', 'nai']],
+  ['u44', '起きる', 'tara', '朝《あさ》（　）、もう十時《じゅうじ》だった。', 'When I woke up, it was already ten.', '〜たら〜た: a discovery on doing X.', ['ba', 'vol', 'nai']],
+  ['u45', '開ける', 'te', '窓《まど》を（　）もいいですか。', 'May I open the window?', '〜てもいい "may I": て-form.', ['ta', 'tara', 'nai']],
+  ['u46', '書く', 'te', 'ここに名前《なまえ》を（　）ください。', 'Please write your name here.', '〜てください "please": て-form.', ['ta', 'nai', 'vol']],
+  ['u47', '置く', 'te', '机《つくえ》の上《うえ》に本《ほん》が（　）ある。', 'Some books have been put on the desk.', '〜てある: left in a state someone made. て-form.', ['ta', 'nai', 'pass']],
+  ['u48', '忘れる', 'te', '傘《かさ》を電車《でんしゃ》に（　）しまった。', 'I left my umbrella on the train (oops).', '〜てしまう: done, and regretted. て-form.', ['ta', 'tara', 'nai']],
+  ['u49', '触る', 'nai', 'この絵《え》に（　）でください。', 'Please don\'t touch this painting.', '〜ないでください "please don\'t": ない-form.', ['te', 'ta', 'pass']],
+  ['u50', '行く', 'nai', '熱《ねつ》があるなら、学校《がっこう》に（　）ほうがいい。', 'If you have a fever, you\'d better not go to school.', '〜ないほうがいい "you\'d better not": ない-form.', ['te', 'vol', 'masu']],
+  ['u51', '払う', 'nai', '家賃《やちん》を（　）と、部屋《へや》を出《で》なければならない。', 'If you don\'t pay the rent, you have to leave the apartment.', '"If you don\'t": ない-form + と.', ['ta', 'te', 'pot']],
+  ['u52', '食べる', 'ta', '納豆《なっとう》を（　）ことがありますか。', 'Have you ever eaten natto?', '〜たことがある "have you ever": た-form.', ['te', 'masu', 'vol']],
+  ['u53', '休む', 'ta', '疲《つか》れているなら、少《すこ》し（　）ほうがいいよ。', 'If you\'re tired, you should rest a little.', '〜たほうがいい "you should" (advice): た-form.', ['te', 'masu', 'vol']],
+  ['u54', '見る', 'ta', 'その映画《えいが》を（　）後《あと》で、ご飯《はん》を食《た》べに行《い》った。', 'After watching that movie, we went out to eat.', '〜た後で "after doing": た-form.', ['te', 'masu', 'nai']],
+];
+const USE_BY = Object.fromEntries(CONJ_USE.map(u => [u[0], u]));
+// When each form is used, shown after every drill question on that form.
+const CONJ_WHEN = {
+  pass: 'Passive: the subject receives the action; the doer takes に (先生に叱られる). Also "it happened to me", often annoying: 雨に降られる, 足を踏まれる.',
+  caus: 'Causative: make or let someone do it. The doer takes に or を (子どもに野菜を食べさせる). 〜させてください = let me do it.',
+  cp: 'Causative-passive: you are MADE to do it, usually unwillingly (先輩に飲まされる). Godan: 〜される (書かされる); す-verbs and ichidan: 〜させられる.',
+  pot: 'Potential: can do it. The object often takes が (日本語が話せる). Watch for 〜ようになる "came to be able".',
+  vol: 'Volitional: let\'s / I\'ll. + と思う "thinking of doing", + とする "about to / try to", + か "shall we?".',
+  imp: 'Command: blunt orders. Signs (止まれ), shouting, coaches, quoting an order (〜と命令された). Don\'t use it to people you speak politely to.',
+  ba: 'ば: if X, then (always / naturally) Y. General rules, advice (〜ばいい), 〜ば〜ほど "the more…". Not followed by a request after an action, and never for a past fact.',
+  tara: 'たら: once X happens, then Y. Fits requests and wishes after it (着いたら電話して), and 〜たら〜た "when I did X, I found Y".',
+  te: 'て-form: links actions, and goes with ください, もいい, いる, ある, しまう, おく, みる.',
+  nai: 'ない-form: not. Goes with でください "please don\'t", ほうがいい "better not", と / ければ "if not".',
+  ta: 'た-form: past. Goes with ことがある "have ever", ほうがいい "should", 後で "after".',
+  masu: 'ます-form: polite.',
+};
+// A sentence with readings (漢字《よみ》): hiragana only over kanji you don't know well yet.
+const readHtml = s => s.split(/([㐀-鿿々]+)《([^》]+)》/).map((p, i, a) => i % 3 === 1 ? (hasUnknownKanji(p) ? rubyHtml(p, a[i + 1]) : esc(p)) : i % 3 === 2 ? '' : esc(p)).join('');
+const plainText = s => s.replace(/《[^》]*》/g, '');
+function useItem(u) {
+  const v = BY_WORD[u[1]], F = v && conjugate(v);
+  if (!F || !F[u[2]]) return null;
+  const right = F[u[2]][0], seen = new Set([right]), opts = [right];
+  for (const g of u[6]) { const o = F[g] && F[g][0]; if (o && !seen.has(o)) { seen.add(o); opts.push(o); } }
+  if (opts.length < 3) return null;
+  const sh = shuffle(opts);
+  return { type: 'conj', mode: 'conj', x: { use: u[0], w: u[1], f: u[2], kind: 'use', opts: sh, answer: sh.indexOf(right) } };
+}
+const useWeight = u => { const s = (appData.conj || {})['u:' + u[2]]; return !s ? 2 : 0.3 + 3 * (1 - s.ok / s.n); };
 const CONJ_ROW = { k: 'かきくけこ', g: 'がぎぐげご', s: 'さしすせそ', t: 'たちつてと', n: 'なにぬねの', b: 'ばびぶべぼ', m: 'まみむめも', r: 'らりるれろ', u: 'わいうえお' };
 // The forms of a verb as written and read ({form: [written, reading]}); null for a verb with no class.
 function conjugate(v) {
@@ -2698,7 +2785,12 @@ const termWeight = t => { const s = (appData.conj || {})['t:' + t[0]]; return !s
 function conjItems(n) {
   const verbs = conjVerbs(), out = [], used = new Set();
   if (!verbs.length) return out;
-  // About one question in four is a grammar word (動詞, 他動詞, 尊敬語…).
+  // About a third are "which form fits this sentence?", and one in four a grammar word (動詞, 他動詞, 尊敬語…).
+  for (let i = 0; i < Math.round(n / 3); i++) {
+    const u = pickWeighted(CONJ_USE, useWeight);
+    if (used.has(u[0])) continue;
+    const it = useItem(u); if (it) { used.add(u[0]); out.push(it); }
+  }
   for (let i = 0; i < Math.round(n / 4); i++) {
     const t = pickWeighted(GRAM_TERMS, termWeight);
     if (!used.has(t[0])) { used.add(t[0]); out.push(termItem(t)); }
@@ -2710,7 +2802,7 @@ function conjItems(n) {
     const it = conjItem(v, f, Math.random() < 0.5 ? 'make' : 'name');
     if (it) { used.add(v.w + f); out.push(it); }
   }
-  return out;
+  return shuffle(out);
 }
 // Today's share in Study: a few each day, until done.
 const CONJ_PER_DAY = 4;
@@ -2743,8 +2835,24 @@ function termScreen(it, tags) {
   if (done) front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(t[0])}</b> <span class="muted" lang="ja">${esc(t[1])}</span> ${sayBtn(t[1])}</div><div>${esc(t[2])}</div></div>`;
   return { inner: { front }, bar: done ? examBar(it) : pickHint('Tap the answer') };
 }
+function useScreen(it, tags) {
+  const x = it.x, u = USE_BY[x.use], v = BY_WORD[x.w], F = conjugate(v), done = session.revealed;
+  tags.push('<span class="tag" lang="ja">活用 · WHICH FORM FITS?</span>');
+  const reading = w => { const g = Object.values(F).find(y => y[0] === w); return g ? g[1] : ''; };
+  const optBtn = (o, i) => { const cls = !done ? '' : i === x.answer ? ' right' : i === it.chosen ? ' wrong' : ' dim';
+    return `<button class="opt${cls}" data-copt="${i}" ${done ? 'disabled' : ''} lang="ja"><span class="num">${i + 1}</span><span>${reading(o) ? furiHtml(o, reading(o)) : esc(o)}</span></button>`; };
+  const right = F[x.f][0];
+  const sent = readHtml(u[3]).replace('（　）', done ? `<span class="blank">${esc(right)}</span>` : '<span class="blank">（　　）</span>');
+  let front = `<div class="g-q" lang="ja" style="font-size:20px">${sent}</div>
+    <div class="prompt">Verb: <span lang="ja">${furiHtml(v.w, kata2hira(v.r))}</span> (${esc(v.m.split(';')[0])}). Which form fits?</div>
+    <div class="opts g">${x.opts.map(optBtn).join('')}</div>`;
+  if (done) front += `<div class="notice stack" style="gap:6px;text-align:left"><div>${esc(u[4])} ${sayBtn(plainText(u[3]).replace('（　）', right))}</div>
+    <div><b>Clue:</b> ${esc(u[5])}</div><div class="muted"><span lang="ja">${formName(x.f)}</span> · ${esc(CONJ_WHEN[x.f])}</div></div>`;
+  return { inner: { front }, bar: done ? examBar(it) : pickHint('Tap the answer') };
+}
 function conjScreen(it, tags) {
   if (it.x.term) return termScreen(it, tags);
+  if (it.x.use) return useScreen(it, tags);
   const x = it.x, v = BY_WORD[x.w], F = conjugate(v), done = session.revealed, Fm = CONJ_FORMS[x.f];
   tags.push(`<span class="tag" lang="ja">活用 · ${x.kind === 'make' ? 'MAKE THE FORM' : 'WHICH FORM?'}</span>`);
   const verb = `<div class="word-front" lang="ja">${furiHtml(v.w, kata2hira(v.r))}</div><div class="prompt">${esc(v.m.split(';')[0])}</div>`;
@@ -2765,7 +2873,7 @@ function conjScreen(it, tags) {
   if (done) {
     const [fw, fr] = F[x.f], b = conjEnglish(v);
     const all = ['nai', 'te', 'pot', 'vol', 'imp', 'ba', 'pass', 'caus', 'cp'].filter(g => F[g]);
-    front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(fw)}</b> <span class="muted" lang="ja">${esc(fr)}</span></div><div><span lang="ja">${formName(x.f)}</span> · ${esc(Fm.en)}: ${esc(Fm.gloss(b))}</div><div class="muted">${esc(conjRule(v, x.f))}</div></div>
+    front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(fw)}</b> <span class="muted" lang="ja">${esc(fr)}</span></div><div><span lang="ja">${formName(x.f)}</span> · ${esc(Fm.en)}: ${esc(Fm.gloss(b))}</div><div class="muted">${esc(conjRule(v, x.f))}</div><div class="muted"><b>When:</b> ${esc(CONJ_WHEN[x.f])}</div></div>
       <details><summary>All forms of <span lang="ja">${esc(v.w)}</span></summary><div class="ex-script">${all.map(g => `<div><span lang="ja">${formName(g)}</span> <b lang="ja">${furiHtml(F[g][0], F[g][1])}</b> <span class="muted">${esc(CONJ_FORMS[g].en)}</span></div>`).join('')}</div></details>`;
   }
   return { inner: { front }, bar: done ? examBar(it) : pickHint('Tap the answer') };
@@ -2774,7 +2882,7 @@ function answerConj(i) {
   const it = session.queue[session.i];
   if (session.revealed) return;
   it.chosen = i; it.correct = i === it.x.answer; session.revealed = true;
-  const s = Object.assign({}, appData.conj), f = it.x.term ? 't:' + it.x.term : it.x.f;
+  const s = Object.assign({}, appData.conj), f = it.x.term ? 't:' + it.x.term : it.x.use ? 'u:' + it.x.f : it.x.f;
   s[f] = { n: ((s[f] || {}).n || 0) + 1, ok: ((s[f] || {}).ok || 0) + (it.correct ? 1 : 0) };
   appData.conj = s;
   const day = (appData.conjDay || {}).d === today() ? appData.conjDay.n : 0;
@@ -3115,6 +3223,7 @@ function packItem(it) {
 }
 function unpackItem(o) {
   if (o.type === 'listen' || o.type === 'mock') return o;
+  if (o.type === 'conj' && o.x.use) return USE_BY[o.x.use] && BY_WORD[o.x.w] ? o : null;
   if (o.type === 'conj') return o.x.term ? (TERM_BY[o.x.term] ? o : null) : BY_WORD[o.x.w] && conjugate(BY_WORD[o.x.w]) ? o : null;
   if (o.type === 'exam') { const x = examById(o.x); return x ? Object.assign({}, o, { x }) : null; }
   const x = lookup(o.type, o.x);

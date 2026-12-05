@@ -453,6 +453,12 @@ await test('conjugation names and grammar words show hiragana until answered rig
   eq(q.n, 4, 'four options'); eq(q.right, '尊敬語', 'right answer');
 });
 
+await test('"which form fits" sentences: each has one blank and four different forms of its verb, the right one among them', async () => {
+  const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const bad = await p.evaluate(() => CONJ_USE.filter(u => { const it = useItem(u); return !it || it.x.opts.length !== 4 || it.x.opts[it.x.answer] !== conjugate(BY_WORD[u[1]])[u[2]][0] || (u[3].match(/（　）/g) || []).length !== 1 || !CONJ_WHEN[u[2]]; }).map(u => u[0]));
+  eq(bad.join(','), '', 'broken sentences');
+});
+
 await test('furigana over kanji that are still shaky, not over ones you know well', async () => {
   const cards = { '書': { stability: 30, difficulty: 5, reps: 6, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-20) },
     '話': { stability: 1.5, difficulty: 7, reps: 2, lapses: 1, lastReview: daysAgo(1), due: daysAgo(0) },
