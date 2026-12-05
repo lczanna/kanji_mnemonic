@@ -1906,7 +1906,7 @@ function todayHtml() {
         ${studyBtns}
         ${EXAM.qr.length ? `<button class="btn" id="go-practice"><span class="label"><b><span lang="ja">試験練習</span> Extra exam practice</b><small class="muted">${practiceN ? `Today's ${practiceN} item${practiceN > 1 ? 's are' : ' is'} already in Study` : "Today's share is done"} · tap for more listening &amp; reading</small></span><span class="count num">+4</span></button>` : ''}
         ${listenN >= 5 ? `<button class="btn" id="go-listen"><span class="label"><b><span lang="ja">聴解</span> Listening drill</b><small class="muted">20 words and sentences you've studied, by ear only</small></span><span class="count num">▶</span></button>` : ''}
-        ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b><span lang="ja">活用</span> Conjugation drill</b><small class="muted">20 questions on verbs you've studied: passive, causative, potential, volitional, commands, conditionals. Weak forms come up more.</small></span><span class="count num">▶</span></button>` : ''}
+        ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b><span lang="ja">活用</span> Conjugation drill</b><small class="muted">20 questions on verbs you've studied (passive, causative, potential, volitional, commands, conditionals) and grammar words (動詞, 他動詞, 尊敬語). Weak ones come up more.</small></span><span class="count num">▶</span></button>` : ''}
         ${!mockDue() && (EXAM.mocks || []).length ? mockBtn() : ''}
         ${extra.length ? `<button class="btn" id="go-extra"><span class="label"><b>Learn 5 more</b><small class="muted">${extraLabel(extra)}, most useful first. Tomorrow's plan counts them.</small></span><span class="count num">+${extra.length}</span></button>` : ''}
         ${triageLeft && !triageFirst ? triageBtn('btn', 'Mark kanji you already know', 'One quick pass. Known kanji also unlock their words.') : ''}
@@ -2563,19 +2563,47 @@ function answerExam(qi, oi) {
 // form (書く → passive?) or name it (書かされる: which form?). The N3 test hides these inside sentences (受身, 使役,
 // 使役受身, 可能, 意向, 命令, conditionals), so knowing them on sight is what matters. Forms you miss come up more.
 const CONJ_FORMS = {
-  masu: { jp: 'ます形', en: 'polite', w: 0, gloss: b => `(polite) ${b}` },
-  nai: { jp: 'ない形', en: 'negative', w: 1, gloss: b => `not ${b}` },
-  ta: { jp: 'た形', en: 'past', w: 0.5, gloss: b => `${b} (past)` },
-  te: { jp: 'て形', en: 'て-form', w: 1, gloss: b => `${b}, and… / please ${b}` },
-  pot: { jp: '可能形', en: 'potential', w: 3, gloss: b => `can ${b}` },
-  vol: { jp: '意向形', en: 'volitional', w: 2, gloss: b => `let's ${b} / I'll ${b}` },
-  imp: { jp: '命令形', en: 'command', w: 2, gloss: b => `${b}! (an order)` },
-  ba: { jp: 'ば形', en: 'if (ば)', w: 2, gloss: b => `if (you) ${b}` },
-  tara: { jp: 'たら形', en: 'if / when (たら)', w: 1, gloss: b => `if / when (you) ${b}` },
-  pass: { jp: '受身形', en: 'passive', w: 3, gloss: b => `be on the receiving end of "${b}" (passive)` },
-  caus: { jp: '使役形', en: 'causative', w: 3, gloss: b => `make / let someone ${b}` },
-  cp: { jp: '使役受身形', en: 'causative-passive', w: 3, gloss: b => `be made to ${b}` },
+  masu: { jp: 'ます形', r: 'ますけい', en: 'polite', w: 0, gloss: b => `(polite) ${b}` },
+  nai: { jp: 'ない形', r: 'ないけい', en: 'negative', w: 1, gloss: b => `not ${b}` },
+  ta: { jp: 'た形', r: 'たけい', en: 'past', w: 0.5, gloss: b => `${b} (past)` },
+  te: { jp: 'て形', r: 'てけい', en: 'て-form', w: 1, gloss: b => `${b}, and… / please ${b}` },
+  pot: { jp: '可能形', r: 'かのうけい', en: 'potential', w: 3, gloss: b => `can ${b}` },
+  vol: { jp: '意向形', r: 'いこうけい', en: 'volitional', w: 2, gloss: b => `let's ${b} / I'll ${b}` },
+  imp: { jp: '命令形', r: 'めいれいけい', en: 'command', w: 2, gloss: b => `${b}! (an order)` },
+  ba: { jp: 'ば形', r: 'ばけい', en: 'if (ば)', w: 2, gloss: b => `if (you) ${b}` },
+  tara: { jp: 'たら形', r: 'たらけい', en: 'if / when (たら)', w: 1, gloss: b => `if / when (you) ${b}` },
+  pass: { jp: '受身形', r: 'うけみけい', en: 'passive', w: 3, gloss: b => `be on the receiving end of "${b}" (passive)` },
+  caus: { jp: '使役形', r: 'しえきけい', en: 'causative', w: 3, gloss: b => `make / let someone ${b}` },
+  cp: { jp: '使役受身形', r: 'しえきうけみけい', en: 'causative-passive', w: 3, gloss: b => `be made to ${b}` },
 };
+// Grammar words (動詞 verb, 他動詞 transitive verb, 尊敬語 respectful language), asked in the same drill: Japanese
+// explanations and textbooks use them, and so do N2 study materials. g groups the ones that make good wrong options.
+const GRAM_TERMS = [
+  ['動詞', 'どうし', 'verb', 'pos'], ['形容詞', 'けいようし', 'adjective', 'pos'], ['い形容詞', 'いけいようし', 'い-adjective (高い)', 'pos'],
+  ['な形容詞', 'なけいようし', 'な-adjective (静かな)', 'pos'], ['名詞', 'めいし', 'noun', 'pos'], ['副詞', 'ふくし', 'adverb (ゆっくり)', 'pos'],
+  ['助詞', 'じょし', 'particle (は, を, に)', 'pos'], ['接続詞', 'せつぞくし', 'conjunction (しかし, だから)', 'pos'], ['助動詞', 'じょどうし', 'auxiliary verb (〜たい, 〜られる)', 'pos'],
+  ['代名詞', 'だいめいし', 'pronoun (これ, 彼)', 'pos'], ['自動詞', 'じどうし', 'intransitive verb (ドアが開く)', 'verb'], ['他動詞', 'たどうし', 'transitive verb (ドアを開ける)', 'verb'],
+  ['五段動詞', 'ごだんどうし', 'godan verb (う-verb: 書く)', 'verb'], ['一段動詞', 'いちだんどうし', 'ichidan verb (る-verb: 食べる)', 'verb'], ['不規則動詞', 'ふきそくどうし', 'irregular verb (する, 来る)', 'verb'],
+  ['活用', 'かつよう', 'conjugation', 'verb'], ['辞書形', 'じしょけい', 'dictionary form (書く)', 'form'], ['普通形', 'ふつうけい', 'plain form (書いた, 書かない)', 'form'],
+  ['丁寧形', 'ていねいけい', 'polite form (書きます)', 'form'], ['否定形', 'ひていけい', 'negative form', 'form'], ['過去形', 'かこけい', 'past form', 'form'],
+  ['条件形', 'じょうけんけい', 'conditional form (書けば)', 'form'], ['敬語', 'けいご', 'honorific language (keigo)', 'keigo'], ['尊敬語', 'そんけいご', "respectful language: raises the other person (いらっしゃる)", 'keigo'],
+  ['謙譲語', 'けんじょうご', 'humble language: lowers yourself (参る)', 'keigo'], ['丁寧語', 'ていねいご', 'polite language (です, ます)', 'keigo'],
+  ['主語', 'しゅご', 'subject (of a sentence)', 'sent'], ['目的語', 'もくてきご', 'object (of a verb)', 'sent'], ['文法', 'ぶんぽう', 'grammar', 'sent'],
+  ['文型', 'ぶんけい', 'sentence pattern', 'sent'], ['例文', 'れいぶん', 'example sentence', 'sent'], ['語彙', 'ごい', 'vocabulary', 'sent'],
+  ['意味', 'いみ', 'meaning', 'sent'], ['読み方', 'よみかた', 'how to read it (reading)', 'sent'], ['擬音語', 'ぎおんご', 'sound word (ワンワン, ドン)', 'sent'], ['擬態語', 'ぎたいご', 'manner word (にこにこ, ぐっすり)', 'sent'],
+];
+const TERM_BY = Object.fromEntries(GRAM_TERMS.map(t => [t[0], t]));
+// Hiragana over a grammar word (受身形 うけみけい) until you've got it right 3 times; then it's dropped, as for kanji.
+const termKnown = key => ((appData.conj || {})[key] || {}).ok >= 3;
+function termHtml(w, r, key) {
+  if (termKnown(key)) return esc(w);
+  const parts = w.split(/([\u3400-\u9fff々]+)/).filter(Boolean), kan = p => /[\u3400-\u9fff々]/.test(p);
+  const m = r.match(new RegExp('^' + parts.map(p => kan(p) ? '(.+?)' : p).join('') + '$'));
+  if (!m) return rubyHtml(w, r);
+  let g = 0;
+  return parts.map(p => kan(p) ? rubyHtml(p, m[++g]) : esc(p)).join('');
+}
+const formName = f => termHtml(CONJ_FORMS[f].jp, CONJ_FORMS[f].r, f);
 const CONJ_ROW = { k: 'かきくけこ', g: 'がぎぐげご', s: 'さしすせそ', t: 'たちつてと', n: 'なにぬねの', b: 'ばびぶべぼ', m: 'まみむめも', r: 'らりるれろ', u: 'わいうえお' };
 // The forms of a verb as written and read ({form: [written, reading]}); null for a verb with no class.
 function conjugate(v) {
@@ -2661,9 +2689,20 @@ function conjItem(v, f, kind) {
   const sh = shuffle(opts);
   return { type: 'conj', mode: 'conj', x: { w: v.w, f, kind, opts: sh, answer: sh.indexOf(right) } };
 }
+function termItem(t) {
+  const same = GRAM_TERMS.filter(x => x !== t && x[3] === t[3]), other = GRAM_TERMS.filter(x => x !== t && x[3] !== t[3]);
+  const opts = shuffle([t, ...shuffle(same).slice(0, 3), ...shuffle(other)].slice(0, 4)).map(x => x[0]);
+  return { type: 'conj', mode: 'conj', x: { term: t[0], kind: Math.random() < 0.5 ? 'term' : 'termrev', opts, answer: opts.indexOf(t[0]) } };
+}
+const termWeight = t => { const s = (appData.conj || {})['t:' + t[0]]; return !s ? 2 : 0.3 + 3 * (1 - s.ok / s.n) + (s.ok < 3 ? 1 : 0); };
 function conjItems(n) {
   const verbs = conjVerbs(), out = [], used = new Set();
   if (!verbs.length) return out;
+  // About one question in four is a grammar word (動詞, 他動詞, 尊敬語…).
+  for (let i = 0; i < Math.round(n / 4); i++) {
+    const t = pickWeighted(GRAM_TERMS, termWeight);
+    if (!used.has(t[0])) { used.add(t[0]); out.push(termItem(t)); }
+  }
   const forms = Object.keys(CONJ_FORMS).filter(f => CONJ_FORMS[f].w > 0);
   for (let tries = 0; out.length < n && tries < n * 20; tries++) {
     const v = verbs[Math.floor(Math.random() * verbs.length)], f = pickWeighted(forms, conjWeight);
@@ -2689,7 +2728,23 @@ function conjRule(v, f) {
     : `godan (う-verb): ${v.w.slice(-1)} → ${F[f][1].slice(kata2hira(v.r).length - 1)}`;
   return how;
 }
+function termScreen(it, tags) {
+  const x = it.x, t = TERM_BY[x.term], done = session.revealed, key = 't:' + x.term;
+  tags.push('<span class="tag" lang="ja">文法用語 · GRAMMAR WORD</span>');
+  const optBtn = (label, i) => {
+    const cls = !done ? '' : i === x.answer ? ' right' : i === it.chosen ? ' wrong' : ' dim';
+    return `<button class="opt${cls}" data-copt="${i}" ${done ? 'disabled' : ''}><span class="num">${i + 1}</span><span>${label}</span></button>`;
+  };
+  let front = x.kind === 'term'
+    ? `<div class="word-front" lang="ja">${termHtml(t[0], t[1], key)}</div><div class="prompt">What does it mean?</div>
+       <div class="opts g long">${x.opts.map((o, i) => optBtn(esc(TERM_BY[o][2]), i)).join('')}</div>`
+    : `<div class="keyword" style="text-align:center">${esc(t[2])}</div><div class="prompt">Which word is it?</div>
+       <div class="opts g long">${x.opts.map((o, i) => optBtn(`<span lang="ja">${termHtml(o, TERM_BY[o][1], 't:' + o)}</span>`, i)).join('')}</div>`;
+  if (done) front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(t[0])}</b> <span class="muted" lang="ja">${esc(t[1])}</span> ${sayBtn(t[1])}</div><div>${esc(t[2])}</div></div>`;
+  return { inner: { front }, bar: done ? examBar(it) : pickHint('Tap the answer') };
+}
 function conjScreen(it, tags) {
+  if (it.x.term) return termScreen(it, tags);
   const x = it.x, v = BY_WORD[x.w], F = conjugate(v), done = session.revealed, Fm = CONJ_FORMS[x.f];
   tags.push(`<span class="tag" lang="ja">活用 · ${x.kind === 'make' ? 'MAKE THE FORM' : 'WHICH FORM?'}</span>`);
   const verb = `<div class="word-front" lang="ja">${furiHtml(v.w, kata2hira(v.r))}</div><div class="prompt">${esc(v.m.split(';')[0])}</div>`;
@@ -2700,18 +2755,18 @@ function conjScreen(it, tags) {
   };
   let front;
   if (x.kind === 'make') {
-    front = `${verb}<div class="g-q" style="text-align:center"><b lang="ja">${esc(Fm.jp)}</b> · ${esc(Fm.en)}?</div>
+    front = `${verb}<div class="g-q" style="text-align:center"><b lang="ja">${formName(x.f)}</b> · ${esc(Fm.en)}?</div>
       <div class="opts kanji-opts">${x.opts.map((o, i) => optBtn(reading(o) ? furiHtml(o, reading(o)) : esc(o), i)).join('')}</div>`;
   } else {
     const [fw, fr] = F[x.f];
     front = `<div class="word-front" lang="ja">${furiHtml(fw, fr)}</div><div class="prompt">From <span lang="ja">${furiHtml(v.w, kata2hira(v.r))}</span> (${esc(v.m.split(';')[0])}). Which form is it?</div>
-      <div class="opts g long">${x.opts.map((g, i) => optBtn(`<span lang="ja">${esc(CONJ_FORMS[g].jp)}</span> · ${esc(CONJ_FORMS[g].en)}`, i)).join('')}</div>`;
+      <div class="opts g long">${x.opts.map((g, i) => optBtn(`<span lang="ja">${formName(g)}</span> · ${esc(CONJ_FORMS[g].en)}`, i)).join('')}</div>`;
   }
   if (done) {
     const [fw, fr] = F[x.f], b = conjEnglish(v);
     const all = ['nai', 'te', 'pot', 'vol', 'imp', 'ba', 'pass', 'caus', 'cp'].filter(g => F[g]);
-    front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(fw)}</b> <span class="muted" lang="ja">${esc(fr)}</span></div><div><span lang="ja">${esc(Fm.jp)}</span> · ${esc(Fm.en)}: ${esc(Fm.gloss(b))}</div><div class="muted">${esc(conjRule(v, x.f))}</div></div>
-      <details><summary>All forms of <span lang="ja">${esc(v.w)}</span></summary><div class="ex-script">${all.map(g => `<div><span lang="ja">${esc(CONJ_FORMS[g].jp)}</span> <b lang="ja">${furiHtml(F[g][0], F[g][1])}</b> <span class="muted">${esc(CONJ_FORMS[g].en)}</span></div>`).join('')}</div></details>`;
+    front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(fw)}</b> <span class="muted" lang="ja">${esc(fr)}</span></div><div><span lang="ja">${formName(x.f)}</span> · ${esc(Fm.en)}: ${esc(Fm.gloss(b))}</div><div class="muted">${esc(conjRule(v, x.f))}</div></div>
+      <details><summary>All forms of <span lang="ja">${esc(v.w)}</span></summary><div class="ex-script">${all.map(g => `<div><span lang="ja">${formName(g)}</span> <b lang="ja">${furiHtml(F[g][0], F[g][1])}</b> <span class="muted">${esc(CONJ_FORMS[g].en)}</span></div>`).join('')}</div></details>`;
   }
   return { inner: { front }, bar: done ? examBar(it) : pickHint('Tap the answer') };
 }
@@ -2719,7 +2774,7 @@ function answerConj(i) {
   const it = session.queue[session.i];
   if (session.revealed) return;
   it.chosen = i; it.correct = i === it.x.answer; session.revealed = true;
-  const s = Object.assign({}, appData.conj), f = it.x.f;
+  const s = Object.assign({}, appData.conj), f = it.x.term ? 't:' + it.x.term : it.x.f;
   s[f] = { n: ((s[f] || {}).n || 0) + 1, ok: ((s[f] || {}).ok || 0) + (it.correct ? 1 : 0) };
   appData.conj = s;
   const day = (appData.conjDay || {}).d === today() ? appData.conjDay.n : 0;
@@ -3060,7 +3115,7 @@ function packItem(it) {
 }
 function unpackItem(o) {
   if (o.type === 'listen' || o.type === 'mock') return o;
-  if (o.type === 'conj') return BY_WORD[o.x.w] && conjugate(BY_WORD[o.x.w]) ? o : null;
+  if (o.type === 'conj') return o.x.term ? (TERM_BY[o.x.term] ? o : null) : BY_WORD[o.x.w] && conjugate(BY_WORD[o.x.w]) ? o : null;
   if (o.type === 'exam') { const x = examById(o.x); return x ? Object.assign({}, o, { x }) : null; }
   const x = lookup(o.type, o.x);
   if (!x) return null;   // the card was removed in an update
@@ -3647,6 +3702,7 @@ function backFor(it) {
   if (it.type === 'part') return partBackHtml(it.x);
   if (it.type === 'vocab') return vocabBackHtml(it.x);
   if (it.type === 'grammar') return grammarBackHtml(it.x);
+  if (it.type === 'conj' && it.x.term) return `<div class="passage" lang="ja">${esc(it.x.term)} · ${esc(TERM_BY[it.x.term][2])}</div>`;
   if (it.type === 'conj') return `<div class="passage" lang="ja">${esc(it.x.w)} · ${esc(CONJ_FORMS[it.x.f].jp)}: ${esc((conjugate(BY_WORD[it.x.w]) || {})[it.x.f] ? conjugate(BY_WORD[it.x.w])[it.x.f][0] : '')}</div>`;
   if (it.type === 'exam') return `<div class="passage" lang="ja">${esc(it.x.text || it.x.line || (it.x.turns || []).map(t => t.t).join(' / '))}</div>`;
   return `<div class="listen-text${it.x.sentence ? ' sentence' : ''}" lang="ja">${it.x.sentence ? glossHtml(it.x.show) : esc(it.x.show)}</div><div class="keyword" style="font-size:17px">${esc(it.x.meaning)}</div>`;

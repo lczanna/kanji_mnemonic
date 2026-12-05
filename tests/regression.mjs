@@ -443,6 +443,16 @@ await test('conjugation drill: every form of each verb class, and its counts syn
   eq(m.pass.n, 9, 'more answers win'); eq(m.caus.n, 2, 'a form only this device has stays');
 });
 
+await test('conjugation names and grammar words show hiragana until answered right 3 times', async () => {
+  const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {}, conj: { pass: { n: 4, ok: 3 }, caus: { n: 5, ok: 2 }, 't:動詞': { n: 3, ok: 3 } } });
+  const r = await p.evaluate(() => [formName('pass'), formName('caus'), termHtml('動詞', 'どうし', 't:動詞'), termHtml('他動詞', 'たどうし', 't:他動詞'), formName('masu')]);
+  eq(r[0], '受身形', 'passive learned: bare'); yes(r[1].includes('<rt>しえきけい</rt>'), 'causative still learning: ' + r[1]);
+  eq(r[2], '動詞', 'learned word bare'); yes(r[3].includes('<rt>たどうし</rt>'), 'new word with hiragana');
+  yes(r[4].startsWith('ます<ruby>形<rt>けい</rt>'), 'kana stays, only the kanji gets hiragana: ' + r[4]);
+  const q = await p.evaluate(() => { const it = termItem(TERM_BY['尊敬語']); return { n: new Set(it.x.opts).size, right: it.x.opts[it.x.answer] }; });
+  eq(q.n, 4, 'four options'); eq(q.right, '尊敬語', 'right answer');
+});
+
 await test('furigana over kanji that are still shaky, not over ones you know well', async () => {
   const cards = { '書': { stability: 30, difficulty: 5, reps: 6, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-20) },
     '話': { stability: 1.5, difficulty: 7, reps: 2, lapses: 1, lastReview: daysAgo(1), due: daysAgo(0) },
