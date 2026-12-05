@@ -401,26 +401,31 @@ await test('a learned kanji gives its own word a card (a check, not a lesson fro
   eq(r.choose, 4, 'a word card that exists is untouched'); eq(r.kanji, 3, 'the kanji card is untouched'); eq(r.sort, false, '赤 leaves the sort');
 });
 
-await test('reviews before the exam are spread over its last week, not piled on one day', async () => {
-  const E = ymd(new Date(Date.now() + 14 * 86400000)), pile = ymd(new Date(Date.now() + 7 * 86400000));
-  const cards = {};
-  const ks = kanji.cards.slice(0, 120).map(k => k.kanji);
-  ks.forEach(k => { cards[k] = { stability: 40, difficulty: 5, reps: 4, lapses: 0, lastReview: daysAgo(1), due: pile }; });
-  cards['v:健康'] = { stability: 3, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(2), due: pile };   // naturally due before the pile day
-  const local = { version: 3, cards, stats: {}, settings: { examDate: E, bufferDays: 1 }, settingsAt: 1, history: {}, newByDay: {}, triaged: {} };
+await test('a review is never pulled ahead of the exam, and cards the old rule piled into the Dec 2026 exam week go back to their own date', async () => {
+  const E = ymd(new Date(Date.now() + 14 * 86400000));
+  const local = { version: 3, cards: {}, stats: {}, settings: { examDate: E, bufferDays: 1 }, settingsAt: 1, history: {}, newByDay: {}, triaged: {} };
   const p = await page({ cloud: false }, local);
-  const r = await p.evaluate(([ks, E]) => {
-    const days = {}; for (const k of ks) days[appData.cards[k].due] = (days[appData.cards[k].due] || 0) + 1;
-    const last = addDays(E, -1), inWeek = ks.every(k => appData.cards[k].due >= addDays(E, -7) && appData.cards[k].due <= last);
-    schedule(ks[0], 3); const fresh = appData.cards[ks[0]].due;
-    return { spread: Object.keys(days).length, maxDay: Math.max(...Object.values(days)), inWeek, health: appData.cards['v:健康'].due, fresh, last, reps: appData.cards[ks[1]].reps };
-  }, [ks, E]);
-  yes(r.spread >= 5, 'piled cards spread over several days: ' + r.spread);
-  yes(r.maxDay < 60, 'no day keeps most of the pile: ' + r.maxDay);
-  eq(r.inWeek, true, 'all still reviewed in the last week before the exam');
-  yes(r.health <= pile && r.health > daysAgo(0), 'a card naturally due sooner moves earlier, never later: ' + r.health);
-  yes(r.fresh <= r.last, 'a strong card reviewed now comes back before the exam');
-  eq(r.reps, 4, 'reviews untouched');
+  const r = await p.evaluate(E => { appData.cards['一'] = { stability: 40, difficulty: 5, reps: 4, lapses: 0, lastReview: today(), due: today() };
+    schedule('一', 3); return { due: appData.cards['一'].due, after: appData.cards['一'].due > addDays(E, -1) }; }, E);
+  eq(r.after, true, 'a strong card keeps its own gap past the exam: ' + r.due);
+  // A card the old rule moved into Nov 29 – Dec 5, 2026 (strong, its own date in January) and one truly overdue.
+  const cards = {
+    '一': { stability: 40, difficulty: 5, reps: 5, lapses: 0, lastReview: '2026-11-20', due: '2026-12-02' },
+    '二': { stability: 2, difficulty: 5, reps: 3, lapses: 0, lastReview: '2026-11-20', due: '2026-12-01' },
+    '三': { stability: 40, difficulty: 5, reps: 5, lapses: 0, lastReview: '2026-11-20', due: '2026-12-02' },
+  };
+  const a = await page({ cloud: false }, { version: 3, cards: JSON.parse(JSON.stringify(cards)), stats: {}, settings: { examDate: '2027-07-04' }, settingsAt: 1, history: {}, newByDay: {}, triaged: {} });
+  const ra = await a.evaluate(() => ({ one: appData.cards['一'].due, two: appData.cards['二'].due, reps: appData.cards['一'].reps, again: unpileExamWeek(appData) }));
+  yes(ra.one > '2026-12-20', 'the strong card goes back to its own date: ' + ra.one);
+  eq(ra.two, '2026-12-01', 'a card whose own date has passed stays due');
+  eq(ra.reps, 5, 'reviews untouched'); eq(ra.again, 0, 'running it again changes nothing');
+});
+
+await test('"Finish new cards by" brings the plan forward without the review-only stretch', async () => {
+  const E = ymd(new Date(Date.now() + 200 * 86400000)), by = ymd(new Date(Date.now() + 60 * 86400000));
+  const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: { examDate: E, bufferDays: 14, newBy: by, budgetWeekday: '45', budgetWeekend: '75' }, settingsAt: 1, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => ({ fin: finishNewBy(), final: finalWeek(), W: weightedDaysLeft() }));
+  eq(r.fin, by, 'new cards finish by the set date'); eq(r.final, false, 'not review-only'); yes(r.W < 80, 'the plan spreads over ~60 days: ' + r.W);
 });
 
 await test('the day streak counts every day in your history, not a counter that a stale device reset', async () => {
@@ -435,10 +440,10 @@ await test('after the exam, study carries on toward the next JLPT session (first
   const local = { version: 3, cards: {}, stats: {}, settings: { examDate: daysAgo(1), bufferDays: 0 }, settingsAt: 1, history: {}, newByDay: {}, triaged: {} };
   const p = await page({ cloud: false }, local);
   const r = await p.evaluate(() => ({ E: appData.settings.examDate, sunday: new Date(appData.settings.examDate + 'T12:00:00Z').getUTCDay(),
-    month: +appData.settings.examDate.slice(5, 7), final: finalWeek(), ret: retention(), newOk: newLeftToday('kanji') > 0 }));
+    month: +appData.settings.examDate.slice(5, 7), final: finalWeek(), ret: retention(), newOk: newLeftToday('kanji') > 0, days: daysToExam() }));
   yes(r.E > daysAgo(0), 'exam date moved to the future: ' + r.E);
   eq(r.sunday, 0, 'a Sunday'); yes(r.month === 7 || r.month === 12, 'July or December');
-  eq(r.final, false, 'not stuck in review-only'); eq(r.newOk, true, 'new cards again');
+  eq(r.final, false, 'not stuck in review-only'); if (r.days > 1) eq(r.newOk, true, 'new cards again');   // (the day before a session, the plan has none left to spread)
 });
 
 await test('a respelled word (貼る → 張る) keeps its progress, and a story with two kun hooks shares each with its word', async () => {
