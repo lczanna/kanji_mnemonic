@@ -428,6 +428,30 @@ await test('"Finish new cards by" brings the plan forward without the review-onl
   eq(r.fin, by, 'new cards finish by the set date'); eq(r.final, false, 'not review-only'); yes(r.W < 80, 'the plan spreads over ~60 days: ' + r.W);
 });
 
+await test('conjugation drill: every form of each verb class, and its counts sync (the device with more answers wins)', async () => {
+  const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => { const f = (w, k) => conjugate(BY_WORD[w])[k][0];
+    return [f('書く', 'pass'), f('書く', 'cp'), f('話す', 'cp'), f('行く', 'te'), f('待つ', 'ta'), f('読む', 'vol'), f('泳ぐ', 'te'), f('買う', 'nai'),
+      f('食べる', 'pot'), f('食べる', 'imp'), f('来る', 'nai'), conjugate(BY_WORD['来る']).nai[1], f('来る', 'ba'), conjugate(BY_WORD['来る']).ba[1], f('する', 'pot'), f('くださる', 'imp'), f('くださる', 'nai')].join(' '); });
+  eq(r, '書かれる 書かされる 話させられる 行って 待った 読もう 泳いで 買わない 食べられる 食べろ 来ない こない 来れば くれば できる ください くださらない', 'forms');
+  const q = await p.evaluate(() => { const it = conjItem(BY_WORD['食べる'], 'pass', 'name'); const m = conjItem(BY_WORD['書く'], 'cp', 'make');
+    return { ambiguous: it, opts: new Set(m.x.opts).size, right: m.x.opts[m.x.answer] }; });
+  eq(q.ambiguous, null, '食べられる is never asked as "which form" (passive and potential look the same)');
+  eq(q.opts, 4, 'four different options'); eq(q.right, '書かされる', 'the right one');
+  const c = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {}, conj: { pass: { n: 3, ok: 3 }, caus: { n: 2, ok: 1 } } });
+  const m = await c.evaluate(() => { mergeRemote({ cards: {}, meta: { conj: { pass: { n: 9, ok: 5 } }, conjDay: { d: today(), n: 4 } } }); return appData.conj; });
+  eq(m.pass.n, 9, 'more answers win'); eq(m.caus.n, 2, 'a form only this device has stays');
+});
+
+await test('furigana over kanji that are still shaky, not over ones you know well', async () => {
+  const cards = { '書': { stability: 30, difficulty: 5, reps: 6, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-20) },
+    '話': { stability: 1.5, difficulty: 7, reps: 2, lapses: 1, lastReview: daysAgo(1), due: daysAgo(0) },
+    '読': { stability: 5, difficulty: 8, reps: 9, lapses: 4, lastReview: daysAgo(1), due: daysAgo(0) } };
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => [furiHtml('書く', 'かく'), furiHtml('話す', 'はなす'), furiHtml('読む', 'よむ'), furiHtml('泳ぐ', 'およぐ')].map(h => h.includes('<rt>')));
+  eq(r.join(), 'false,true,true,true', 'known bare; learning, often-missed and unstudied get furigana');
+});
+
 await test('the day streak counts every day in your history, not a counter that a stale device reset', async () => {
   const history = {}; for (let i = 0; i < 43; i++) history[daysAgo(i)] = 5 + i;
   const local = { version: 3, cards: {}, stats: { totalReviews: 500, correctReviews: 400, streak: 30, lastReviewDate: daysAgo(0) }, settings: {}, history, newByDay: {}, triaged: {} };
