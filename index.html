@@ -440,7 +440,7 @@ const STORAGE_KEY = 'kanji_srs_data';
 function emptyData() {
   return { version: 3, cards: {}, triaged: {}, newByDay: {}, history: {},
            stats: { totalReviews: 0, correctReviews: 0, streak: 0, lastReviewDate: null },
-           lookSeen: {}, confusions: {}, sprintBest: 0, practice: {}, mocks: [], repaired: {}, historyOk: {}, calib: {}, calibK: null, timeLog: { review: [], learn: [] }, planDay: null, studySec: {}, hookSeen: {},
+           lookSeen: {}, confusions: {}, sprintBest: 0, practice: {}, mocks: [], repaired: {}, historyOk: {}, calib: {}, calibK: null, timeLog: { review: [], learn: [] }, planDay: null, studySec: {}, hookSeen: {}, conj: {}, conjDay: null,
            settings: { examDate: '2026-12-06', newPerDay: 'auto', vocabPerDay: 'auto', grammarPerDay: 'auto', bufferDays: 14, retention: 0.9,
                        minWeekday: 30, minWeekend: 60, budgetWeekday: '', budgetWeekend: '', examMode: false } };
 }
@@ -487,7 +487,8 @@ function syncBodies() {
     planStart: d.planStart || null, timing: d.timing || null,
     lookSeen: d.lookSeen || {}, confusions: d.confusions || {}, sprintBest: d.sprintBest || 0,
     practice: d.practice || {}, mocks: d.mocks || [], historyOk: d.historyOk || {}, calib: d.calib || {}, calibK: d.calibK || null,
-    timeLog: d.timeLog || null, planDay: d.planDay || null, studySec: d.studySec || {}, hookSeen: d.hookSeen || {} } };
+    timeLog: d.timeLog || null, planDay: d.planDay || null, studySec: d.studySec || {}, hookSeen: d.hookSeen || {},
+    conj: d.conj || {}, conjDay: d.conjDay || null } };
   shards.forEach((cards, i) => { bodies['cards' + i] = { cards }; });
   return bodies;
 }
@@ -559,6 +560,9 @@ function mergeRemote(remote) {
   for (const [g, day] of Object.entries(m.hookSeen || {})) if (!d.hookSeen[g] || d.hookSeen[g] < day) d.hookSeen[g] = day;
   for (const [pair, c] of Object.entries(m.confusions || {})) if (!d.confusions[pair]) d.confusions[pair] = Object.assign({}, c);
   d.sprintBest = Math.max(d.sprintBest || 0, m.sprintBest || 0);
+  // Conjugation drill: per form, the device that has answered more keeps its count; today's share likewise.
+  for (const [f, x] of Object.entries(m.conj || {})) if (!d.conj[f] || x.n > d.conj[f].n) d.conj = Object.assign({}, d.conj, { [f]: Object.assign({}, x) });
+  if (m.conjDay && (!d.conjDay || m.conjDay.d > d.conjDay.d || (m.conjDay.d === d.conjDay.d && m.conjDay.n > d.conjDay.n))) d.conjDay = Object.assign({}, m.conjDay);
   for (const [id, r] of Object.entries(m.practice || {})) if (!d.practice[id] || (r.d || '') > (d.practice[id].d || '')) d.practice[id] = Object.assign({}, r);
   for (const x of m.mocks || []) if (!d.mocks.some(y => y.date === x.date)) d.mocks.push(Object.assign({}, x));
 }
@@ -1370,8 +1374,8 @@ function sayText(w, r) {
 }
 // Sentences keep their kanji; tapping a word shows its reading and meaning.
 // Furigana over kanji you haven't studied (as the exam prints it over kanji above the level), so a sentence with an
-// unknown kanji is read, not guessed. Kanji you've studied stay bare.
-const kanjiKnown = ch => !!appData.cards[ch];
+// unknown kanji is read, not guessed. Kanji you know well stay bare; ones still learning or often missed get furigana too.
+const kanjiKnown = ch => ['good', 'mastered'].includes(statusKey(ch));   // studied, and not still learning or often missed
 const hasUnknownKanji = t => [...t].some(c => c !== '々' && isKanji(c) && !kanjiKnown(c));
 const rubyHtml = (k, r) => `<ruby>${esc(k)}<rt>${esc(r)}</rt></ruby>`;
 // Runs of kanji in a text with their readings ([[start, length, reading]], tools/order_ruby.py).
@@ -1811,7 +1815,7 @@ function render() {
 function studyCounts() {
   const c = { cards: TYPES.reduce((a, t) => a + dueToday(t).length + newQueueOf(t).length, 0), drillN: drillItems().length,
     lessonN: pendingLookLessons().length, pairN: duePairItems().length, hookN: pendingHookLessons().length,
-    practiceN: finalWeek() && daysToExam() < 0 ? 0 : practiceItems().length, partN: dueToday('part').length + pendingParts().length };
+    practiceN: finalWeek() && daysToExam() < 0 ? 0 : practiceItems().length + conjDueToday(), partN: dueToday('part').length + pendingParts().length };
   c.total = c.cards + c.drillN + c.lessonN + c.pairN + c.hookN + c.practiceN + c.partN;
   return c;
 }
@@ -1902,6 +1906,7 @@ function todayHtml() {
         ${studyBtns}
         ${EXAM.qr.length ? `<button class="btn" id="go-practice"><span class="label"><b><span lang="ja">試験練習</span> Extra exam practice</b><small class="muted">${practiceN ? `Today's ${practiceN} item${practiceN > 1 ? 's are' : ' is'} already in Study` : "Today's share is done"} · tap for more listening &amp; reading</small></span><span class="count num">+4</span></button>` : ''}
         ${listenN >= 5 ? `<button class="btn" id="go-listen"><span class="label"><b><span lang="ja">聴解</span> Listening drill</b><small class="muted">20 words and sentences you've studied, by ear only</small></span><span class="count num">▶</span></button>` : ''}
+        ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b><span lang="ja">活用</span> Conjugation drill</b><small class="muted">20 questions on verbs you've studied: passive, causative, potential, volitional, commands, conditionals. Weak forms come up more.</small></span><span class="count num">▶</span></button>` : ''}
         ${!mockDue() && (EXAM.mocks || []).length ? mockBtn() : ''}
         ${extra.length ? `<button class="btn" id="go-extra"><span class="label"><b>Learn 5 more</b><small class="muted">${extraLabel(extra)}, most useful first. Tomorrow's plan counts them.</small></span><span class="count num">+${extra.length}</span></button>` : ''}
         ${triageLeft && !triageFirst ? triageBtn('btn', 'Mark kanji you already know', 'One quick pass. Known kanji also unlock their words.') : ''}
@@ -2553,6 +2558,182 @@ function answerExam(qi, oi) {
   renderSession();
 }
 
+// ============ CONJUGATION DRILL (活用) ============
+// Every form of the verbs you've studied, built from their class (vocab.json "vc", tools/verb_classes.py): make the
+// form (書く → passive?) or name it (書かされる: which form?). The N3 test hides these inside sentences (受身, 使役,
+// 使役受身, 可能, 意向, 命令, conditionals), so knowing them on sight is what matters. Forms you miss come up more.
+const CONJ_FORMS = {
+  masu: { jp: 'ます形', en: 'polite', w: 0, gloss: b => `(polite) ${b}` },
+  nai: { jp: 'ない形', en: 'negative', w: 1, gloss: b => `not ${b}` },
+  ta: { jp: 'た形', en: 'past', w: 0.5, gloss: b => `${b} (past)` },
+  te: { jp: 'て形', en: 'て-form', w: 1, gloss: b => `${b}, and… / please ${b}` },
+  pot: { jp: '可能形', en: 'potential', w: 3, gloss: b => `can ${b}` },
+  vol: { jp: '意向形', en: 'volitional', w: 2, gloss: b => `let's ${b} / I'll ${b}` },
+  imp: { jp: '命令形', en: 'command', w: 2, gloss: b => `${b}! (an order)` },
+  ba: { jp: 'ば形', en: 'if (ば)', w: 2, gloss: b => `if (you) ${b}` },
+  tara: { jp: 'たら形', en: 'if / when (たら)', w: 1, gloss: b => `if / when (you) ${b}` },
+  pass: { jp: '受身形', en: 'passive', w: 3, gloss: b => `be on the receiving end of "${b}" (passive)` },
+  caus: { jp: '使役形', en: 'causative', w: 3, gloss: b => `make / let someone ${b}` },
+  cp: { jp: '使役受身形', en: 'causative-passive', w: 3, gloss: b => `be made to ${b}` },
+};
+const CONJ_ROW = { k: 'かきくけこ', g: 'がぎぐげご', s: 'さしすせそ', t: 'たちつてと', n: 'なにぬねの', b: 'ばびぶべぼ', m: 'まみむめも', r: 'らりるれろ', u: 'わいうえお' };
+// The forms of a verb as written and read ({form: [written, reading]}); null for a verb with no class.
+function conjugate(v) {
+  const c = v.vc;
+  if (!c) return null;
+  const out = {}, w = v.w, r = kata2hira(v.r);
+  const put = (f, endW, endR) => { out[f] = [endW, endR]; };
+  if (c === 'k' || c === 's') {
+    const pw = w.slice(0, -2), pr = r.slice(0, -2);
+    // 来る keeps its kanji and changes its reading (来ない こない); くる and する change their kana.
+    const K = c === 'k' ? { masu: 'きます', nai: 'こない', ta: 'きた', te: 'きて', pot: 'こられる', vol: 'こよう', imp: 'こい', ba: 'くれば', tara: 'きたら', pass: 'こられる', caus: 'こさせる', cp: 'こさせられる' }
+      : { masu: 'します', nai: 'しない', ta: 'した', te: 'して', pot: 'できる', vol: 'しよう', imp: 'しろ', ba: 'すれば', tara: 'したら', pass: 'される', caus: 'させる', cp: 'させられる' };
+    for (const [f, e] of Object.entries(K)) {
+      const written = c === 'k' && w.endsWith('来る') ? pw + '来' + e.slice(1) : pw + e;
+      put(f, written, pr + e);
+    }
+    return out;
+  }
+  if (c === '1') {
+    const bw = w.slice(0, -1), br = r.slice(0, -1);
+    for (const [f, e] of Object.entries({ masu: 'ます', nai: 'ない', ta: 'た', te: 'て', pot: 'られる', vol: 'よう', imp: 'ろ', ba: 'れば', tara: 'たら', pass: 'られる', caus: 'させる', cp: 'させられる' }))
+      put(f, bw + e, br + e);
+    return out;
+  }
+  // Godan: the last kana moves along its row (書く: か き く け こ).
+  const last = r.slice(-1), row = Object.values(CONJ_ROW).find(x => x[2] === last) || CONJ_ROW.u, bw = w.slice(0, -1), br = r.slice(0, -1), [a, i, , e, o] = row;
+  const te = c === '5k-s' ? 'って' : { う: 'って', つ: 'って', る: 'って', ぬ: 'んで', ぶ: 'んで', む: 'んで', く: 'いて', ぐ: 'いで', す: 'して' }[last];
+  const ta = te.slice(0, -1) + (te.endsWith('で') ? 'だ' : 'た');
+  const E = { masu: i + 'ます', nai: a + 'ない', ta, te, pot: e + 'る', vol: o + 'う', imp: e, ba: e + 'ば', tara: ta + 'ら',
+    pass: a + 'れる', caus: a + 'せる', cp: last === 'す' ? 'させられる' : a + 'される' };
+  if (c === '5r-i') E.nai = 'ない';
+  if (c === '5aru') { E.masu = 'います'; E.imp = 'い'; delete E.pot; delete E.pass; delete E.caus; delete E.cp; }
+  for (const [f, x] of Object.entries(E)) {
+    if (c === '5r-i' && f === 'nai') { put(f, 'ない', 'ない'); continue; }
+    put(f, bw + x, br + x);
+  }
+  return out;
+}
+// Wrong forms learners make, used when a verb has too few real forms that look different.
+function conjTraps(v, f) {
+  const c = v.vc, w = v.w, out = [];
+  if (!c || c === 'k' || c === 's') return out;
+  if (c === '1') { const b = w.slice(0, -1); out.push(b + 'せる', b + 'られさせる', b + 'させれる'); }
+  else { const b = w.slice(0, -1), row = Object.values(CONJ_ROW).find(x => x[2] === kata2hira(v.r).slice(-1)) || CONJ_ROW.u; out.push(b + row[0] + 'られる', b + row[3] + 'られる', b + row[0] + 'させる'); }
+  return out;
+}
+// Which forms you've been missing: { form: { n, ok } }, synced like the rest of your progress.
+function conjWeight(f) {
+  const s = (appData.conj || {})[f], base = CONJ_FORMS[f].w;
+  if (!s || s.n < 3) return base * 1.5;   // not tried yet: early on
+  return base * (0.5 + 2 * (1 - s.ok / s.n));
+}
+function pickWeighted(keys, wt) {
+  const tot = keys.reduce((a, k) => a + wt(k), 0);
+  let x = Math.random() * tot;
+  for (const k of keys) { x -= wt(k); if (x <= 0) return k; }
+  return keys[keys.length - 1];
+}
+// Verbs you've studied (a word card), most-reviewed first so the form is the only new thing.
+function conjVerbs() {
+  const mine = VOCAB.filter(v => v.vc && appData.cards['v:' + v.w]);
+  return mine.length >= 8 ? mine : VOCAB.filter(v => v.vc).sort((a, b) => (a.p || 9999) - (b.p || 9999)).slice(0, 60);
+}
+// The forms that are easy to confuse with each other, so the wrong options teach something.
+const CONJ_NEAR = { pass: ['pot', 'caus', 'cp'], pot: ['pass', 'caus', 'vol'], caus: ['pass', 'cp', 'pot'], cp: ['caus', 'pass', 'pot'],
+  vol: ['imp', 'pot', 'ba'], imp: ['vol', 'ba', 'pot'], ba: ['tara', 'imp', 'pot'], tara: ['ba', 'ta', 'te'], te: ['ta', 'tara', 'nai'], ta: ['te', 'tara', 'masu'],
+  nai: ['pass', 'caus', 'masu'], masu: ['nai', 'ta', 'te'] };
+function conjItem(v, f, kind) {
+  const F = conjugate(v);
+  if (!F || !F[f]) return null;
+  const right = F[f][0];
+  if (kind === 'name') {
+    // Which form is 書かされる? Only when no other form of this verb looks the same (食べられる is both passive and potential).
+    if (Object.entries(F).some(([g, x]) => g !== f && x[0] === right)) return null;
+    const opts = shuffle([f, ...(CONJ_NEAR[f] || []).filter(g => F[g]).slice(0, 3)]);
+    if (opts.length < 3) return null;
+    return { type: 'conj', mode: 'conj', x: { w: v.w, f, kind, opts, answer: opts.indexOf(f) } };
+  }
+  const seen = new Set([right]), opts = [right];
+  for (const g of [...(CONJ_NEAR[f] || []), ...Object.keys(F)]) { const o = F[g] && F[g][0]; if (o && !seen.has(o) && opts.length < 4) { seen.add(o); opts.push(o); } }
+  for (const o of conjTraps(v, f)) if (!seen.has(o) && !Object.values(F).some(x => x[0] === o) && opts.length < 4) { seen.add(o); opts.push(o); }
+  if (opts.length < 3) return null;
+  const sh = shuffle(opts);
+  return { type: 'conj', mode: 'conj', x: { w: v.w, f, kind, opts: sh, answer: sh.indexOf(right) } };
+}
+function conjItems(n) {
+  const verbs = conjVerbs(), out = [], used = new Set();
+  if (!verbs.length) return out;
+  const forms = Object.keys(CONJ_FORMS).filter(f => CONJ_FORMS[f].w > 0);
+  for (let tries = 0; out.length < n && tries < n * 20; tries++) {
+    const v = verbs[Math.floor(Math.random() * verbs.length)], f = pickWeighted(forms, conjWeight);
+    if (used.has(v.w + f)) continue;
+    const it = conjItem(v, f, Math.random() < 0.5 ? 'make' : 'name');
+    if (it) { used.add(v.w + f); out.push(it); }
+  }
+  return out;
+}
+// Today's share in Study: a few each day, until done.
+const CONJ_PER_DAY = 4;
+function conjDueToday() {
+  const done = ((appData.conjDay || {}).d === today() ? appData.conjDay.n : 0);
+  return finalWeek() && daysToExam() < 0 ? 0 : Math.max(0, CONJ_PER_DAY - done);
+}
+function conjEnglish(v) { return (v.m || '').split(/[;,]/)[0].replace(/\([^)]*\)/g, '').replace(/^\s*to\s+/, '').trim(); }
+// How the form is made, shown after the answer.
+function conjRule(v, f) {
+  const c = v.vc, F = conjugate(v);
+  const how = c === '1' ? `ichidan (る-verb): drop る, add ${F[f][0].slice(v.w.length - 1)}`
+    : c === 'k' ? '来る is irregular: learn its forms whole'
+    : c === 's' ? 'する is irregular: learn its forms whole'
+    : `godan (う-verb): ${v.w.slice(-1)} → ${F[f][1].slice(kata2hira(v.r).length - 1)}`;
+  return how;
+}
+function conjScreen(it, tags) {
+  const x = it.x, v = BY_WORD[x.w], F = conjugate(v), done = session.revealed, Fm = CONJ_FORMS[x.f];
+  tags.push(`<span class="tag" lang="ja">活用 · ${x.kind === 'make' ? 'MAKE THE FORM' : 'WHICH FORM?'}</span>`);
+  const verb = `<div class="word-front" lang="ja">${furiHtml(v.w, kata2hira(v.r))}</div><div class="prompt">${esc(v.m.split(';')[0])}</div>`;
+  const reading = w => { const g = Object.values(F).find(y => y[0] === w); return g ? g[1] : ''; };
+  const optBtn = (label, i) => {
+    const cls = !done ? '' : i === x.answer ? ' right' : i === it.chosen ? ' wrong' : ' dim';
+    return `<button class="opt${cls}" data-copt="${i}" ${done ? 'disabled' : ''} lang="ja"><span class="num">${i + 1}</span><span>${label}</span></button>`;
+  };
+  let front;
+  if (x.kind === 'make') {
+    front = `${verb}<div class="g-q" style="text-align:center"><b lang="ja">${esc(Fm.jp)}</b> · ${esc(Fm.en)}?</div>
+      <div class="opts kanji-opts">${x.opts.map((o, i) => optBtn(reading(o) ? furiHtml(o, reading(o)) : esc(o), i)).join('')}</div>`;
+  } else {
+    const [fw, fr] = F[x.f];
+    front = `<div class="word-front" lang="ja">${furiHtml(fw, fr)}</div><div class="prompt">From <span lang="ja">${furiHtml(v.w, kata2hira(v.r))}</span> (${esc(v.m.split(';')[0])}). Which form is it?</div>
+      <div class="opts g long">${x.opts.map((g, i) => optBtn(`<span lang="ja">${esc(CONJ_FORMS[g].jp)}</span> · ${esc(CONJ_FORMS[g].en)}`, i)).join('')}</div>`;
+  }
+  if (done) {
+    const [fw, fr] = F[x.f], b = conjEnglish(v);
+    const all = ['nai', 'te', 'pot', 'vol', 'imp', 'ba', 'pass', 'caus', 'cp'].filter(g => F[g]);
+    front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(fw)}</b> <span class="muted" lang="ja">${esc(fr)}</span></div><div><span lang="ja">${esc(Fm.jp)}</span> · ${esc(Fm.en)}: ${esc(Fm.gloss(b))}</div><div class="muted">${esc(conjRule(v, x.f))}</div></div>
+      <details><summary>All forms of <span lang="ja">${esc(v.w)}</span></summary><div class="ex-script">${all.map(g => `<div><span lang="ja">${esc(CONJ_FORMS[g].jp)}</span> <b lang="ja">${furiHtml(F[g][0], F[g][1])}</b> <span class="muted">${esc(CONJ_FORMS[g].en)}</span></div>`).join('')}</div></details>`;
+  }
+  return { inner: { front }, bar: done ? examBar(it) : pickHint('Tap the answer') };
+}
+function answerConj(i) {
+  const it = session.queue[session.i];
+  if (session.revealed) return;
+  it.chosen = i; it.correct = i === it.x.answer; session.revealed = true;
+  const s = Object.assign({}, appData.conj), f = it.x.f;
+  s[f] = { n: ((s[f] || {}).n || 0) + 1, ok: ((s[f] || {}).ok || 0) + (it.correct ? 1 : 0) };
+  appData.conj = s;
+  const day = (appData.conjDay || {}).d === today() ? appData.conjDay.n : 0;
+  appData.conjDay = { d: today(), n: day + 1 };
+  saveData();
+  renderSession();
+}
+function startConj() {
+  const queue = conjItems(20);
+  if (!queue.length) return;
+  session = { queue, i: 0, revealed: false, done: 0, kind: 'study', type: 'all' };
+  openSheet();
+}
+
 // ============ PRACTICE EXAM ============
 // A full timed mock in the real paper's order and mix (exam.json "mocks", built from questions kept out of daily
 // practice): 言語知識（文字・語彙）30 min · 言語知識（文法）・読解 70 min · 聴解 40 min, listening played once.
@@ -2748,7 +2929,7 @@ function startStudy(type, extra) {
     const items = [...interleave(TYPES.map(t => dueToday(t).map(x => quizItem(t, x))).concat([duePartItems()])), ...duePairItems(), ...drillItems()];
     const fresh = [...pendingLookLessons(), ...pendingHookLessons(), ...pendingParts(), ...interleave(TYPES.map(t => newQueueOf(t).map(x => ({ type: t, x, mode: 'learn' }))))];
     // Exam practice (listening and reading) is spread through the session, so it gets done even on a short day.
-    return runQueue(spreadIn(items, practiceItems()), fresh, 'all');
+    return runQueue(spreadIn(items, [...practiceItems(), ...conjItems(conjDueToday())]), fresh, 'all');
   }
   const items = [...dueToday(type).map(x => quizItem(type, x)), ...(type === 'kanji' ? [...duePartItems(), ...duePairItems(), ...drillItems()] : [])];
   const fresh = [...(type === 'kanji' ? [...pendingLookLessons(), ...pendingParts()] : type === 'grammar' ? pendingHookLessons() : []), ...(extra ? newQueueOf(type, extra) : newQueueOf(type)).map(x => ({ type, x, mode: 'learn' }))];
@@ -2871,7 +3052,7 @@ function lookup(type, key) {
   return type === 'kanji' ? BY_KANJI[key] : type === 'vocab' ? BY_WORD[key.slice(2)] : type === 'part' ? BY_PART[key.slice(2)] : BY_GID[key.slice(2)];
 }
 function packItem(it) {
-  if (it.type === 'listen' || it.type === 'mock') return it;
+  if (it.type === 'listen' || it.type === 'mock' || it.type === 'conj') return it;
   if (it.type === 'exam') return Object.assign({}, it, { x: it.x.id });
   const o = Object.assign({}, it, { x: keyOf(it.type, it.x) });
   if (it.f) o.f = it.x.fill.indexOf(it.f);
@@ -2879,6 +3060,7 @@ function packItem(it) {
 }
 function unpackItem(o) {
   if (o.type === 'listen' || o.type === 'mock') return o;
+  if (o.type === 'conj') return BY_WORD[o.x.w] && conjugate(BY_WORD[o.x.w]) ? o : null;
   if (o.type === 'exam') { const x = examById(o.x); return x ? Object.assign({}, o, { x }) : null; }
   const x = lookup(o.type, o.x);
   if (!x) return null;   // the card was removed in an update
@@ -3025,6 +3207,7 @@ function drawSession() {
   else if (it.type === 'listen') ({ inner, bar } = listenScreen(it, tags));
   else if (it.type === 'exam') ({ inner, bar } = examScreen(it, tags));
   else if (it.type === 'mock') ({ inner, bar } = mockScreen(it, tags));
+  else if (it.type === 'conj') ({ inner, bar } = conjScreen(it, tags));
   else ({ inner, bar } = grammarScreen(it, tags));
   if (it.repair && it.mode === 'learn') {
     tags.push('<span class="tag relearn">REPAIR</span>');
@@ -3032,7 +3215,7 @@ function drawSession() {
   }
   if (it.practiceOnly) tags.push('<span class="tag">CHECK · SCHEDULE UNCHANGED</span>');
   // Leech: a card missed 4+ times needs a better hook, not more repetition.
-  const lc = it.type !== 'listen' && it.type !== 'exam' && it.type !== 'mock' && it.mode !== 'look' && !it.sprint && appData.cards[keyOf(it.type, it.x)];
+  const lc = it.type !== 'listen' && it.type !== 'exam' && it.type !== 'mock' && it.type !== 'conj' && it.mode !== 'look' && !it.sprint && appData.cards[keyOf(it.type, it.x)];
   if (lc && (lc.lapses || 0) >= 4) {
     tags.push('<span class="tag relearn">LEECH</span>');
     if (inner.back) inner.back = `<div class="notice">Missed ${lc.lapses} times. Repetition isn't working here: rewrite the story in your own words, make it stranger, or link it to something from your own life.</div>` + inner.back;
@@ -3464,6 +3647,7 @@ function backFor(it) {
   if (it.type === 'part') return partBackHtml(it.x);
   if (it.type === 'vocab') return vocabBackHtml(it.x);
   if (it.type === 'grammar') return grammarBackHtml(it.x);
+  if (it.type === 'conj') return `<div class="passage" lang="ja">${esc(it.x.w)} · ${esc(CONJ_FORMS[it.x.f].jp)}: ${esc((conjugate(BY_WORD[it.x.w]) || {})[it.x.f] ? conjugate(BY_WORD[it.x.w])[it.x.f][0] : '')}</div>`;
   if (it.type === 'exam') return `<div class="passage" lang="ja">${esc(it.x.text || it.x.line || (it.x.turns || []).map(t => t.t).join(' / '))}</div>`;
   return `<div class="listen-text${it.x.sentence ? ' sentence' : ''}" lang="ja">${it.x.sentence ? glossHtml(it.x.show) : esc(it.x.show)}</div><div class="keyword" style="font-size:17px">${esc(it.x.meaning)}</div>`;
 }
@@ -3531,6 +3715,7 @@ document.addEventListener('click', e => {
   if (t.dataset.play) { e.stopPropagation(); return playExam(t.dataset.play); }
   if (t.dataset.mplay) { e.stopPropagation(); (session.played = session.played || {})[session.i] = true; playExam(t.dataset.mplay); return renderSession(); }
   if (t.dataset.mopt !== undefined) return mockAnswer(+t.dataset.mopt);
+  if (t.dataset.copt) return answerConj(+t.dataset.copt);
   if (t.dataset.eopt) { const [qi, oi] = t.dataset.eopt.split(':').map(Number); return answerExam(qi, oi); }
   if (t.dataset.slot !== undefined) return unpickSlot(+t.dataset.slot);
   switch (id) {
@@ -3548,6 +3733,7 @@ document.addEventListener('click', e => {
     case 'go-reviews': return runQueue([...interleave(TYPES.map(t => dueToday(t).map(x => quizItem(t, x))).concat([duePartItems()])), ...duePairItems(), ...drillItems()], pendingLookLessons(), 'all');
     case 'go-weak': return startWeak();
     case 'go-listen': return startListen();
+    case 'go-conj': return startConj();
     case 'l-yes': session.heard++; session.done++; return next();
     case 'l-no': session.done++; return next();
     case 'quick-backup': return quickBackup();
