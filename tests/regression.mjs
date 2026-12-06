@@ -459,6 +459,16 @@ await test('"which form fits" sentences: each has one blank and four different f
   eq(bad.join(','), '', 'broken sentences');
 });
 
+await test('N4 grammar: sorted like words (Know it makes a check card, Not yet waits as a new card) and taught before new N3 grammar', async () => {
+  const p = await page({ cloud: false }, { version: 3, cards: { 'g:youni-purpose': { stability: 9, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(2), due: daysAgo(-5) } }, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => { const n = grammarToSort().length; startGrammarTriage(); triageAnswer(true); triageAnswer(false);
+    return { n, known: appData.cards['g:te-shimau'], notYet: appData.cards['g:te-oku'], tri: appData.triaged['g:te-oku'], first: newQueueOf('grammar', 2).map(g => g.id), kept: appData.cards['g:youni-purpose'].reps,
+      allFill: GRAMMAR.filter(g => g.jl === 'n4').every(g => g.fill.length === 3 && g.order && g.gl && g.order.rb) }; });
+  yes(r.n >= 40, 'N4 points to sort: ' + r.n);
+  eq(!!(r.known && r.known.triaged), true, 'Know it: a check card'); eq(r.notYet, undefined, 'Not yet: no card yet'); eq(r.tri, 'unknown', 'recorded as not yet');
+  eq(r.first[0], 'te-oku', 'N4 comes first among new grammar'); eq(r.kept, 3, 'existing grammar progress untouched'); eq(r.allFill, true, 'every N4 point has questions, glosses and readings');
+});
+
 await test('furigana over kanji that are still shaky, not over ones you know well', async () => {
   const cards = { '書': { stability: 30, difficulty: 5, reps: 6, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-20) },
     '話': { stability: 1.5, difficulty: 7, reps: 2, lapses: 1, lastReview: daysAgo(1), due: daysAgo(0) },
