@@ -1,0 +1,75 @@
+/* One quiet landing page. Navigation moves to More while on the path. */
+.rail-wrap {
+  max-width: 490px;
+  padding: calc(14px + env(safe-area-inset-top,0px)) 22px calc(15px + env(safe-area-inset-bottom,0px));
+}
+.rail-home {
+  display:flex; flex-direction:column;
+  min-height:calc(100svh - 30px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+}
+.rail-home button { min-height:46px; border:0; background:none; border-radius:15px; }
+.rail-home header { display:flex; justify-content:space-between; align-items:center; }
+.rail-home header b { font-size:21px; display:flex; gap:10px; align-items:center; letter-spacing:-.5px; }
+.rail-home header b span { display:grid; place-items:center; border-radius:10px; width:34px; height:34px; font:700 22px var(--font-kanji); background:#b04031; color:#fff7eb; }
+.rail-home header button { color:var(--muted); font-size:14px; font-weight:600; padding-inline:13px; margin-right:-10px; }
+.rail-home header button span { margin-left:4px; letter-spacing:1px; color:var(--ink); font-size:17px; }
+.rail-body { width:100%; margin:auto; padding:clamp(16px,4vh,52px) 0; text-align:center; }
+.rail-art { border-radius:23px; overflow:hidden; box-shadow:0 12px 26px -16px #18294a70; }
+.rail-art svg { display:block; width:100%; height:auto; }
+.rail-caption { display:flex; justify-content:space-between; align-items:baseline; color:var(--muted); font-size:14px; margin-block:16px 9px; }
+.rail-caption b { color:var(--ink); font-size:16px; }
+.rail-track { height:6px; border-radius:10px; background:var(--line); }
+.rail-track i { display:block; height:100%; border-radius:10px; background:var(--good); }
+.rail-start { margin:clamp(28px,6svh,62px) 0 22px; }
+.rail-start h1 { font-size:clamp(26px,7.5vw,34px); line-height:1.25; letter-spacing:-.8px; }
+.rail-start p { font-size:15px; color:var(--muted); margin:7px 0 0; }
+.rail-home .rail-cta { background:var(--ai); color:var(--surface); font-size:21px; font-weight:700; min-height:62px; width:100%; position:relative; }
+.rail-cta span { position:absolute; right:22px; font-weight:400; }
+.rail-one { margin-top:12px; padding-inline:18px; font-weight:600; color:var(--muted); }
+.rail-one span { font-size:20px; line-height:1; vertical-align:middle; margin-right:4px; }
+.rail-home button:hover, .rail-choices button:hover { box-shadow:inset 0 0 0 2px var(--ai); }
+.rail-home button:active, .rail-choices button:active { transform:translateY(2px); }
+.rail-home small { text-align:center; color:var(--muted); }
+.rail-settings { background:var(--surface); border:1px solid var(--line); border-radius:14px; }
+.rail-settings>summary { padding:15px; font-weight:bold; cursor:pointer; }
+.rail-settings[open]>summary { margin-bottom:8px; }
+.rail-settings .panel { border-radius:12px; }
+/* Short rounds use the regular study sheet with two self-grades. */
+.rail-round { min-height:100svh; display:flex; flex-direction:column; }
+.rail-dots { display:flex; gap:5px; }
+.rail-dots i { flex:1; background:var(--line); height:7px; border-radius:5px; }
+.rail-dots i.here { background:var(--ai); }
+.rail-dots i.past { background:var(--good); }
+.rail-round small { color:var(--muted); font-size:14px; }
+.rail-card {
+  display:grid; gap:19px; text-align:center; background:var(--surface); border:1px solid var(--line); border-radius:22px;
+  box-shadow:0 16px 38px -28px #18294a66; padding:clamp(18px,5vw,30px); margin:auto 0;
+  overflow-wrap:anywhere;
+}
+.rail-card h2 { font-size:23px; letter-spacing:-.35px; line-height:1.35; }
+.rail-card p { margin:0; color:var(--muted); font-size:16px; }
+.rail-card .eyebrow { color:var(--ai); }
+.rail-card details { text-align:left; min-width:0; }
+.rail-card summary { cursor:pointer; color:var(--ai); font-size:14px; text-align:center; padding:10px; }
+.rail-card .back { text-align:left; }
+.rail-glyph { font:700 clamp(26px,calc(70vw / var(--letters)),84px)/1.4 var(--font-kanji); padding:18px 0; }
+.rail-solution { display:grid; gap:7px; border-top:1px solid var(--line); padding-top:14px; font-size:20px; }
+.rail-solution div { color:var(--ai); font-size:22px; }
+.rail-card .rail-ja { font:700 24px/1.6 var(--font-kanji); color:var(--ink); }
+.rail-choices { display:grid; gap:10px; }
+.rail-choices button { text-align:left; background:var(--paper); color:var(--ink); padding:13px; min-height:52px; border-radius:13px; font-weight:600; border:1px solid var(--line); }
+.rail-choices button[lang=ja] { font:700 22px var(--font-kanji); text-align:center; }
+.rail-win { border-radius:14px; padding:13px; background:var(--ai-soft); color:var(--ai); font-size:15px; }
+.rail-win b { font-size:20px; }
+#sheet:has(.rail-round) + #answer-bar:empty { display:none; }
+#sheet:has(.rail-round) + #answer-bar .ans { min-height:54px; align-content:center; font-size:17px; }
+@media(max-height:660px) {
+  .rail-body { padding-block:10px; }
+  .rail-start { margin:20px 0 14px; }
+  .rail-one { margin-top:4px; }
+  .rail-home .rail-cta { min-height:54px; }
+  .rail-start p { font-size:14px; }
+  .rail-caption { font-size:13px; margin-top:12px; }
+  .rail-card { gap:13px; }
+  .rail-glyph { padding-block:5px; }
+}

@@ -185,8 +185,7 @@ const Evening = (() => {
     game = { mode, via, day:today(), index:0, correct:0, queue:[], topic:appData.settings.nightTopic || 'mix' };
     if (mode === 'journal') return journal();
     if (mode === 'mystery') {
-      const day = NightState.current();
-      day.story = chapters();
+      const day = caseState();
       const story = NIGHT_STORIES[day.story];
       game.story = story;
       game.queue = story.clues.map(c => ({ ...c, id:'@case' }));
@@ -203,7 +202,7 @@ const Evening = (() => {
     game = null;
     render();
     if (returnFocus?.id) $(returnFocus.id)?.focus({ preventScroll:true });
-    else $('app').querySelector('[data-evening="night"]')?.focus({ preventScroll:true });
+    else ($('study-now') || $('app').querySelector('[data-evening="night"]'))?.focus({ preventScroll:true });
   }
   function shell(body) {
     const { mode } = game;
@@ -249,14 +248,22 @@ const Evening = (() => {
       </article>
       <div id="eve-actions" class="eve-actions"><span>Practice only · Review dates stay the same</span></div>`);
   }
-  function answer(i) {
-    if (!game || game.ended || game.mode === 'journal' || game.answer !== null || game.order[i] == null) return;
-    const { queue, index, story, via, mode } = game;
-    if (story && (game.day !== today() || (appData.night.days[today()]?.answers?.length || 0) > index))
-      return open('mystery');
-    const q = queue[index], answer = game.order[i], ok = answer === 0;
-    game.answer = answer;
-    if (ok) game.correct++;
+  // A single clue can end a study round. Carry the unfinished case to
+  // the next active day even when the learner takes a few nights off.
+  function caseState() {
+    const day = NightState.current();
+    if (day.story == null) {
+      day.story = chapters();
+      const prior = Object.entries(appData.night.days)
+        .filter(([d,old]) => d < today() && old.story === day.story && old.answers)
+        .sort(([a],[b]) => b.localeCompare(a))[0]?.[1];
+      if (prior && prior.answers.length < 3 && !appData.night.solved[NIGHT_STORIES[day.story].id])
+        day.answers = prior.answers;
+    }
+    return day;
+  }
+  function record(q, answer, story, index, via = false) {
+    const ok = answer === 0;
     const day = NightState.current();
     day.start = 1;
     if (NightState.inWindow()) day.evening = 1;
@@ -267,8 +274,19 @@ const Evening = (() => {
     if (story) {
       day.story = NIGHT_STORIES.indexOf(story);
       day.answers = (day.answers || '').slice(0,index) + answer;
-      if (index === queue.length - 1) appData.night.solved[story.id] ||= today();
+      if (index === story.clues.length - 1) appData.night.solved[story.id] ||= today();
     }
+    return firstScene;
+  }
+  function answer(i) {
+    if (!game || game.ended || game.mode === 'journal' || game.answer !== null || game.order[i] == null) return;
+    const { queue, index, story, via, mode } = game;
+    if (story && (game.day !== today() || (appData.night.days[today()]?.answers?.length || 0) > index))
+      return open('mystery');
+    const q = queue[index], answer = game.order[i], ok = answer === 0;
+    game.answer = answer;
+    if (ok) game.correct++;
+    const firstScene = record(q, answer, story, index, via);
     saveData();
     dialog.querySelectorAll('[data-pick]').forEach((b,j) => {
       b.disabled = true;
@@ -488,7 +506,7 @@ const Evening = (() => {
     if (dx > 64 && dx > 1.5*dy) next();
   }, { passive:true });
   function cancelPending() { pending = ''; pendingAuto = false; }
-  return { boot, ready, cancelPending, home, settings, souvenir, open, isOpen:() => dialog.open };
+  return { boot, ready, cancelPending, scenes, imageQuiz, caseState, record, home, settings, souvenir, open, isOpen:() => dialog.open };
 })();
 
 // Optional self-report. Blank deletes an entry, zero is a measured day.

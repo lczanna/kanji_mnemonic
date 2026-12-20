@@ -12,7 +12,8 @@ const NightState = (() => {
       for (const [d, day] of Object.entries(source.days || {})) {
         if (!validDay(d) || d < from || d > addDays(today(), 1) || !day) continue;
         const dest = n.days[d] ||= { ids: {} };
-        for (const key of ['start', 'evening', 'via']) if (day[key]) dest[key] = 1;
+        for (const key of ['start', 'evening', 'via', 'intro']) if (day[key]) dest[key] = 1;
+        if (Number.isSafeInteger(day.trip) && day.trip > 0) dest.trip = Math.max(dest.trip || 0, day.trip);
         for (const [id, value] of Object.entries(day.ids || {})) {
           if ((/^@(warm|pairs|image|audio|case)$/.test(id) || NIGHT_SCENES.some(s => s.id === id)) && (value === 1 || value === 2)) {
             // On simultaneous attempts across devices keep the more conservative result.

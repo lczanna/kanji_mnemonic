@@ -8,9 +8,21 @@ A spaced-repetition app for JLPT N3. The current decks contain 636 kanji, 135 co
 
 **Public copy (saves in the browser only):** https://lczanna.github.io/kanji_mnemonic/
 
+## Study now
+
+Tap **Study now**. One trip takes at most five answers. No setup is needed after a break. The home screen shows your next stop instead of a deadline or the size of the queue.
+
+1. Recall up to four cards. The path starts with something relatively familiar, makes room for an older review and tries to finish with another easier card. Tap **Show answer**, then **Missed it** or **Got it**. Only an actual review updates that card's schedule.
+2. Finish with one everyday scene, a mystery clue or a picture. Where possible a scene uses a word from that round. This final question is practice. Miss two reviews and the app moves straight to the game. There are no extra retries.
+3. Tap **Done**. You can stop after a single trip. Every new trip is optional. Earlier missed days never make the next trip longer.
+
+With no eligible reviews, the path can introduce one card a day and quiz you on it. A long break can leave many cards due. Short trips prioritize a sustainable return and may leave some cards waiting a long time. The full queue and exam tools are still available in **More → Exam planner & drills**. Paused planner sessions can be resumed separately.
+
 ## A quiet evening routine
 
-Try [one question](http://localhost:8000/#night) on the local server. **Today → Night mode** picks a familiar word or kanji when possible, with illustrated questions available on a fresh deck. Choose **Done for tonight** after one answer, or try two more. Sound only plays on request. An answer counts toward your weekly goal. Evening practice leaves the review schedule, exam plan, graded statistics and station stamps alone.
+Try [one question](http://localhost:8000/#night) on the local server. **Just one question** picks a familiar word or kanji when possible, with illustrated questions available on a fresh deck. Choose **Done for tonight** after one answer, or try two more. Sound only plays on request. An answer counts toward your weekly goal. This practice leaves the review schedule, exam plan, graded statistics and station stamps alone.
+
+Open **More** for the following activities.
 
 - **Discover** gives you five prompts. Swipe left after answering or tap Next. Pick a topic or mix 60 short scenes, 24 picture questions, look-alike kanji and listening. Scenes cover public signs, nursery notes, work, everyday errands and kanji components. Tap **Read instead** to practise silently.
 - **Daily mystery** follows Emi through 21 cases at Café Tsuki. Answer three clues to reveal an ending. Returning on the same day picks up your place. The next unsolved case is available the following day. Completed cases are collected in the Journal. Once you finish all 21, cases rotate for practice.
@@ -23,12 +35,12 @@ Journal notes, practice history and manually entered minutes are part of progres
 
 The picture quiz includes five short origin notes. See the [Agency for Cultural Affairs kanji guide](https://www.bunka.go.jp/seisaku/kokugo_nihongo/kyoiku/handbook/pdf/en_zensho.pdf#page=167) and the [Japan Foundation moon example](https://classroomresources.sydney.jpf.go.jp/jpfmedia/Teachers_Notes_Kaguyahime.pdf#page=2). Other visual associations are memory aids.
 
-## A short study routine
+## Optional exam practice
 
-1. Open **Today → Short round** after an everyday cue, such as your first coffee. By default you get five cards. Reviews with the lowest estimated recall come first, followed by new lessons if there is room. A lesson includes a quiz. Each miss gets at most one extra try in a short round, then you can stop.
+1. Open **More → Exam planner & drills → Short round**. By default you get five cards. Reviews with the lowest estimated recall come first, followed by new lessons if there is room. A lesson includes a quiz. Each miss gets at most one extra try in an exam short round.
 2. **Try before revealing.** Say the answer, then reveal it and grade yourself. Reading and spelling choices start folded. Asking for choices during a free recall question, tapping a kanji hint or revealing a grammar translation counts as a miss. For a partially remembered word, mark which half you knew. The next check targets the missing skill.
 3. **Collect station stamps.** Tokyo unlocks after your first unassisted recall of a word or bare kanji on a later day. A card counts once towards the route, with further recognition for successful gaps of 7 and 30 days. Choices, repeats and practice drills earn no stamps. Time off keeps your collection intact.
-4. In **More → Study routine**, choose 3, 5 or 10 cards and a goal of 3–7 active days in the last seven. The default goal is five days. One review counts even on a difficult day. You can hide short rounds and stamps. The full Study plan stays available.
+4. In **More → Review settings → Study routine**, choose 3, 5 or 10 cards for the planner's short rounds and a goal of 3–7 active days in the last seven. The default goal is five days. One review counts even on a difficult day. You can hide short rounds and stamps. The full Study plan stays available.
 5. Open **Stats** for difficult cards. Repair practice revisits the story, offers progressively smaller hints and leaves the due date alone. Two successful delayed checks retire a card from recovery. Lifetime misses stay in its history.
 
 ## How to evaluate progress

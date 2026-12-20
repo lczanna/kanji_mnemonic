@@ -337,7 +337,7 @@ await test('a full study session runs: every screen opens and 80 cards of all ki
   const p = await page();
   await p.waitForFunction(() => SYNC.pulled && LOOK.length && Object.keys(EXAMPLES).length);
   const r = await p.evaluate(() => {
-    for (const v of ['today', 'deck', 'stats', 'more', 'today']) { view = v; render(); }
+    for (const v of ['today', 'deck', 'stats', 'more', 'today', 'planner']) { view = v; render(); }
     document.getElementById('go-all').click();
     const kinds = new Set();
     for (let i = 0; i < 80; i++) {
@@ -1029,7 +1029,7 @@ await test('short rounds prioritize due cards, cap retries and remember active d
     view = 'more'; render();
     const set = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
     set('set-round', '3'); set('set-week', '4');
-    view = 'today'; render();
+    view = 'planner'; render();
     const before = [journey().count, journey().returning, journey().goal, loadData().settings.shortRound,
       !!$('quick-round'), document.documentElement.scrollWidth <= 320];
     $('quick-round').click();
@@ -1040,7 +1040,7 @@ await test('short rounds prioritize due cards, cap retries and remember active d
     const after = [size, due, session.i, appData.history[t], journey().count, journey().n,
       $('sheet').textContent.includes('Short round complete'), $('sheet').textContent.includes('Weekly goal met')];
     $('s-finish').click(); view = 'more'; render(); $('set-journey').click();
-    view = 'today'; render();
+    view = 'planner'; render();
     return [before, after, !document.querySelector('.journey') && !loadData().settings.showJourney];
   });
   eq(r[0].join(), '3,true,4,3,true,true', 'flexible week and settings');
@@ -1081,7 +1081,7 @@ await test('a new learner can resume a finite round and prerequisites fit the ca
     const x = DECK.find(k => deckParts(k).length >= 2);
     runQueue([], [{ type:'kanji', x, mode:'learn' }], 'all', [], 1);
     const bounded = session.queue.length === 1 && session.queue[0].x !== x;
-    session = null; closeSheet(); render();
+    session = null; closeSheet(); view = 'planner'; render();
     $('quick-round').click();
     const n = session.queue.length;
     closeSheet();
@@ -1241,6 +1241,7 @@ await test('daily mystery resumes at the unanswered clue, keeps the ending and a
   await p.goto(URL_+'#mystery');
   await p.click('[data-pick="0"]');
   await p.reload();
+  await p.click('#path-more');
   await p.click('[data-evening="mystery"]');
   const r = await p.evaluate(() => {
     const dlg = $('night-dialog'), btn = sel => dlg.querySelector(sel).click();
@@ -1274,6 +1275,7 @@ await test('a recovered word unlocks an illustrated keepsake and a safely editab
   });
   eq(result.join(),'true,true,true','earned a stamp and keepsake');
   await p.reload();
+  await p.click('#path-more');
   await p.click('[data-evening="journal"]');
   eq(await p.inputValue('#eve-note'),'東京 <img src=x onerror=alert(1)>','note retained as text');
   eq(await p.locator('#night-dialog img').count(),0,'HTML stays escaped');
@@ -1294,6 +1296,8 @@ await test('an evening window handles midnight and automatic opening defers to a
   eq(result.join(),'false,true,true,true,false','overnight range');
   await p.reload();
   await p.click('#night-close');
+  await p.click('#path-more');
+  await p.click('#path-planner');
   await p.click('#quick-round');
   await p.evaluate(()=>saveSession());
   await p.reload();
@@ -1359,6 +1363,7 @@ await test('an explicit shortcut waits for exam items to load before re-saving t
 
 await test('social minutes preserve zero, support deletion and merge by edit time', async () => {
   const p = await page({ cloud:false });
+  await p.click('#path-more');
   await p.click('[data-view="stats"]');
   const result = await p.evaluate(()=>{
     const write = v => {
@@ -1438,6 +1443,197 @@ await test('cancelling while sync is pending does not start a surprise round', a
   await p.waitForFunction(()=>!SYNC.busy);
   eq(await p.evaluate(()=>Evening.isOpen()),false,'cancel respected');
   eq(p.errors.join(), '', 'page errors');
+});
+
+await test('Today offers one short path, one ungraded question and More on a small phone', async () => {
+  const p = await page({cloud:false});
+  await p.setViewportSize({width:320,height:568});
+  const r = await p.evaluate(()=>{
+    const visible = Array.from(document.querySelectorAll('button')).filter(b=>b.offsetWidth);
+    return [visible.length, $('study-now').textContent.includes('Study now'), $('tabs').hidden,
+      /exam|overdue|catch up|waiting|streak|days left/i.test($('app').innerText),
+      document.documentElement.scrollWidth, $('study-now').getBoundingClientRect().bottom <= innerHeight];
+  });
+  eq(r.join(),'3,true,true,false,320,true','simple landing page');
+  await p.click('[data-evening="night"]');
+  await p.click('[data-pick="0"]');
+  await p.click('#night-close');
+  eq(await p.evaluate(()=>appData.stats.totalReviews),0,'ungraded question');
+  await p.click('#path-more');
+  await p.click('#path-planner');
+  yes(await p.isVisible('#go-all'),'the full planner is still available');
+  await p.click('[data-view="today"]');
+  yes(await p.isVisible('#study-now'),'back to the simple path');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a large frozen exam queue never dictates the size or order of an everyday round', async () => {
+  const p = await page({cloud:false});
+  const result = await p.evaluate(()=>{
+    const t = today(), selected = DECK.slice(0,220);
+    for (const [i,k] of selected.entries()) {
+      markKnown(k.kanji);
+      Object.assign(appData.cards[k.kanji],{lastReview:addDays(t,-45),due:addDays(t,i===0?-36:-5),stability:3+i,reps:4});
+    }
+    const scene = NIGHT_SCENES[0];
+    const key = 'v:'+scene.word;
+    markKnown(key);
+    Object.assign(appData.cards[key],{lastReview:addDays(t,-40),due:addDays(t,-5),stability:12,reps:4});
+    appData.planDay = {date:t,rev:selected.slice(0,50).map(x=>x.kanji),due:50,t:timing()};
+    const before = JSON.stringify(appData.planDay), old = JSON.stringify(appData.cards);
+    $('study-now').click();
+    const keys = session.queue.slice(0,-1).map(it=>keyOf(it.type,it.x));
+    const shape = [session.queue.length, new Set(keys).size, keys[0]===selected.at(-1).kanji,
+      keys.includes(key), keys.includes(selected[0].kanji), session.queue.at(-1).id===scene.id, JSON.stringify(appData.cards)===old];
+    for (let i=0;i<4;i++) {
+      $('a-reveal').click();
+      if ($('answer-bar').querySelectorAll('[data-g]').length!==2) throw new Error('more than two grades');
+      $('answer-bar').querySelector('[data-g="3"]').click();
+    }
+    const same = JSON.stringify(appData.cards);
+    const out = session.queue.at(-1);
+    document.querySelector('[data-outing="'+out.order.indexOf(0)+'"]').click();
+    return [...shape,session.i,appData.history[t],appData.events.filter(e=>e.first).length,
+      same===JSON.stringify(appData.cards),before===JSON.stringify(appData.planDay),!!$('s-finish'),NightState.current().ids[scene.id]];
+  });
+  eq(result.join(),'5,4,true,true,true,true,true,5,4,4,true,true,true,1','useful finite practice');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('two misses shorten a trip and never add retries or move an unseen review', async () => {
+  const p = await page({cloud:false});
+  const r = await p.evaluate(()=>{
+    const d = today();
+    for (const x of DECK.slice(0,10)) {
+      markKnown(x.kanji);
+      Object.assign(appData.cards[x.kanji],{lastReview:addDays(d,-8),due:d});
+    }
+    $('study-now').click();
+    const untouched = session.queue.slice(2,4).map(it=>keyOf(it.type,it.x));
+    for (let i=0;i<2;i++) { $('a-reveal').click(); $('answer-bar').querySelector('[data-g="1"]').click(); }
+    const result = [session.queue.length,session.queue[session.i].type,appData.history[d],appData.events.every(e=>!e.retry),
+      untouched.every(key=>appData.cards[key].due===d)];
+    document.querySelector('[data-outing]').click();
+    $('s-finish').click();
+    return [...result,!!$('study-now'),!session,!parked,NightState.current().trip];
+  });
+  eq(r.join(),'3,outing,2,true,true,true,true,true,1','gentle stop');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a new learner gets one lesson, its quiz and a game, with no stream of new cards', async () => {
+  const p=await page({cloud:false});
+  const r=await p.evaluate(()=>{
+    $('study-now').click();
+    const first=session.queue[0], key=keyOf(first.type,first.x);
+    $('a-learned').click();
+    const second=session.queue[session.i];
+    $('a-reveal').click();
+    $('answer-bar').querySelector('[data-g="3"]').click();
+    const scene=session.queue[session.i].type;
+    document.querySelector('[data-outing]').click();
+    $('s-finish').click();
+    $('study-now').click();
+    return [first.mode,second.mode,key===keyOf(second.type,second.x),scene,appData.cards[key].reps,
+      appData.cards[key].due===addDays(today(),1),journey().n,session.queue.some(it=>it.mode==='learn')];
+  });
+  eq(r.join(),'learn,quiz,true,outing,1,true,0,false','one new lesson');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('paused trip keeps the right clue and review position after reload', async () => {
+  const p=await page({cloud:false});
+  await p.evaluate(()=>{
+    const d=today();
+    for (const x of DECK.slice(0,8)) {
+      markKnown(x.kanji);
+      Object.assign(appData.cards[x.kanji],{lastReview:addDays(d,-8),due:d});
+    }
+    appData.night.days[addDays(d,-2)]={trip:1,ids:{'@case':1},story:0,answers:'0'};
+    saveData();
+  });
+  await p.click('#study-now');
+  await p.click('#a-reveal');
+  await p.click('[data-g="3"]');
+  await p.click('#s-close');
+  await p.reload();
+  await p.click('#go-resume');
+  const r=await p.evaluate(()=>{
+    const shape = [session.path,session.i,session.queue.at(-1).index];
+    for (let i=0;i<3;i++) { $('a-reveal').click(); grade(3); }
+    const it = session.queue[session.i];
+    document.querySelector('[data-outing="'+it.order.indexOf(0)+'"]').click();
+    $('s-finish').click();
+    $('study-now').click();
+    const todayState=NightState.current();
+    return [...shape,todayState.answers,todayState.trip,session.queue.at(-1).kind,appData.history[today()]];
+  });
+  eq(r.join(),'true,1,1,00,2,picture,4','saved game and progress');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a paused planner stays separate from Study now and survives a trip reload', async () => {
+  const p = await page({cloud:false});
+  const keys = await p.evaluate(()=>{
+    const d = today();
+    for (const x of DECK.slice(0,40)) {
+      markKnown(x.kanji);
+      Object.assign(appData.cards[x.kanji],{lastReview:addDays(d,-8),due:d});
+    }
+    saveData();
+    const rows = DECK.slice(0,25).map(x=>quizItem('kanji',x));
+    runQueue(rows,[],'kanji');
+    closeSheet();
+    return rows.map(it=>it.x.kanji);
+  });
+  await p.click('#study-now');
+  const r=await p.evaluate(keys=>[session.queue.length,session.held.queue.length,
+    session.queue.some(it=>it.type==='kanji' && keys.includes(it.x.kanji))],keys);
+  eq(r.join(),'5,25,false','separate queues');
+  await p.reload();
+  await p.waitForFunction(()=>session?.path);
+  await p.evaluate(()=>{
+    for(let i=0;i<2;i++){ $('a-reveal').click(); grade(1); }
+    document.querySelector('[data-outing]').click();
+    $('s-finish').click();
+  });
+  await p.click('#go-resume');
+  eq(await p.evaluate(()=>session.queue.map(it=>it.x.kanji).join()),keys.join(),'original planner order');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a second tab cannot grade the same trip card or give it another lapse', async () => {
+  const p = await page({cloud:false});
+  const key=await p.evaluate(()=>{
+    const x=DECK[0];
+    markKnown(x.kanji);
+    Object.assign(appData.cards[x.kanji],{lastReview:addDays(today(),-4),due:today(),reps:5});
+    saveData();
+    $('study-now').click(); $('a-reveal').click();
+    return x.kanji;
+  });
+  const q=await p.context().newPage();
+  await q.addInitScript(()=>addEventListener('storage',e=>e.stopImmediatePropagation(),true));
+  await q.goto(URL_);
+  await q.waitForSelector('[data-g="1"]');
+  await p.click('[data-g="3"]');
+  await q.click('[data-g="1"]');
+  const r=await q.evaluate(key=>[session.queue[session.i].type,appData.cards[key].reps,appData.cards[key].lapses,
+    appData.events.filter(e=>e.first && e.key===key).length],key);
+  eq(r.join(),'outing,6,0,1','first grade survives');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('marking the first lesson known also caps introductions after reload', async () => {
+  const p=await page({cloud:false});
+  await p.click('#study-now');
+  await p.click('#a-known');
+  await p.click('[data-outing="0"]');
+  await p.click('#s-finish');
+  await p.reload();
+  await p.click('#study-now');
+  eq(await p.evaluate(()=>session.queue.some(it=>it.mode==='learn')),false,'no second lesson');
+  eq(p.errors.join(),'','browser errors');
 });
 
 await browser.close(); server.kill();

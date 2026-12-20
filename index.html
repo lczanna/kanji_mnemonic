@@ -401,6 +401,7 @@ u .gl { border-bottom: 2px solid currentColor; }
 </style>
 <link rel="stylesheet" href="evening/night.css">
 <link rel="stylesheet" href="evening/insights.css">
+<link rel="stylesheet" href="evening/path.css">
 </head>
 <body>
 <main class="wrap" id="app"><div class="loading">Loading deck…</div></main>
@@ -425,10 +426,13 @@ u .gl { border-bottom: 2px solid currentColor; }
 <script src="evening/state.js"></script>
 <script src="evening/insights.js"></script>
 <script src="evening/play.js"></script>
+<script src="evening/rail.js"></script>
+<script src="evening/path.js"></script>
 <script>
 'use strict';
 // Keep the original study flow available if the optional files are missing.
 const nightLab = typeof Evening === 'object' ? Evening : null;
+const routeLab = nightLab && typeof RailPath === 'object' && typeof railArt === 'function' ? RailPath : null;
 // ============ DATA ============
 // Three decks share one scheduler. Progress keys: kanji character, "v:<word>", "g:<grammar id>".
 let DECK = [], BY_KANJI = {};      // kanji (kanji.json)
@@ -1032,7 +1036,7 @@ function syncText() {
   if (SYNC.state === 'full') return 'Your Claude storage for this app is full. Download a backup from More.';
   return 'Saved on this device only. Open the Claude link to sync across devices.';
 }
-function updateSyncBadge() { const el = document.getElementById('sync-line'); if (el) { el.textContent = syncText(); el.dataset.state = SYNC.state; } }
+function updateSyncBadge() { const el = document.getElementById('sync-line'); if (el) { el.textContent = view === 'today' && routeLab ? routeLab.syncMessage() : syncText(); el.dataset.state = SYNC.state; } }
 let appData = loadData();
 
 // ============ SAFETY SNAPSHOTS ============
@@ -1192,7 +1196,7 @@ function rememberResult(c, it, e) {
 }
 function maxInterval() {
   const limit = Number(appData.settings.intervalCap);
-  return daysToExam() <= 14 ? 45 : [45, 90, 180].includes(limit) ? limit : 180;
+  return !session?.path && daysToExam() <= 14 ? 45 : [45, 90, 180].includes(limit) ? limit : 180;
 }
 
 // A card's next review is never pulled ahead of the exam: it is due when its recall drops to your target (90%), so on
@@ -1818,7 +1822,7 @@ function finishNewBy() { const a = addDays(appData.settings.examDate, -bufferDay
 // The review-only stretch: from the day new cards stop (bufferDays before the exam) to the exam.
 function finalWeek() { return daysToExam() <= bufferDays(); }
 // Aim higher in the last two weeks, when every remembered card is worth points.
-function retention() { const base = appData.settings.retention || 0.9; return daysToExam() <= 14 ? Math.max(base, 0.95) : base; }
+function retention() { const base = appData.settings.retention || 0.9; return !session?.path && daysToExam() <= 14 ? Math.max(base, 0.95) : base; }
 // Kana prompts are sized to the word so they stay on one line on a phone.
 function kanaSize(t) { return `font-size:${Math.max(26, Math.min(56, Math.floor(270 / t.length)))}px`; }
 
@@ -2331,7 +2335,11 @@ function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
   const app = $('app');
   if (!DECK.length) return;
-  if (view === 'today') app.innerHTML = todayHtml();
+  const simple = !!routeLab && view === 'today';
+  $('tabs').hidden = simple;
+  app.classList.toggle('rail-wrap', simple);
+  if (view === 'today') app.innerHTML = simple ? routeLab.home() : todayHtml();
+  if (view === 'planner') app.innerHTML = todayHtml();
   if (view === 'deck') { app.innerHTML = deckHtml(); renderDeckGrid(); }
   if (view === 'stats') app.innerHTML = statsHtml();
   if (view === 'more') app.innerHTML = moreHtml();
@@ -2498,7 +2506,7 @@ function todayHtml() {
   </div>
   <div class="stack">
     ${parked ? `<button class="btn primary" id="go-resume"><span class="label"><b>Resume where you left off</b><small class="muted">Back to the same card</small></span><span class="count num">${parked.queue.length - parked.i}</span></button>` : ''}
-    ${nightLab?.home() || ''}
+    ${!routeLab && nightLab ? nightLab.home() : ''}
     ${journeyHtml(rows)}
     ${triageFirst ? triageBtn('btn primary', 'Start here: mark kanji you already know', 'One quick pass through the kanji. Each one you know is skipped, and its words unlock.') : ''}
     ${!triageFirst && wordsToSort().length ? `<button class="btn primary" id="go-wtriage"><span class="label"><b>Sort ${wordsToSort().length} words you may already know</b><small class="muted">N5 and N4 words (もちろん, 卵), words from a real N3 test (出張, 姿勢) and loanwords that mean something else (マフラー: scarf). Tap Know it or Not yet, about a second each: only the ones you don't know become cards, so your new words each day are N3 words.</small></span><span class="count num">${wordsToSort().length}</span></button>` : ''}
@@ -2870,8 +2878,12 @@ function moreHtml() {
   const st = appData.settings;
   return `
   <div class="stack">
+    ${routeLab ? `<h2>More</h2>
+      ${nightLab.home()}
+      <button class="btn" id="path-planner"><span class="label"><b>Exam planner &amp; drills</b>
+        <small>Full sessions, short rounds and practice tests</small></span><span aria-hidden="true">→</span></button>` : ''}
+    <details class="rail-settings"><summary>Exam settings</summary><div class="stack">
     ${EXAM.qr.length ? mockFormHtml(false) : ''}
-    <h2>Settings</h2>
     <div class="panel stack">
       <div class="field"><label for="set-exam">Exam date</label><input type="date" id="set-exam" value="${esc(st.examDate)}"></div>
       <div class="field"><label for="set-newby">Finish new cards by</label>
@@ -2896,9 +2908,12 @@ function moreHtml() {
         <div class="row-wrap"><input type="number" id="set-buffer" min="0" max="30" value="${bufferDays()}" style="width:110px">
         <span class="muted" style="font-size:13px">Now ${esc(finishNewBy())}. The days after are for review, practice tests and busy days.</span></div></div>
     </div>
-    ${nightLab?.settings() || ''}
-    ${journeySettings()}
-    ${schedulerSettings()}
+    </div></details>
+    ${nightLab ? `<details class="rail-settings"><summary>Evening shortcuts</summary>${nightLab.settings()}</details>` : ''}
+    <details class="rail-settings"><summary>Review settings</summary>
+      ${journeySettings()}
+      ${schedulerSettings()}
+    </details>
     <div class="panel stack">
       <div><h3>Your data</h3><p class="muted" style="margin:4px 0 0;font-size:13px" id="sync-line">${esc(syncText())}</p></div>
       <div class="row-wrap">
@@ -4078,13 +4093,14 @@ function lookup(type, key) {
   return type === 'kanji' ? BY_KANJI[key] : type === 'vocab' ? BY_WORD[key.slice(2)] : type === 'part' ? BY_PART[key.slice(2)] : BY_GID[key.slice(2)];
 }
 function packItem(it) {
-  if (it.type === 'listen' || it.type === 'mock' || it.type === 'conj') return it;
+  if (it.type === 'outing' || it.type === 'listen' || it.type === 'mock' || it.type === 'conj') return it;
   if (it.type === 'exam') return Object.assign({}, it, { x: it.x.id });
   const o = Object.assign({}, it, { x: keyOf(it.type, it.x) });
   if (it.f) o.f = it.x.fill.indexOf(it.f);
   return o;
 }
 function unpackItem(o) {
+  if (o.type === 'outing') return routeLab?.getQuestion(o) ? o : null;
   if (o.type === 'listen' || o.type === 'mock') return o;
   if (o.type === 'conj' && o.x.use) return USE_BY[o.x.use] && BY_WORD[o.x.w] ? o : null;
   if (o.type === 'conj') return o.x.term ? (TERM_BY[o.x.term] ? o : null) : BY_WORD[o.x.w] && conjugate(BY_WORD[o.x.w]) ? o : null;
@@ -4092,7 +4108,7 @@ function unpackItem(o) {
   const x = lookup(o.type, o.x);
   if (!x) return null;   // the card was removed in an update
   const it = Object.assign({}, o, { x });
-  if (o.type === 'grammar' && o.mode === 'quiz') {
+  if (o.type === 'grammar' && o.mode === 'quiz' && o.task !== 'pattern') {
     it.f = x.fill[o.f] || x.fill[0];
     const chunks = x.order ? x.order.chunks : [];
     const fresh = () => ({ picked: [], pool: shuffle(chunks.map((c, i) => ({ c, i }))) });
@@ -4101,31 +4117,40 @@ function unpackItem(o) {
   }
   return it;
 }
+function packSession(s) {
+  const out = {...s, queue:s.queue.map(packItem), history:(s.history || []).slice(-30).map(packItem)};
+  if (s.held) out.held = packSession(s.held);
+  return out;
+}
 function saveSession() {
   try {
-    const s = session || parked;
+    const s = session?.held && session.i >= session.queue.length ? session.held : session || parked;
     if (!s || s.i >= s.queue.length || s.kind === 'sprint') return localStorage.removeItem(SESSION_KEY);
-    const out = Object.assign({}, s, { queue: s.queue.map(packItem), history: (s.history || []).slice(-30).map(packItem) });
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ day: today(), parked: !session, s: out }));
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ day: today(), parked: s !== session, s: packSession(s) }));
   } catch (e) { /* storage full or blocked: resuming is a convenience */ }
+}
+function unpackSession(s) {
+  // Preserve the position even if an obsolete card has left the deck.
+  const queue = s.queue.map(unpackItem);
+  if (!queue[s.i]) s.revealed = false;
+  s.i = queue.slice(0,s.i).filter(Boolean).length;
+  s.queue = queue.filter(Boolean);
+  s.history = (s.history || []).map(unpackItem).filter(Boolean);
+  if (s.held) s.held = unpackSession(s.held);
+  return s.i < s.queue.length ? s : null;
 }
 function restoreSession(forcePark = false, examReady = false) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return; }
   if (!saved || saved.day !== today() || !saved.s) return;
-  const s = saved.s;
-  if (!examReady && (s.kind === 'mock' || [...s.queue, ...(s.history || [])].some(item => item.type === 'exam'))) {
+  if (saved.s.path && !routeLab) return;
+  if (!examReady && [saved.s,saved.s.held].some(s=>s && (s.kind === 'mock' ||
+      [...s.queue, ...(s.history || [])].some(item => item.type === 'exam')))) {
     waitingForExam = true;
     return;
   }
-  // Keep the place: count dropped cards before the current one so the index still points at the same card.
-  const cur = s.queue[s.i];
-  s.queue = s.queue.map(unpackItem);
-  s.i = cur ? s.queue.slice(0, s.i).filter(Boolean).length : s.i;
-  s.queue = s.queue.filter(Boolean);
-  s.history = (s.history || []).map(unpackItem).filter(Boolean);
-  if (cur && !s.queue[s.i]) s.revealed = false;
-  if (s.i >= s.queue.length) return;
+  const s = unpackSession(saved.s);
+  if (!s) return;
   if (forcePark || saved.parked || SYNC.waiting) {
     parked = s;
     if (s.kind === 'mock') s.pausedAt ||= Date.now();
@@ -4146,7 +4171,7 @@ function closeSheet() {
   try { speechSynthesis.cancel(); } catch (e) { /* no audio */ }
   // Stepping out mid-session parks it, so Today can pick it up exactly where you left off.
   if (session && session.kind === 'mock') { session.pausedAt = Date.now(); stopAudio(); }   // the clock stops while you're away
-  parked = session && session.i < session.queue.length && session.kind !== 'sprint' ? session : null;
+  parked = session && session.i < session.queue.length && session.kind !== 'sprint' ? session : session?.held || null;
   session = null; saveSession(); $('sheet').hidden = true; $('answer-bar').hidden = true; document.body.style.overflow = '';
   // Kanji that passed their delayed check in this session hand their own word its card (after the account copy loaded).
   if ((SYNC.pulled || !window.claude) && linkOwnWords(appData)) { planCache = null; saveData(); }
@@ -4233,8 +4258,10 @@ function showError(e) {
 window.addEventListener('error', e => showError(e.error || e.message));
 function drawSession() {
   if (!session) return;
+  if (session.path && routeLab) routeLab.refresh();
   saveSession();
   if (session.i >= session.queue.length) { $('sheet').scrollTop = 0; return renderSessionEnd(); }
+  if (session.path && routeLab) return routeLab.draw(session.queue[session.i]);
   if (session.paused) return renderRoundBreak();
   const it = session.queue[session.i];
   const tags = [];
@@ -4704,6 +4731,7 @@ function remainingToday() {
   return TYPES.map(t => ({ t, n: dueToday(t).length + newQueueOf(t).length })).filter(x => x.n);
 }
 function renderSessionEnd() {
+  if (session.path && routeLab) return routeLab.finish();
   const triage = session.kind === 'triage';
   if (session.kind === 'mock') {
     clearInterval(startMock.timer);
@@ -4740,7 +4768,9 @@ function renderSessionEnd() {
 }
 
 function grade(g) {
+  if (session.path && routeLab && !routeLab.refresh()) return renderSession();
   const it = session.queue[session.i];
+  if (session.path && (!it || it.type === 'outing' || !session.revealed)) return;
   const key = it.pairCard || keyOf(it.type, it.x);
   if (it.hinted || it.partial) g = 1;
   if (g === 4 && appData.cards[key]?.reps === 0 && !it.again) g = 3;
@@ -4773,7 +4803,8 @@ function grade(g) {
     logReview(g > 1);
   }
   session.done++;
-  if (g === 1 && (!session.small || !it.again)) insertLater(retryItem(it), 4);
+  if (session.path && routeLab) routeLab.afterGrade(g);
+  else if (g === 1 && (!session.small || !it.again)) insertLater(retryItem(it), 4);
   saveData();
   next();
 }
@@ -4847,6 +4878,7 @@ document.addEventListener('click', e => {
   if (t.dataset.mix) { const [a, b] = t.dataset.mix.split('|'); noteConfusion(a, b, 2); saveData(); t.outerHTML = '<small class="muted">Pair card ✓ · from tomorrow</small>'; return; }
   if (t.dataset.openK) { $('gl-pop').hidden = true; return showDetail(t.dataset.openK); }
   if (t.dataset.hist !== undefined) return showHistory(+t.dataset.hist);
+  if (t.dataset.outing !== undefined) return routeLab.answer(+t.dataset.outing);
   if (t.id === 's-prev') return showHistory((session.history || []).length - 1);
   const id = t.id;
   if (t.closest('#tabs')) { view = t.dataset.view; confirmingReset = false; render(); window.scrollTo(0, 0); return; }
@@ -4872,6 +4904,10 @@ document.addEventListener('click', e => {
     case 'go-triage': return startTriage();
     case 'go-wtriage': return startWordTriage();
     case 'go-gtriage': return startGrammarTriage();
+    case 'path-more': case 'path-planner':
+      view = id === 'path-more' ? 'more' : 'planner';
+      confirmingReset = false; render(); window.scrollTo(0,0); return;
+    case 'study-now': return routeLab.start();
     case 'quick-round': return startQuickRound();
     case 'go-all': {
       if (studyCounts().total) return startStudy('all');
@@ -4953,6 +4989,8 @@ document.addEventListener('click', e => {
     case 'go-practice': { const ps = practiceItems(); return ps.length ? runQueue(ps, [], 'all') : runQueue(practiceItems(true), [], 'all'); }
     case 'mock-save': return saveMock();
     case 'a-learned': {
+      if (session.path && routeLab && !routeLab.refresh()) return renderSession();
+      if (session.path) NightState.current().intro = 1;
       const it = session.queue[session.i];
       // Learning the second kanji of a look-alike group: the side-by-side lesson comes right after.
       if (!session.small && it.type === 'kanji') for (const g of groupsOf(it.x.kanji))
@@ -4969,10 +5007,15 @@ document.addEventListener('click', e => {
       if (!had) recordAttempt(it, 0, key);
       if (!appData.cards[key]) appData.cards[key] = { stability: 0, difficulty: 0, reps: 0, lapses: 0, lastReview: today(), due: today() };
       saveData();
-      if (!had) insertLater(quizItem(it.type, it.x), 3);
+      if (!had) {
+        if (session.path && routeLab) insertLater(routeLab.practiceCard(it.type, it.x), 0);
+        else insertLater(quizItem(it.type, it.x), 3);
+      }
       return next();
     }
     case 'a-known': {
+      if (session.path && routeLab && !routeLab.refresh()) return renderSession();
+      if (session.path) NightState.current().intro = 1;
       const it = session.queue[session.i];
       markKnown(keyOf(it.type, it.x));
       saveData();
@@ -5008,7 +5051,7 @@ document.addEventListener('click', e => {
 let touch0 = null;
 document.addEventListener('touchstart', e => { if (session && e.touches.length === 1) touch0 = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
 document.addEventListener('touchend', e => {
-  if (!touch0 || !session) return;
+  if (!touch0 || !session || session.path) return;
   const t = e.changedTouches[0], dx = t.clientX - touch0.x, dy = t.clientY - touch0.y;
   touch0 = null;
   if (dx > 80 && Math.abs(dy) < 50) {
@@ -5055,10 +5098,22 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (!session || e.target.matches?.('input, textarea, select') || !$('modal').hidden) return;
+  if (session.path && e.target.matches?.('button,summary') && ['Enter',' '].includes(e.key)) return;
   if (session.paused) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); session.paused = false; renderSession(); } return; }
   const it = session.queue[session.i];
   if (!it) { if (e.key === 'Enter' || e.key === ' ') closeSheet(); return; }
   if (e.key === 'Escape') return closeSheet();
+  if (session.path && routeLab) {
+    if (e.repeat) return;
+    if (it.type === 'outing') {
+      if (/^[123]$/.test(e.key)) routeLab.answer(+e.key - 1);
+      return;
+    }
+    if (it.mode === 'learn') return;
+    if (!session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); $('a-reveal').click(); }
+    else if (session.revealed && ['1','3'].includes(e.key)) grade(+e.key);
+    return;
+  }
   if (hideChoices(it)) {
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); openChoices(); }
     return;
