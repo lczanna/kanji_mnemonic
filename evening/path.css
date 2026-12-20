@@ -73,3 +73,7 @@
   .rail-card { gap:13px; }
   .rail-glyph { padding-block:5px; }
 }
+
+.rail-goal { margin-top:14px; text-align:left; }
+.rail-goal .rail-caption { margin-block:0 7px; }
+.rail-goal .rail-caption b { font-size:14px; }

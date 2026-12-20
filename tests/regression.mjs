@@ -1476,6 +1476,20 @@ await test('reading practice is a ladder: long texts wait until medium passages 
   eq(r.b, 'short,info,medium,long', 'opens once medium goes well');
 });
 
+await test('the day has a clear goal: reviews done of a fixed target, trips left, and a stop signal once it is reached', async () => {
+  const cards = {};
+  vocab.filter(v => v.w.length > 1).slice(0, 400).forEach((v, i) => { cards['v:' + v.w] = { stability: 5, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(30), due: daysAgo(i % 20) }; });
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => { const g0 = RailPath.dayGoal(); const home0 = document.querySelector('.rail-goal').textContent;
+    const ks = Object.keys(appData.cards).slice(0, 8); ks.forEach(k => { schedule(k, 3); logReview(true); }); const g1 = RailPath.dayGoal();
+    appData.history[today()] = g0.goal; render(); const g2 = RailPath.dayGoal();
+    return { g0, g1, g2, home0, title: document.querySelector('.rail-start h1').textContent, cta: $('study-now').textContent }; });
+  yes(r.g0.goal >= 12 && r.g0.goal <= 48 && r.g0.goal % 4 === 0, 'a goal between 3 and 12 trips: ' + r.g0.goal);
+  eq(r.g1.goal, r.g0.goal, 'the goal does not move as you review'); eq(r.g1.done, 8, 'reviews counted'); eq(r.g1.trips, Math.ceil((r.g0.goal - 8) / 4), 'trips left');
+  yes(/Today 0 \/ \d+ reviews/.test(r.home0), 'shown on the home screen: ' + r.home0);
+  eq(r.g2.reached, true, 'reached'); yes(r.title.includes('goal done'), 'home says it is done: ' + r.title); yes(r.cta.includes('One more trip'), 'more is optional: ' + r.cta);
+});
+
 await test('Today offers one short path, one ungraded question and More on a small phone', async () => {
   const p = await page({cloud:false});
   await p.setViewportSize({width:320,height:568});

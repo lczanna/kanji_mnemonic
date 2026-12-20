@@ -4947,6 +4947,7 @@ document.addEventListener('click', e => {
     case 'quick-backup': return quickBackup();
     case 'hide-home-tip': appData.hideHomeTip = true; saveData(); return render();
     case 's-close': case 's-finish': return closeSheet();
+    case 'trip-again': closeSheet(); return routeLab && routeLab.start();
     case 'go-resume': return resumeSession();
     case 'a-reveal': noteResponse(session.queue[session.i]); session.revealed = true; return renderSession();
     case 'show-choices': return openChoices();
