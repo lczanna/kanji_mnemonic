@@ -81,3 +81,41 @@
 .rail-hook { margin-top:14px; text-align:left; }
 .rail-hook .card-img { display:block; margin:0 auto 8px; max-height:190px; }
 .rail-hook .story { font-size:15px; }
+
+.rally-line { display:block; width:100%; background:none; border:0; padding:0; text-align:left; color:inherit; font:inherit; cursor:pointer; }
+.rally-line .rail-caption, .rally-line .rail-track { display:flex; }
+.rally-line .rail-track { display:block; }
+.rally-stamp { width:64px; height:64px; border-radius:50%; object-fit:cover; flex:none; }
+.rally-stamp.off { filter:grayscale(1) contrast(.6) brightness(1.15); opacity:.45; }
+.rally-won { text-align:center; } .rally-won .rally-stamp { width:150px; height:150px; margin:0 auto 8px; display:block; }
+.rally-frame { position:relative; }
+.rally-map { border-radius:14px; overflow:auto; max-height:62svh; -webkit-overflow-scrolling:touch; }
+.rally-canvas { position:relative; width:100%; cursor:zoom-in; } .rally-canvas.z2 { cursor:default; }
+.rally-canvas > img { display:block; width:100%; image-rendering:pixelated; }
+.rally-zoom { position:absolute; right:8px; bottom:8px; display:flex; gap:6px; }
+.rally-zoom button { width:38px; height:38px; border-radius:50%; border:0; background:rgba(255,255,255,.92); font-size:20px; font-weight:700; color:#1c2540; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+.rally-pin { position:absolute; width:13px; height:13px; margin:-7px 0 0 -7px; border-radius:50%; border:2px solid #fff; background:rgba(255,255,255,.25); box-shadow:0 0 0 1px rgba(0,0,0,.5); }
+.rally-pin.got.city { background:#e0452c; } .rally-pin.got.skill { background:#3454d1; } .rally-pin.got.legend { background:#f2b705; }
+.rally-pin.got { width:16px; height:16px; margin:-8px 0 0 -8px; }
+.rally-pin img, .rally-pin em { display:none; }
+.rally-canvas.z1 .rally-pin, .rally-canvas.z2 .rally-pin { width:auto; height:auto; margin:0; border:0; background:none; box-shadow:none; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; }
+.rally-canvas.z1 .rally-pin img, .rally-canvas.z2 .rally-pin img { display:block; width:30px; height:30px; border:2px solid #fff; box-shadow:0 1px 3px rgba(0,0,0,.6); opacity:1; }
+.rally-canvas.z2 .rally-pin img { width:52px; height:52px; }
+.rally-canvas.z1 .rally-pin img.off, .rally-canvas.z2 .rally-pin img.off { filter:grayscale(1) brightness(1.1); opacity:.8; }
+.rally-canvas.z2 .rally-pin em { display:block; font-style:normal; font-size:12px; font-weight:700; color:#fff; white-space:nowrap; text-shadow:0 1px 2px #000,0 0 3px #000; margin-top:2px; }
+.rally-row { display:flex; gap:12px; align-items:center; padding:6px 0; } .rally-row > div { flex:1; display:flex; flex-direction:column; gap:3px; }
+.rally-row small { color:var(--muted); font-size:13px; }
+
+.rally-pin, .rally-row { cursor:pointer; }
+.rally-pin::after { content:''; position:absolute; inset:-9px; }
+#rally-detail { position:absolute; left:8px; right:8px; bottom:54px; z-index:3; }
+.rally-card { position:relative; display:flex; gap:12px; align-items:flex-start; background:var(--card, #fff); color:var(--ink); border-radius:14px; padding:12px 14px; box-shadow:0 6px 24px rgba(0,0,0,.45); text-align:left; }
+.rally-card .rally-stamp { width:92px; height:92px; } .rally-card h3 { margin:0 0 4px; font-size:19px; } .rally-card p { margin:4px 0; font-size:14px; }
+.rally-card small { color:var(--muted); text-transform:uppercase; letter-spacing:.6px; font-size:11px; }
+.rally-card > div { flex:1; min-width:0; }
+.rally-x { position:absolute; top:4px; right:6px; border:0; background:none; font-size:22px; color:var(--muted); padding:4px 8px; }
+.rally-post { font-size:16px !important; line-height:1.6; }
+.rally-won .rally-post { font-size:17px !important; margin:4px 0; }
+@keyframes rally-thunk { 0% { transform:scale(2.4) rotate(-18deg); opacity:0; } 60% { transform:scale(.92) rotate(-6deg); opacity:1; } 80% { transform:scale(1.06) rotate(-6deg); } 100% { transform:scale(1) rotate(-6deg); } }
+.rally-stamp.thunk { animation:rally-thunk .55s cubic-bezier(.2,.9,.3,1.2) both; transform:rotate(-6deg); }
+@media (prefers-reduced-motion: reduce) { .rally-stamp.thunk { animation:none; } }

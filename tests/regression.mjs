@@ -1502,6 +1502,24 @@ await test('a trip ends with reading built on studied words, never a guess at a 
   yes(!/case|picture/.test(r.kinds), 'no mystery clue or picture in a trip: ' + r.kinds); eq(r.allStudied, true, 'every question is about a studied word');
 });
 
+await test('stamp rally: stamps are collected at the end of a trip, kept for good, merged across devices, and paced about a week apart', async () => {
+  const rally = JSON.parse(fs.readFileSync(ROOT + 'data/rally.json', 'utf8'));
+  const city = rally.filter(s => s.tier === 'city').map(s => s.need);
+  yes(city.slice(3).every((n, i) => n - city[i + 2] >= 200 && n - city[i + 2] <= 1500), 'city stamps are 200+ right answers apart: ' + city.join());
+  yes(rally.every(s => fs.existsSync(ROOT + 'images/rally/' + s.id + '.jpg')) && fs.existsSync(ROOT + 'images/rally/map.jpg'), 'every stamp and the map have a picture');
+  const p = await page({ cloud: false }, { version: 3, cards: {}, stats: { correctReviews: 3100, totalReviews: 4000 }, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  await p.waitForFunction(() => Rally.stamps.length > 0);
+  const r = await p.evaluate(() => { const before = Object.keys(appData.rally).length, line = document.querySelector('#go-rally').textContent;
+    const won = Rally.check().map(s => s.id).join(); appData.stats.correctReviews = 0; const again = Rally.check().length;
+    mergeRemote({ cards: {}, meta: { rally: { kyoto: '2026-01-01', tokyo: '2025-01-01' } } });
+    Rally.open(); const pins = document.querySelectorAll('.rally-pin').length, got = document.querySelectorAll('.rally-pin.got').length; $('rally-in').click();
+    return { before, line, won, again, kept: Object.keys(appData.rally).sort().join(), tokyo: appData.rally.tokyo, pins, got, zoom: $('rally-canvas').className, next: Rally.next().s.tier }; });
+  eq(r.before, 0, 'nothing handed out before a trip ends'); yes(/2 stamps waiting/.test(r.line), 'home says stamps are waiting: ' + r.line);
+  eq(r.won, 'tokyo,yokohama', 'past work earns the first stamps'); eq(r.again, 0, 'not earned twice');
+  eq(r.kept, 'kyoto,tokyo,yokohama', 'kept when the numbers drop, and merged with another device'); eq(r.tokyo, '2025-01-01', 'earliest date wins');
+  eq(r.pins, rally.length, 'every place on the map'); eq(r.got, 3, 'earned ones lit'); eq(r.zoom, 'rally-canvas z1', 'zooms in');
+});
+
 await test('Today offers one short path, one ungraded question and More on a small phone', async () => {
   const p = await page({cloud:false});
   await p.setViewportSize({width:320,height:568});
@@ -1511,7 +1529,7 @@ await test('Today offers one short path, one ungraded question and More on a sma
       /exam|overdue|catch up|waiting|streak|days left/i.test($('app').innerText),
       document.documentElement.scrollWidth, $('study-now').getBoundingClientRect().bottom <= innerHeight];
   });
-  eq(r.join(),'4,true,true,false,320,true','simple landing page (Study now, one question, More, and one sort link while there is something to sort)');
+  eq(r.join(),'5,true,true,false,320,true','simple landing page (Study now, one question, More, the stamp line, and one sort link while there is something to sort)');
   await p.click('[data-evening="night"]');
   await p.click('[data-pick="0"]');
   await p.click('#night-close');
