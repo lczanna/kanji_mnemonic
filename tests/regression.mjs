@@ -35,7 +35,8 @@ const meta = { stats: { totalReviews: 3000, correctReviews: 2500 }, settings: {}
 function fakeClaude(opts) {
   window.__writes = [];
   const docs = opts.docs;
-  const wait = () => new Promise(r => setTimeout(r, opts.delay || 0));
+  const gate = opts.hold && new Promise(resolve => { window.__letSyncRun = resolve; });
+  const wait = () => gate || new Promise(r => setTimeout(r, opts.delay || 0));
   const db = { doc: path => ({
     get: async () => { await wait(); if (opts.fail) throw new Error('offline'); const name = path.split('/').pop(); return { exists: !!docs[name], data: () => docs[name] }; },
     set: async body => { window.__writes.push([path.split('/').pop(), JSON.parse(JSON.stringify(body))]); },
@@ -1094,6 +1095,348 @@ await test('a new learner can resume a finite round and prerequisites fit the ca
     return [bounded, n, canResume, lessons, session.i, !!$('s-finish'), journey().n];
   });
   eq(r.join(), 'true,5,true,5,15,true,0', 'five lessons, checks and one retry per card');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('everyday stats use distinct scenes, answered days, logged minutes and observed review times', async () => {
+  const p = await page({ cloud: false });
+  await p.setViewportSize({ width: 320, height: 750 });
+  const r = await p.evaluate(() => {
+    const t = today(), ago = n => addDays(t, -n);
+    const empty = nightInsightsHtml(), days = {};
+    appData.night = { days, solved: { fresh: ago(89), old: ago(90), future: ago(-1) } };
+    days[t] = { start: 1, evening: 1, via: 1, ids: { a: 2, '@warm': 1 }, minutes: 0 };
+    days[ago(1)] = { start: 1, via: 1, ids: {}, minutes: 40 };
+    days[ago(2)] = { start: 1, ids: { a: 1, b: 1 } };
+    days[ago(6)] = { start: 1, via: 1, ids: { '@audio': 2 } };
+    days[ago(7)] = { minutes: 50 };
+    days[ago(14)] = { minutes: 300 };
+    days[ago(89)] = { start: 1, evening: 1, ids: { c: 1 } };
+    days[ago(90)] = { start: 1, evening: 1, ids: { d: 1 } };
+    days[ago(-1)] = { evening: 1, ids: { a: 1 } };
+    appData.cards = {
+      'v:確認': { stability: 21, reps: 8, recovered: 2, lapses: 3, lastReview: ago(40), due: ago(-30) },
+      'v:健康': { stability: 15, reps: 7, recovered: 1, lapses: 3, lastReview: ago(40), due: ago(-6) },
+      '木': { recovered: 2, lapses: 4 }
+    };
+    appData.events = [2000, 8000, 60000].map((ms, i) => ({ at: i, day: t, key: '木', first: true,
+      ms, elapsed: 3, mode: 'recall', grade: 3, practice: i === 2 }));
+    const s = nightInsightSummary(t, [{ kind: 'office', id: 'a', word: '確認' }, { kind: 'office', id: 'b', word: '確認' },
+      { kind: 'nursery', id: 'c', word: '健康' }, { kind: 'nursery', id: 'd' }]);
+    const host = document.createElement('div');
+    host.className = 'wrap stack';
+    host.innerHTML = nightInsightsHtml();
+    document.body.append(host);
+    return { ...s, empty, text: host.textContent, fits: host.scrollWidth <= host.clientWidth };
+  });
+  eq(r.active, 4, 'answered days'); eq(r.evenings, 2, 'evening answers'); eq(r.shortcut, 2, 'answered shortcut days');
+  eq(r.episodes, 1, 'episodes in rolling window');
+  eq(r.groups[0].tried, 2, 'unique work scenes'); eq(r.groups[0].right, 1, 'latest tries only');
+  eq(r.groups[1].tried, 1, '90-day boundary'); eq(r.groups[1].total, 2, 'nursery coverage');
+  eq(r.weeks[0].avg, 20, 'zero is a logged day'); eq(r.weeks[1].avg, 50, 'previous logged average');
+  eq(r.office, 1, 'distinct work words'); eq(r.mastered, 1, 'existing mastery rule'); eq(r.recovered, 1, 'recovered words');
+  eq(r.deferred, 1, 'only next reviews crossing weekly boundary'); eq(r.medianMs, 5000, 'median omits practice');
+  yes(!/NaN|Infinity/.test(r.empty + r.text) && r.text.includes('30 min less'), 'empty state and manual delta');
+  yes(r.fits, 'narrow screen');
+});
+
+
+await test('evening content references the live vocabulary deck and fits a narrow phone', async () => {
+  const p = await page({ cloud:false });
+  await p.setViewportSize({ width:320, height:640 });
+  const result = await p.evaluate(() => {
+    const check = q => q.ja && q.note && q.ask && q.choices.length === 3 && new Set(q.choices).size === 3;
+    const sceneIds = NIGHT_SCENES.map(x => x.id);
+    const picture = q => q.art.includes('<svg') && q.wrong.every(w => BY_WORD[w]) &&
+      new Set([q.word, ...q.wrong]).size === 3;
+    const valid = [...NIGHT_SCENES,...NIGHT_PICTURES].filter(q =>
+      BY_WORD[q.word]?.r !== q.reading && !BY_WORD[q.word]?.ar?.includes(q.reading));
+    const ids = NightState.merge({days:{[today()]:{ids:Object.fromEntries(sceneIds.map(id=>[id,1]))}}}).days[today()].ids;
+    for (const x of DECK) { markKnown(x.kanji); appData.cards[x.kanji].stamp = 1; }
+    for (const x of VOCAB) { markKnown('v:'+x.w); appData.cards['v:'+x.w].stamp = 1; }
+    Evening.open('journal');
+    const dlg = $('night-dialog');
+    const fits = STATIONS.every((_,i) => {
+      dlg.querySelector('[data-stop="'+i+'"]').click();
+      return dlg.querySelector('.eve-art svg') && dlg.scrollWidth <= dlg.clientWidth && $('eve-note');
+    });
+    return [new Set(sceneIds).size, Object.keys(ids).length, NIGHT_SCENES.every(check),
+      NIGHT_STORIES.length, new Set(NIGHT_STORIES.map(q => q.id)).size,
+      NIGHT_STORIES.every(s => s.clues.length === 3 && s.clues.every(check) && s.ending),
+      NIGHT_PICTURES.length, NIGHT_PICTURES.every(picture), NIGHT_STOPS.length, fits, valid.map(q=>q.word).join()];
+  });
+  eq(result.join(), '60,60,true,21,21,true,24,true,16,true,', 'content checks');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('one easy card counts an active day without changing any scheduled study', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(() => {
+    markKnown('一');
+    const snapshot = () => JSON.stringify([appData.cards, appData.events, appData.studySec, appData.history, appData.stats]);
+    const before = snapshot();
+    Evening.open('night');
+    const easy = document.querySelector('.eve-ja')?.textContent;
+    const untouched = journey().count;
+    document.querySelector('[data-pick]').click();
+    const exit = $('eve-actions').querySelector('button');
+    const text = exit.textContent;
+    exit.click();
+    const done = !Evening.isOpen();
+    Evening.open('night');
+    for (let i=0; i<3; i++) {
+      document.querySelector('[data-pick]').click();
+      document.querySelector('[data-eve="next"]').click();
+    }
+    return [easy, untouched, text, done, !!document.querySelector('.eve-end'), journey().count, journey().n, snapshot()===before];
+  });
+  eq(result.join(), '一,0,Done for tonight,true,true,1,0,true', 'easy start and stop');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('discovery needs an answer to advance, supports swipe and quiet audio, and never farms points', async () => {
+  const p = await page({ cloud:false });
+  const r = await p.evaluate(() => {
+    const dlg = $('night-dialog'), btn = sel => dlg.querySelector(sel).click();
+    const swipe = () => {
+      for (const [name,x] of [['touchstart',220],['touchend',60]]) {
+        const t = new Touch({identifier:1,target:dlg,clientX:x,clientY:80});
+        dlg.dispatchEvent(new TouchEvent(name, {touches:[t],changedTouches:[t]}));
+      }
+    };
+    Evening.open('discover');
+    const title = () => dlg.querySelector('.eve-label').textContent;
+    const first = title();
+    swipe();
+    const locked = title() === first;
+    const steps = [];
+    for (let i=0; i<5; i++) {
+      steps.push(title());
+      if (i===4) btn('[data-eve="text"]');
+      btn('[data-pick]'); swipe();
+    }
+    const end = !!dlg.querySelector('.eve-end');
+    Evening.open('discover');
+    const switchTo = kind => { $('eve-topic').value = kind; $('eve-topic').dispatchEvent(new Event('change',{bubbles:true})); };
+    // Keep the order stable when repeating a scene on the same day.
+    Math.random = () => 0.999999;
+    const all = ['office','nursery','daily','kanji','image','pairs','audio','sign'].every(kind => {
+      switchTo(kind); return dlg.querySelectorAll('.eve-progress i').length === 5;
+    });
+    const item = NIGHT_SCENES.find(q=>q.ja === dlg.querySelector('.eve-ja').textContent);
+    const choose = i => [...dlg.querySelectorAll('[data-pick]')].find(b=>b.lastChild.textContent===item.choices[i]).click();
+    choose(0);
+    const before = Object.keys(appData.night.found).length;
+    for (const scene of NIGHT_SCENES.filter(q=>q.kind==='sign')) NightState.current().ids[scene.id] ||= 2;
+    switchTo('sign');
+    choose(1);
+    return [locked,steps[1],steps[2],steps[4],end,all,NightState.current().ids[item.id],Object.keys(appData.night.found).length===before,appData.events.length];
+  });
+  eq(r.join(), 'true,Picture quiz,Look-alikes,By ear,true,true,1,true,0', 'discovery');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('daily mystery resumes at the unanswered clue, keeps the ending and advances on a new day', async () => {
+  const p = await page({ cloud:false });
+  await p.goto(URL_+'#mystery');
+  await p.click('[data-pick="0"]');
+  await p.reload();
+  await p.click('[data-evening="mystery"]');
+  const r = await p.evaluate(() => {
+    const dlg = $('night-dialog'), btn = sel => dlg.querySelector(sel).click();
+    const resumed = dlg.innerText.includes('Clue 2 / 3');
+    for (let i=0;i<2;i++) { btn('[data-pick]'); btn('[data-eve="next"]'); }
+    const finish = dlg.innerText.includes(NIGHT_STORIES[0].ending);
+    Evening.open('mystery');
+    const count = NightState.current().answers.length;
+    const stable = !!dlg.querySelector('.eve-end');
+    appData.night.days[addDays(today(),-1)] = NightState.current();
+    delete appData.night.days[today()];
+    Evening.open('mystery');
+    return [resumed,finish,count,stable,Object.keys(appData.night.solved).length,NightState.current().story];
+  });
+  eq(r.join(), 'true,true,3,true,1,1', 'one episode each day');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('a recovered word unlocks an illustrated keepsake and a safely editable journal entry', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(() => {
+    const x = BY_WORD['健康'], key = 'v:健康';
+    const it = {type:'vocab', task:'read', x};
+    const ev = {first:true,correct:true,mode:'recall',elapsed:3};
+    appData.cards[key] = {reps:7, lapses:3, stability:4, difficulty:5, lastReview:addDays(today(),-3), recovered:1};
+    schedule(key,3,it,ev);
+    Evening.open('journal');
+    $('eve-note').value = '東京 <img src=x onerror=alert(1)>';
+    document.querySelector('[data-eve="save-note"]').click();
+    return [appData.night.arrivals[0]===today(),appData.night.memories[x.w]===today(), !!document.querySelector('#eve-keepsake svg')];
+  });
+  eq(result.join(),'true,true,true','earned a stamp and keepsake');
+  await p.reload();
+  await p.click('[data-evening="journal"]');
+  eq(await p.inputValue('#eve-note'),'東京 <img src=x onerror=alert(1)>','note retained as text');
+  eq(await p.locator('#night-dialog img').count(),0,'HTML stays escaped');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('an evening window handles midnight and automatic opening defers to active study', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(() => {
+    Object.assign(appData.settings,{nightFrom:'22:00',nightTo:'05:00',nightAuto:true});
+    const checks = [21,22,0,4,5].map(h=>NightState.inWindow(new Date(2026,2,2,h)));
+    const now = new Date();
+    appData.settings.nightFrom = now.toTimeString().slice(0,5);
+    appData.settings.nightTo = new Date(+now+3600000).toTimeString().slice(0,5);
+    saveData();
+    return checks;
+  });
+  eq(result.join(),'false,true,true,true,false','overnight range');
+  await p.reload();
+  await p.click('#night-close');
+  await p.click('#quick-round');
+  await p.evaluate(()=>saveSession());
+  await p.reload();
+  await p.waitForFunction(()=>!!session);
+  eq(await p.evaluate(()=>!Evening.isOpen() && !!session.queue.length),true,'active study wins');
+  await p.goto(URL_+'?direct#night');
+  await p.waitForSelector('#night-dialog[open]');
+  eq(await p.evaluate(()=>!!parked && !session && JSON.parse(localStorage.getItem(SESSION_KEY)).parked),true,'direct link parks');
+  await p.click('#night-close');
+  await p.click('#go-resume');
+  eq(await p.evaluate(()=>session.i),0,'resumed ungraded item');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('a shortcut in a second tab preserves both histories even with storage events delayed', async () => {
+  const p = await page({ cloud:false });
+  const q = await p.context().newPage();
+  await q.addInitScript(()=>addEventListener('storage',e=>e.stopImmediatePropagation(),true));
+  await q.goto(URL_+'#pause');
+  await q.waitForSelector('#night-dialog[open]');
+  eq(await q.evaluate(()=>nightInsightSummary().shortcut),0,'no credit for launch');
+  await q.click('[data-pick="0"]');
+  await p.evaluate(()=>{
+    markKnown('雲');
+    appendReviewEvent({key:'雲',grade:3,skill:'reading',task:'bare',mode:'recall',first:true});
+    saveData();
+  });
+  await q.click('[data-eve="next"]');
+  await q.click('[data-pick="1"]');
+  const r=await p.evaluate(()=>{
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return [!!saved.cards['雲'],saved.events.length,saved.night.days[today()].via,saved.night.days[today()].start];
+  });
+  eq(r.join(),'true,1,1,1','graded answer plus shortcut activity');
+  await q.reload();
+  await q.waitForFunction(()=>DECK.length);
+  eq(await q.evaluate(()=>nightInsightSummary().shortcut),1,'one shortcut day');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('an explicit shortcut waits for exam items to load before re-saving the parked queue', async () => {
+  const p = await page({ cloud:false });
+  await p.waitForFunction(()=>EXAM.qr.length);
+  const id = await p.evaluate(()=>{
+    const x = EXAM.qr[0];
+    session = {kind:'study',queue:[{type:'exam',x},{type:'kanji',x:DECK[0],mode:'learn'}],i:0};
+    saveSession();
+    return x.id;
+  });
+  await p.route('**/exam.json',async route=>{await new Promise(done=>setTimeout(done,300));await route.continue();});
+  await p.goto(URL_+'?exam#pause');
+  await p.waitForSelector('#night-dialog[open]');
+  await p.waitForFunction(()=>!!parked);
+  const state=await p.evaluate(()=>[parked.queue.length,parked.queue[0].x.id,JSON.parse(localStorage.getItem(SESSION_KEY)).s.queue[0].x]);
+  eq(state.join(),[2,id,id].join(),'current question retained');
+  await p.click('#night-close');
+  await p.evaluate(()=>{startMock();saveSession();});
+  await p.goto(URL_+'?mock#journal');
+  await p.waitForFunction(()=>!!parked);
+  eq(await p.evaluate(()=>parked.kind==='mock' && !!parked.pausedAt),true,'mock timer paused');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('social minutes preserve zero, support deletion and merge by edit time', async () => {
+  const p = await page({ cloud:false });
+  await p.click('[data-view="stats"]');
+  const result = await p.evaluate(()=>{
+    const write = v => {
+      $('night-log-min').value = v;
+      $('night-minutes').requestSubmit();
+      return nightInsightSummary().weeks[0].avg;
+    };
+    const zero = write('0'), total = write('33'), cleared = write('');
+    const stale = {days:{[today()]:{minutes:99,minutesAt:1}}};
+    return [zero,total,cleared===null,NightState.merge(appData.night,stale).days[today()].minutes===null,journey().count];
+  });
+  eq(result.join(),'0,33,true,true,0','manual minutes');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('account sync waits for remote cards and protects an unreadable evening document', async () => {
+  const p = await page({cloud:false});
+  await p.addInitScript(fakeClaude, {docs:{meta,cards0:{cards}},hold:true});
+  await p.goto(URL_+'?loading#night');
+  await p.waitForFunction(()=>DECK.length);
+  eq(await p.evaluate(()=>SYNC.waiting && !Evening.isOpen()),true,'gate while loading');
+  await p.evaluate(()=>window.__letSyncRun());
+  await pulled(p);
+  await p.waitForSelector('#night-dialog[open] .eve-big');
+  await p.click('[data-pick="0"]');
+  const result = await p.evaluate(async ()=>{
+    clearTimeout(SYNC.timer);
+    const docs = syncBodies(), writes = [];
+    const original = docs.evening;
+    docs.evening = {records:'{'};
+    SYNC.db = {doc:path=>{
+      const name = path.split('/').pop();
+      return {get:async()=>({exists:!!docs[name],data:()=>docs[name]}),set:async()=>writes.push(name)};
+    }};
+    let blocked = false;
+    try { await pullRemote(); } catch { blocked = SYNC.journalBlocked; }
+    await flushSync();
+    const refused = writes.length === 0;
+    appData.night = NightState.blank();
+    appData.night.notes[0] = {text:'東京', at:2};
+    docs.evening = original;
+    await pullRemote();
+    await flushSync();
+    return [blocked,refused,!!NightState.current().start,appData.night.notes[0].text,writes.includes('evening')];
+  });
+  eq(result.join(),'true,true,true,東京,true','merge and retry');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('restoring pre-evening progress preserves the journal and clears obsolete study queues', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(()=>{
+    view = 'more'; render();
+    appData.night.notes[0] = {text:'東京', at:1};
+    markKnown('一');
+    const backup = JSON.stringify(appData);
+    session = {kind:'study',queue:[{type:'kanji',x:DECK[0],mode:'learn'}],i:0};
+    saveSession(); parked = session; session = null;
+    restore(JSON.stringify({cards:{}}));
+    const before = [!parked,!localStorage.getItem(SESSION_KEY),!appData.cards['一'],appData.night.notes[0].text];
+    appData.night.notes[0].text = 'changed';
+    restore(backup);
+    return [...before, !!appData.cards['一'], appData.night.notes[0].text];
+  });
+  eq(result.join(),'true,true,true,東京,true,東京','legacy and complete restores');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('cancelling while sync is pending does not start a surprise round', async () => {
+  const p = await page({cloud:false});
+  await p.addInitScript(fakeClaude, {docs:{meta,cards0:{cards}},hold:true});
+  await p.goto(URL_+'?cancel');
+  await p.click('[data-evening="night"]');
+  await p.click('#modal-close');
+  await p.evaluate(()=>window.__letSyncRun());
+  await pulled(p);
+  await p.waitForFunction(()=>!SYNC.busy);
+  eq(await p.evaluate(()=>Evening.isOpen()),false,'cancel respected');
   eq(p.errors.join(), '', 'page errors');
 });
 

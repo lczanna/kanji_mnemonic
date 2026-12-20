@@ -8,6 +8,21 @@ A spaced-repetition app for JLPT N3. The current decks contain 636 kanji, 135 co
 
 **Public copy (saves in the browser only):** https://lczanna.github.io/kanji_mnemonic/
 
+## A quiet evening routine
+
+Try [one question](http://localhost:8000/#night) on the local server. **Today → Night mode** picks a familiar word or kanji when possible, with illustrated questions available on a fresh deck. Choose **Done for tonight** after one answer, or try two more. Sound only plays on request. An answer counts toward your weekly goal. Evening practice leaves the review schedule, exam plan, graded statistics and station stamps alone.
+
+- **Discover** gives you five prompts. Swipe left after answering or tap Next. Pick a topic or mix 60 short scenes, 24 picture questions, look-alike kanji and listening. Scenes cover public signs, nursery notes, work, everyday errands and kanji components. Tap **Read instead** to practise silently.
+- **Daily mystery** follows Emi through 21 cases at Café Tsuki. Answer three clues to reveal an ending. Returning on the same day picks up your place. The next unsolved case is available the following day. Completed cases are collected in the Journal. Once you finish all 21, cases rotate for practice.
+- **Journal** follows the train from Tokyo to Hakata. Delayed recall in Study unlocks 16 illustrated station pages with local food, vocabulary, a short Japanese entry and your own editable notes. Recovering difficult words earns illustrated keepsakes. Six badges and points reward distinct accomplishments. Points never expire for taking time off.
+- **Stats → Everyday Japanese** shows results on these practice scenes, using the first try on the latest day you attempted each one in the last 90 days. Treat these as a sample. The word retention report uses delayed graded answers. The workload estimate compares next reviews against a 45-day interval cap. The optional social media comparison uses only minutes you enter yourself.
+
+**More → Evening shortcuts** lets you choose a discovery topic and optionally open Night mode automatically on launch. The initial window is 20:30–23:00 local time. A saved study session takes priority. Explicit links such as `#pause` park a regular session for later. See [iPhone setup](evening/iphone.md) for a Home Screen shortcut, a scheduled Focus and an optional choice before scrolling.
+
+Journal notes, practice history and manually entered minutes are part of progress backups. They also sync with the existing account on the Claude version. Local browser copies are separate. When hosting this branch, serve the JavaScript and CSS in `evening/` alongside the original app, keeping all relative paths.
+
+The picture quiz includes five short origin notes. See the [Agency for Cultural Affairs kanji guide](https://www.bunka.go.jp/seisaku/kokugo_nihongo/kyoiku/handbook/pdf/en_zensho.pdf#page=167) and the [Japan Foundation moon example](https://classroomresources.sydney.jpf.go.jp/jpfmedia/Teachers_Notes_Kaguyahime.pdf#page=2). Other visual associations are memory aids.
+
 ## A short study routine
 
 1. Open **Today → Short round** after an everyday cue, such as your first coffee. By default you get five cards. Reviews with the lowest estimated recall come first, followed by new lessons if there is room. A lesson includes a quiz. Each miss gets at most one extra try in a short round, then you can stop.
