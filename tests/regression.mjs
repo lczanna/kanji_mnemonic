@@ -1453,9 +1453,9 @@ await test('Study now with a backlog: one easy card then the most-forgotten, and
   const r = await p.evaluate(() => { const rec = it => recall(appData.cards[keyOf(it.type, it.x)]);
     const all = Object.values(appData.cards).map(recall).sort((a, b) => a - b);
     $('study-now').click(); const q1 = session.queue.slice(); const first = { n: q1.length, types: q1.map(it => it.type + ':' + it.mode).join(), easy: rec(q1[0]) >= all[all.length - 2], hard: q1.slice(1, 4).filter(it => rec(it) <= all[4]).length };
-    session = null; appData.night.days[today()] = Object.assign(appData.night.days[today()] || {}, { trip: 1 });
+    session = null; NightState.current().trip = 1;
     $('study-now').click(); const second = session.queue.map(it => it.type === 'conj' ? 'conj' : it.mode).join(); session = null;
-    appData.night.days[today()].trip = 2;
+    NightState.current().trip = 2;
     $('study-now').click(); const third = session.queue.map(it => it.type === 'conj' ? 'conj' : it.mode).join(); session = null;
     return { first, second, third, cards: Object.keys(appData.cards).length }; });
   eq(r.first.types, 'vocab:quiz,vocab:quiz,vocab:quiz,vocab:quiz,outing:play', 'first trip of the day: four reviews and a game');
@@ -1488,6 +1488,18 @@ await test('the day has a clear goal: reviews done of a fixed target, trips left
   eq(r.g1.goal, r.g0.goal, 'the goal does not move as you review'); eq(r.g1.done, 8, 'reviews counted'); eq(r.g1.trips, Math.ceil((r.g0.goal - 8) / 4), 'trips left');
   yes(/Today 0 \/ \d+ reviews/.test(r.home0), 'shown on the home screen: ' + r.home0);
   eq(r.g2.reached, true, 'reached'); yes(r.title.includes('goal done'), 'home says it is done: ' + r.title); yes(r.cta.includes('One more trip'), 'more is optional: ' + r.cta);
+});
+
+await test('a trip ends with reading built on studied words, never a guess at a word you have not met', async () => {
+  const cards = {};
+  vocab.filter(v => v.w.length > 1).slice(0, 60).forEach(v => { cards['v:' + v.w] = { stability: 5, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(20), due: daysAgo(2) }; });
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  await p.waitForFunction(() => Object.keys(EXAMPLES).length > 100);
+  const r = await p.evaluate(() => { const kinds = [], words = [];
+    for (let i = 0; i < 12; i++) { NightState.current().trip = i; $('study-now').click(); const it = session.queue.at(-1), q = RailPath.getQuestion(it);
+      kinds.push(it.kind); words.push(!!appData.cards['v:' + q.word]); if (q.id !== '@own') NightState.current().ids[q.id] = 1; session = null; }
+    return { kinds: [...new Set(kinds)].sort().join(), allStudied: words.every(Boolean) }; });
+  yes(!/case|picture/.test(r.kinds), 'no mystery clue or picture in a trip: ' + r.kinds); eq(r.allStudied, true, 'every question is about a studied word');
 });
 
 await test('Today offers one short path, one ungraded question and More on a small phone', async () => {
@@ -1613,7 +1625,8 @@ await test('paused trip keeps the right clue and review position after reload', 
     const todayState=NightState.current();
     return [...shape,todayState.answers,todayState.trip,session.queue.at(-1).kind,appData.history[today()]];
   });
-  eq(r.join(),'true,1,1,00,2,picture,4','saved game and progress');
+  // The last question is now a scene or a sentence built on studied words (mystery clues and pictures are under More).
+  yes(/^true,1,,,2,(scene|example),4$/.test(r.join()),'saved game and progress: '+r.join());
   eq(p.errors.join(),'','browser errors');
 });
 

@@ -84,24 +84,36 @@ const RailPath = (() => {
     }
     return pool.sort((a,b)=> b.p-a.p || a.c.due.localeCompare(b.c.due));
   }
+  // The trip's last question is reading in context, built on words you have
+  // studied: guessing at words you never met teaches little that lasts
+  // (the gain from a guess stays with that one item), and nothing brings
+  // them back. First a scene around one of your words, else a sentence from
+  // one of your word cards. Mysteries and pictures stay under More, by choice.
+  const studied = key => (appData.cards[key]?.reps || 0) >= 1;
+  function ownSentence(pool) {
+    if (typeof EXAMPLES !== 'object') return null;
+    const has = w => (EXAMPLES[w] || []).length;
+    const mine = VOCAB.filter(v => studied('v:'+v.w) && has(v.w));
+    if (mine.length < 3) return null;
+    const due = pool.map(r=>r.key.startsWith('v:') && BY_WORD[r.key.slice(2)]).filter(v => v && has(v.w));
+    const [v,...rest] = shuffle(due.length ? due.slice(0,12) : mine);
+    const others = shuffle(mine.filter(o => o !== v)).slice(0,2);
+    const pick = o => { const xs = EXAMPLES[o.w]; return xs[Math.floor(Math.random()*xs.length)]; };
+    const [ja,en] = pick(v);
+    return {id:'@own', kind:'own', tap:true, ja, ask:'What does this say?', choices:[en, ...others.map(o=>pick(o)[1])],
+      note:`${v.w}（${v.r}）${v.m}`, word:v.w};
+  }
   function ending(pool) {
-    const serial = trip();
-    const pictures = NIGHT_PICTURES;
-    if (serial % 3 === 1) {
-      const day = Evening.caseState();
-      const index = day.answers?.length || 0;
-      if (index < 3) return {kind:'case', id:NIGHT_STORIES[day.story].id, index};
-    }
-    if (serial % 3 === 2) {
-      const i = (cardHash(today())+Math.floor(serial/3)) % pictures.length;
-      return {kind:'picture', id:pictures[i].word};
-    }
     const scenes = Evening.scenes(), seen = appData.night.days[today()]?.ids || {};
     const due = new Set(pool.map(r=>r.key));
-    const pick = scenes.find(s=>!seen[s.id] && due.has('v:'+s.word)) || scenes[0];
-    return {kind:'scene', id:pick.id};
+    const scene = scenes.find(s=>!seen[s.id] && due.has('v:'+s.word)) || scenes.find(s=>!seen[s.id] && studied('v:'+s.word));
+    if (scene) return {kind:'scene', id:scene.id};
+    const q = ownSentence(pool);
+    if (q) return {kind:'example', q};
+    return {kind:'scene', id:(scenes.find(s=>studied('v:'+s.word)) || scenes[0]).id};
   }
   function getQuestion(it) {
+    if (it.kind === 'example') return it.q;
     if (it.kind === 'case') {
       const story = NIGHT_STORIES.find(s=>s.id === it.id);
       const clue = story?.clues[it.index];
@@ -207,6 +219,20 @@ const RailPath = (() => {
     $('sheet').scrollTop = 0;
     $('answer-bar').innerHTML = bar;
   }
+  // The memory picture and its hook, shown with the answer while a card
+  // isn't solid yet (or was ever missed): that is when the hook does its
+  // work. A card you know well shows just the answer; the rest is one tap away.
+  function hookFor(it) {
+    const {x,type} = it, c = appData.cards[keyOf(type,x)];
+    if (c && (c.stability || 0) >= 21 && !c.lapses) return '';
+    const pk = type === 'vocab' && x.ki && BY_KANJI[x.ki];
+    const src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'grammar' ? x.img : x.image;
+    const id = type === 'vocab' ? (pk ? pk.kanji : x.id) : type === 'grammar' ? 'g:'+x.id : type === 'part' ? 'c:'+x.kanji : x.kanji;
+    const text = type === 'vocab' ? (x.mn ? hookHtml(x.mn,x.w).html : '') : type === 'grammar' ? (x.mn ? hookHtml(x.mn.hook,x.pattern).html : '') : storyHtml(x.story || '');
+    if (!src && !text) return '';
+    return `<div class="rail-hook">${src ? `<img class="card-img small" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}
+      ${text ? `<div class="story">${text}</div>` : ''}</div>`;
+  }
   function draw(it) {
     if (it.type === 'outing') return drawScene(it);
     if (it.type === 'conj') { const tags = [], {inner,bar} = conjScreen(it,tags); return frame(`<div class="rail-drill">${tags.join('')}${inner.front}</div>`,bar); }
@@ -223,7 +249,7 @@ const RailPath = (() => {
     const shown = session.revealed;
     const answer = shown && `<div class="rail-solution">
       ${reading && reading!==front ? `<div lang="ja">${esc(reading)}</div>` : ''}
-      <b>${esc(gloss)}</b></div>
+      <b>${esc(gloss)}</b></div>${hookFor(it)}
       <details><summary>See the full card</summary>${backFor(it)}</details>`;
     frame(`<div class="eyebrow">${({vocab:'Word',kanji:'Kanji',part:'Component',grammar:'Grammar'})[type]}</div>
       <div class="rail-glyph" lang="ja" style="--letters:${Math.min(9,[...front].length)}">${esc(front)}</div>
@@ -237,8 +263,8 @@ const RailPath = (() => {
     if (!q) { session.i++; return renderSession(); }
     const head = q.story ? `<div class="eyebrow">Clue ${it.index+1} of 3</div><h2>${esc(q.story.title)}</h2>
       <p>${esc(q.story.intro)}</p>${it.index ? `<details><summary>Earlier clues</summary>${q.story.clues.slice(0,it.index).map(c=>`<p>${esc(c.note)}</p>`).join('')}</details>` : ''}` :
-      `<div class="eyebrow">${({image:'Picture quiz',sign:'In transit',office:'At work',nursery:'Nursery note',daily:'Around town',kanji:'Inside a kanji'})[q.kind]}</div>`;
-    frame(`${head}${q.art ? `<div class="eve-art">${q.art}</div>` : `<p class="rail-ja" lang="ja">${esc(q.ja)}</p>`}
+      `<div class="eyebrow">${({image:'Picture quiz',sign:'In transit',office:'At work',nursery:'Nursery note',daily:'Around town',kanji:'Inside a kanji',own:'Your words in a sentence'})[q.kind]}</div>`;
+    frame(`${head}${q.art ? `<div class="eve-art">${q.art}</div>` : `<p class="rail-ja" lang="ja">${q.tap ? glossHtml(q.ja) : esc(q.ja)}</p>`}
       <h2>${esc(q.ask)}</h2>
       <div class="rail-choices">${it.order.map((idx,i)=>`<button data-outing="${i}" ${q.jp?'lang="ja"':''}>${esc(q.choices[idx])}</button>`).join('')}</div>`,'');
   }
