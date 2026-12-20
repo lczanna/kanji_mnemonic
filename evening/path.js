@@ -6,12 +6,35 @@ const RailPath = (() => {
   const limit = 4;
   const trip = () => Math.max(0, ...Object.values(appData.night.days).map(d => d.trip || 0));
   const atNight = () => NightState.inWindow() || new Date().getHours() >= 19 || new Date().getHours() < 6;
+  // Today's goal, in reviews: what comes due on a usual day, plus a share of
+  // any backlog (cleared over about six weeks). Between 3 and 12 trips, so
+  // it is never out of reach. It stays the same all day: cards reviewed
+  // today still count toward the backlog it was worked out from.
+  function dayGoal() {
+    const t = today(), week = addDays(t,7);
+    let behind = 0, soon = 0;
+    for (const c of Object.values(appData.cards)) {
+      if (!c.due) continue;
+      if (c.lastReview === t && c.reps) behind++;
+      else if (c.due <= t) behind++;
+      else if (c.due <= week) soon++;
+    }
+    const goal = Math.min(48, Math.max(12, Math.ceil((behind/45 + soon/7)/4)*4));
+    const done = appData.history[t] || 0, left = Math.max(0, goal-done);
+    return {goal, done, left, trips: Math.ceil(left/4), reached: done >= goal};
+  }
+  function goalLine(g = dayGoal()) {
+    return `<div class="rail-goal"><div class="rail-caption"><span><b>Today</b> ${Math.min(g.done,g.goal)} / ${g.goal} reviews${g.done > g.goal ? ` · +${g.done-g.goal} bonus` : ''}</span>
+      <span>${g.reached ? 'Goal done ✓' : `${g.trips} more trip${g.trips===1?'':'s'} · about ${g.trips*2} min`}</span></div>
+      <div class="rail-track" role="progressbar" aria-label="Today's reviews" aria-valuemin="0" aria-valuemax="${g.goal}" aria-valuenow="${Math.min(g.done,g.goal)}"><i style="width:${Math.min(100,g.done/g.goal*100)}%"></i></div></div>`;
+  }
   function home() {
+    const goal = dayGoal();
     const { earned, next, n } = journey(), dest = next || STATIONS.at(-1);
     const done = !!appData.night.days[today()]?.trip;
     const paused = parked?.path;
-    const sub = paused ? 'Pick up where you left off.' : done ? 'You’ve finished today’s trip.' :
-      'Up to five questions. Take your time.';
+    const sub = paused ? 'Pick up where you left off.' : goal.reached ? 'You can stop here. Anything more is a bonus.' :
+      done ? `Keep going: ${goal.trips} more short trip${goal.trips===1?'':'s'} to today’s goal.` : 'Five questions a trip. Take your time.';
     const stops = Math.min(earned.length, STATIONS.length-1);
     const previous = STATIONS[stops-1]?.[0] || 0;
     const fraction = next ? (n-previous)/(dest[0]-previous) : 1;
@@ -27,10 +50,11 @@ const RailPath = (() => {
         <div class="rail-art">${railArt(stops,atNight())}</div>
         ${progress}
         <div class="rail-start">
-          <h1>${paused ? 'Welcome back' : done ? 'Nicely done' : 'A little Japanese'}</h1>
+          <h1>${paused ? 'Welcome back' : goal.reached ? 'Today’s goal done ✓' : done ? 'Nicely done' : 'A little Japanese'}</h1>
           <p>${sub}</p>
+          ${goalLine(goal)}
         </div>
-        <button id="${paused?'go-resume':'study-now'}" class="rail-cta">Study now <span aria-hidden="true">→</span></button>
+        <button id="${paused?'go-resume':'study-now'}" class="rail-cta">${paused ? 'Study now' : goal.reached ? 'One more trip' : done ? 'Next trip' : 'Study now'} <span aria-hidden="true">→</span></button>
         ${parked && !paused ? '<button class="rail-one" id="go-resume">Resume previous session</button>' :
           '<button class="rail-one" data-evening="night"><span aria-hidden="true">☾</span> Just one question</button>'}
         ${paused ? '' : typeof grammarToSort === 'function' && grammarToSort().length ? `<button class="rail-one" id="go-gtriage">Sort ${grammarToSort().length} N4 grammar points you may know</button>`
@@ -234,7 +258,7 @@ const RailPath = (() => {
     next();
   }
   function finish() {
-    const result = session.outcome;
+    const result = session.outcome, goal = dayGoal();
     const {n,earned} = journey(), win = session.recallWins;
     const stamp = appData.settings.showJourney && earned.find(s=>s[0]>n-(win?.fresh || 0));
     const memory = appData.settings.showJourney && session.souvenir;
@@ -244,8 +268,10 @@ const RailPath = (() => {
         <p>${esc(result.note)}</p>${result.ending ? `<p>${esc(result.ending)}</p>` : ''}` : ''}
       ${win?.example ? `<div class="rail-win">You remembered <b lang="ja">${esc(win.example)}</b> after ${win.best} day${win.best===1?'':'s'}.</div>` : ''}
       ${memory ? Evening.souvenir(memory) : ''}
-      <p role="status">${storageOk ? 'That’s enough for today.' : 'Storage unavailable. Back up from More.'}</p>`,
-      '<div class="row one"><button class="ans next" id="s-finish">Done</button></div>',true);
+      ${goalLine(goal)}
+      <p role="status">${!storageOk ? 'Storage unavailable. Back up from More.' : goal.reached ? 'Today’s goal is done. You can stop here.' : ''}</p>`,
+      goal.reached ? '<div class="row two"><button class="ans skip" id="trip-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
+        : '<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="trip-again">Next trip</button></div>',true);
   }
-  return {home,start,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
+  return {home,start,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
 })();
