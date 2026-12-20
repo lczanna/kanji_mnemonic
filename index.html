@@ -427,6 +427,7 @@ u .gl { border-bottom: 2px solid currentColor; }
 <script src="evening/insights.js"></script>
 <script src="evening/play.js"></script>
 <script src="evening/rail.js"></script>
+<script src="evening/rally.js"></script>
 <script src="evening/path.js"></script>
 <script>
 'use strict';
@@ -674,7 +675,7 @@ function appendReviewEvent(e) {
 function emptyData() {
   return { version: 3, cards: {}, night: nightLab ? NightState.blank() : {}, events: [], eventStart: 0, triaged: {}, newByDay: {}, history: {},
            stats: { totalReviews: 0, correctReviews: 0, streak: 0, lastReviewDate: null },
-           lookSeen: {}, confusions: {}, sprintBest: 0, practice: {}, mocks: [], repaired: {}, historyOk: {}, calib: {}, calibK: null, timeLog: { review: [], learn: [] }, planDay: null, studySec: {}, hookSeen: {}, conj: {}, conjDay: null,
+           lookSeen: {}, confusions: {}, sprintBest: 0, practice: {}, mocks: [], repaired: {}, historyOk: {}, calib: {}, calibK: null, timeLog: { review: [], learn: [] }, planDay: null, studySec: {}, hookSeen: {}, conj: {}, conjDay: null, rally: {},
            settings: { examDate: '2026-12-06', newPerDay: 'auto', vocabPerDay: 'auto', grammarPerDay: 'auto', bufferDays: 14, retention: 0.9,
                        nightFrom: '20:30', nightTo: '23:00', nightAuto: false, nightTopic: 'mix',
                        shortRound: 5, weekGoal: 5, showJourney: true,
@@ -798,7 +799,7 @@ function syncBodies() {
     lookSeen: d.lookSeen || {}, confusions: d.confusions || {}, sprintBest: d.sprintBest || 0,
     repaired: d.repaired || {}, practice: d.practice || {}, mocks: d.mocks || [], historyOk: d.historyOk || {}, calib: d.calib || {}, calibK: d.calibK || null,
     timeLog: d.timeLog || null, planDay: d.planDay || null, studySec: d.studySec || {}, hookSeen: d.hookSeen || {},
-    conj: d.conj || {}, conjDay: d.conjDay || null } };
+    conj: d.conj || {}, conjDay: d.conjDay || null, rally: d.rally || {} } };
   shards.forEach((cards, i) => { bodies['cards' + i] = { cards }; });
   if (d.night && Object.values(d.night).some(group => group && Object.keys(group).length)) {
     bodies.evening = { records: JSON.stringify(d.night) };
@@ -897,6 +898,8 @@ function mergeRemote(remote) {
   d.sprintBest = Math.max(d.sprintBest || 0, m.sprintBest || 0);
   // Conjugation drill: per form, the device that has answered more keeps its count; today's share likewise.
   for (const [f, x] of Object.entries(m.conj || {})) if (!d.conj[f] || x.n > d.conj[f].n) d.conj = Object.assign({}, d.conj, { [f]: Object.assign({}, x) });
+  // Stamps of the rally are kept for good: every device's stamps, each with its earliest date.
+  for (const [id, day] of Object.entries(m.rally || {})) if (!d.rally[id] || day < d.rally[id]) d.rally = Object.assign({}, d.rally, { [id]: day });
   if (m.conjDay && (!d.conjDay || m.conjDay.d > d.conjDay.d || (m.conjDay.d === d.conjDay.d && m.conjDay.n > d.conjDay.n))) d.conjDay = Object.assign({}, m.conjDay);
   for (const [id, r] of Object.entries(m.practice || {})) if (!d.practice[id] || (r.d || '') > (d.practice[id].d || '')) d.practice[id] = Object.assign({}, r);
   for (const x of m.mocks || []) if (!d.mocks.some(y => y.date === x.date)) d.mocks.push(Object.assign({}, x));
@@ -2430,6 +2433,7 @@ function journeySettings() {
     <label class="row-wrap"><input id="set-journey" type="checkbox" ${appData.settings.showJourney ? 'checked' : ''}> Show short rounds and station stamps</label>
     <div class="field"><label for="set-round">Cards per short round</label>${select('round', roundSize(), [3,5,10])}</div>
     <div class="field"><label for="set-week">Active days in the last 7</label>${select('week', journey().goal, [3,4,5,6,7])}</div>
+    <div class="field"><label for="set-daygoal">Reviews a day (the goal on the home screen)</label><select id="set-daygoal">${[['auto', 'Automatic (up to 48)'], [72, '72 · about 30 min'], [100, '100 · about 40 min'], [150, '150 · about an hour']].map(([v, t]) => `<option value="${v}" ${String(appData.settings.dayGoal || 'auto') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
     <div class="plan-line">Any study day counts, even if you miss a card. Try a short round after a daily routine, like your morning coffee.</div>
   </div>`;
 }
@@ -4948,6 +4952,7 @@ document.addEventListener('click', e => {
     case 'go-triage': return startTriage();
     case 'go-wtriage': return startWordTriage();
     case 'go-gtriage': return startGrammarTriage();
+    case 'go-rally': return typeof Rally === 'object' && Rally.open();
     case 'path-more': case 'path-planner':
       view = id === 'path-more' ? 'more' : 'planner';
       confirmingReset = false; render(); window.scrollTo(0,0); return;
@@ -5115,6 +5120,7 @@ document.addEventListener('change', e => {
   if (/^set-/.test(e.target.id)) appData.settingsAt = Date.now();
   const num = v => String(Math.max(0, parseInt(v, 10) || 0));
   if (e.target.id === 'set-round') { st.shortRound = Number(e.target.value); saveData(); render(); }
+  if (e.target.id === 'set-daygoal') { st.dayGoal = e.target.value === 'auto' ? 'auto' : Number(e.target.value); saveData(); render(); }
   if (e.target.id === 'set-week') { st.weekGoal = Number(e.target.value); saveData(); render(); }
   if (e.target.id === 'set-journey') { st.showJourney = e.target.checked; saveData(); render(); }
   if (e.target.id === 'set-scheduler') { st.scheduler = e.target.value; saveData(); render(); }
@@ -5278,6 +5284,7 @@ Promise.all([getJson('kanji.json'), getJson('vocab.json', true), getJson('gramma
   initSync();        // first, so a session restored below waits for your progress
   restoreSession(forcePark);
   nightLab?.ready();
+  getJson('data/rally.json', true).then(x => { if (typeof Rally === 'object') { Rally.load(x); if (!session && view === 'today') render(); } });
   getJson('speech/index.json', true).then(x => { if (x && !Array.isArray(x)) REC = x; });
   // Exam practice (listening, reading, extra word questions) loads in the background.
   getJson('exam.json', true).then(ex => {

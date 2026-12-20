@@ -19,7 +19,8 @@ const RailPath = (() => {
       else if (c.due <= t) behind++;
       else if (c.due <= week) soon++;
     }
-    const goal = Math.min(48, Math.max(12, Math.ceil((behind/45 + soon/7)/4)*4));
+    const set = Number(appData.settings.dayGoal);   // chosen in More → Review settings; else worked out, up to 48
+    const goal = set > 0 ? set : Math.min(48, Math.max(12, Math.ceil((behind/45 + soon/7)/4)*4));
     const done = appData.history[t] || 0, left = Math.max(0, goal-done);
     return {goal, done, left, trips: Math.ceil(left/4), reached: done >= goal};
   }
@@ -38,12 +39,13 @@ const RailPath = (() => {
     const stops = Math.min(earned.length, STATIONS.length-1);
     const previous = STATIONS[stops-1]?.[0] || 0;
     const fraction = next ? (n-previous)/(dest[0]-previous) : 1;
-    const progress = appData.settings.showJourney ? `<div class="rail-line">
+    const rally = typeof Rally === 'object' && Rally.stamps.length;
+    const progress = !appData.settings.showJourney ? '' : rally ? `<div class="rail-line">${Rally.line()}</div>` : `<div class="rail-line">
         <div class="rail-caption"><span>${next ? 'Next stop' : 'Arrived'} · <b lang="ja">${dest[1]}</b> ${dest[2]}</span>
         <span>${n ? n+(next ? ' / '+dest[0] : '') : 'One recall away'}</span></div>
         <div class="rail-track" role="progressbar" aria-label="Cards recalled on a later day" aria-valuemin="0" aria-valuemax="${Math.max(n,dest[0])}" aria-valuenow="${n}">
           <i style="width:${fraction*100}%"></i>
-        </div></div>` : '';
+        </div></div>`;
     return `<section class="rail-home" lang="en">
       <header><b><span lang="ja">旅</span> Kanji</b><button id="path-more">More <span aria-hidden="true">···</span></button></header>
       <div class="rail-body">
@@ -285,11 +287,13 @@ const RailPath = (() => {
   }
   function finish() {
     const result = session.outcome, goal = dayGoal();
+    const won = appData.settings.showJourney && typeof Rally === 'object' ? Rally.check() : [];
+    if (won.length) saveData();
     const {n,earned} = journey(), win = session.recallWins;
     const stamp = appData.settings.showJourney && earned.find(s=>s[0]>n-(win?.fresh || 0));
     const memory = appData.settings.showJourney && session.souvenir;
     frame(`<div class="eyebrow">Trip complete</div>
-      ${stamp ? `<div class="eve-art">${stationArt(STATIONS.indexOf(stamp))}</div><h2>${stamp[2]} stamp earned</h2>` : ''}
+      ${won.length ? Rally.won(won) : stamp ? `<div class="eve-art">${stationArt(STATIONS.indexOf(stamp))}</div><h2>Reached ${stamp[2]} station</h2>` : ''}
       ${result ? `<h2>${result.correct?'Correct!':'Answer'} · ${esc(result.answer)}</h2>
         <p>${esc(result.note)}</p>${result.ending ? `<p>${esc(result.ending)}</p>` : ''}` : ''}
       ${win?.example ? `<div class="rail-win">You remembered <b lang="ja">${esc(win.example)}</b> after ${win.best} day${win.best===1?'':'s'}.</div>` : ''}
