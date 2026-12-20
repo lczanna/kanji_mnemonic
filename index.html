@@ -3383,7 +3383,7 @@ const CONJ_FORMS = {
   imp: { jp: '命令形', r: 'めいれいけい', en: 'command', w: 2, gloss: b => `${b}! (an order)` },
   ba: { jp: 'ば形', r: 'ばけい', en: 'if (ば)', w: 2, gloss: b => `if (you) ${b}` },
   tara: { jp: 'たら形', r: 'たらけい', en: 'if / when (たら)', w: 1, gloss: b => `if / when (you) ${b}` },
-  pass: { jp: '受身形', r: 'うけみけい', en: 'passive', w: 3, gloss: b => `be on the receiving end of "${b}" (passive)` },
+  pass: { jp: '受身形', r: 'うけみけい', en: 'passive', w: 3, gloss: b => `"${b}" is done to the subject (by someone)` },
   caus: { jp: '使役形', r: 'しえきけい', en: 'causative', w: 3, gloss: b => `make / let someone ${b}` },
   cp: { jp: '使役受身形', r: 'しえきうけみけい', en: 'causative-passive', w: 3, gloss: b => `be made to ${b}` },
 };
@@ -3593,16 +3593,45 @@ function termItem(t) {
   return { type: 'conj', mode: 'conj', x: { term: t[0], kind: Math.random() < 0.5 ? 'term' : 'termrev', opts, answer: opts.indexOf(t[0]) } };
 }
 const termWeight = t => { const s = (appData.conj || {})['t:' + t[0]]; return !s ? 2 : 0.3 + 3 * (1 - s.ok / s.n) + (s.ok < 3 ? 1 : 0); };
+// How the form is used in practice, built with the verb itself: the everyday patterns it appears in.
+const CONJ_FRAME = {
+  pass: (F, b) => [[`〜に${F.pass[0]}`, `"${b}" is done to me by ~ (the doer takes に)`], [`${F.pass[0].slice(0, -1)}て、困った`, `someone did it to me, and it was a problem`]],
+  caus: (F, b) => [[`〜に${F.caus[0]}`, `make / let ~ ${b}`], [`${F.caus[0].slice(0, -1)}てください`, `please let me ${b}`]],
+  cp: (F, b) => [[`〜に${F.cp[0]}`, `be made to ${b} by ~ (unwillingly)`], [`${F.cp[0].slice(0, -1)}た`, `I was made to ${b}`]],
+  pot: (F, b) => [[`〜が${F.pot[0]}`, `can ${b} ~ (the object often takes が)`], [`${F.pot[0]}ようになった`, `became able to ${b}`], [`${F.pot[0].slice(0, -1)}ない`, `can't ${b}`]],
+  vol: (F, b) => [[`${F.vol[0]}と思う`, `I'm thinking of ${b}ing`.replace(/eing$/, 'ing')], [`${F.vol[0]}とした`, `was about to / tried to ${b}`], [`${F.vol[0]}か`, `shall we ${b}?`]],
+  imp: (F, b) => [[`「${F.imp[0]}」と言われた`, `I was told "${b}!"`], [`${F.imp[0]}！`, `a blunt order (signs, shouting)`]],
+  ba: (F, b) => [[`${F.ba[0]}いい`, `you just need to ${b}`], [`${F.ba[0]}、〜`, `if you ${b}, (then naturally) ~`], [`${F.ba[0]}よかった`, `if only I had done it (a regret)`]],
+  tara: (F, b) => [[`${F.tara[0]}、〜てください`, `when you ${b}, please ~`], [`${F.tara[0]}、〜た`, `when I did, I found ~`], [`${F.tara[0]}どう？`, `how about (trying to) ${b}?`]],
+  te: (F, b) => [[`${F.te[0]}ください`, `please ${b}`], [`${F.te[0]}もいい`, `may ${b}`], [`${F.te[0]}いる`, `is ${b}ing / the state after it`.replace(/eing /, 'ing ')], [`${F.te[0]}しまった`, `did it by accident, or completely`]],
+  nai: (F, b) => [[`${F.nai[0]}でください`, `please don't ${b}`], [`${F.nai[0]}ほうがいい`, `better not ${b}`], [`${F.nai[0].slice(0, -1)}ければならない`, `must ${b}`]],
+  ta: (F, b) => [[`${F.ta[0]}ことがある`, `have (ever) done it`], [`${F.ta[0]}ほうがいい`, `you should ${b}`], [`${F.ta[0]}後で`, `after doing it`]],
+};
+// A real sentence that uses the form (another verb): the "which form fits" sentences, blank filled in.
+function conjSample(f, not) {
+  const us = CONJ_USE.filter(u => u[2] === f && u[1] !== not && BY_WORD[u[1]] && conjugate(BY_WORD[u[1]]));
+  if (!us.length) return '';
+  const u = us[cardHash(today() + not) % us.length], fw = conjugate(BY_WORD[u[1]])[f][0];
+  return `<div><div class="section-label">In a sentence</div><div lang="ja">${readHtml(u[3]).replace('（　）', `<b>${esc(fw)}</b>`)} ${sayBtn(plainText(u[3]).replace('（　）', fw))}</div>
+    <div class="muted">${esc(u[4])}</div><div class="muted">${esc(u[5])}</div></div>`;
+}
+function conjUsage(v, f) {
+  const F = Object.fromEntries(Object.entries(conjugate(v)).map(([k, x]) => [k, x])), b = conjEnglish(v);
+  const rows = CONJ_FRAME[f] && F[f] ? CONJ_FRAME[f](F, b) : [];
+  return `${rows.length ? `<div><div class="section-label">How you use it</div>${rows.map(([ja, en]) => `<div><b lang="ja">${esc(ja)}</b> <span class="muted">· ${esc(en)}</span></div>`).join('')}</div>` : ''}${conjSample(f, v.w)}`;
+}
 function conjItems(n) {
   const verbs = conjVerbs(), out = [], used = new Set();
   if (!verbs.length) return out;
-  // About a third are "which form fits this sentence?", and one in four a grammar word (動詞, 他動詞, 尊敬語…).
-  for (let i = 0; i < Math.round(n / 3); i++) {
+  // Over half are "which form fits this sentence?" (using a form matters more than naming it), one in five a
+  // grammar word (動詞, 他動詞, 尊敬語…), the rest make or name a form. A single question is drawn in those shares.
+  const roll = Math.random(), nUse = n === 1 ? +(roll < 0.6) : Math.round(n * 0.55), nTerm = n === 1 ? +(roll >= 0.85) : Math.round(n / 5);
+  for (let i = 0; i < nUse; i++) {
     const u = pickWeighted(CONJ_USE, useWeight);
     if (used.has(u[0])) continue;
     const it = useItem(u); if (it) { used.add(u[0]); out.push(it); }
   }
-  for (let i = 0; i < Math.round(n / 4); i++) {
+  for (let i = 0; i < nTerm; i++) {
     const t = pickWeighted(GRAM_TERMS, termWeight);
     if (!used.has(t[0])) { used.add(t[0]); out.push(termItem(t)); }
   }
@@ -3684,7 +3713,7 @@ function conjScreen(it, tags) {
   if (done) {
     const [fw, fr] = F[x.f], b = conjEnglish(v);
     const all = ['nai', 'te', 'pot', 'vol', 'imp', 'ba', 'pass', 'caus', 'cp'].filter(g => F[g]);
-    front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(fw)}</b> <span class="muted" lang="ja">${esc(fr)}</span></div><div><span lang="ja">${formName(x.f)}</span> · ${esc(Fm.en)}: ${esc(Fm.gloss(b))}</div><div class="muted">${esc(conjRule(v, x.f))}</div><div class="muted"><b>When:</b> ${esc(CONJ_WHEN[x.f])}</div></div>
+    front += `<div class="notice stack" style="gap:4px;text-align:left"><div><b lang="ja" style="font-size:20px">${esc(fw)}</b> <span class="muted" lang="ja">${esc(fr)}</span></div><div><span lang="ja">${formName(x.f)}</span> · ${esc(Fm.en)}: ${esc(Fm.gloss(b))}</div><div class="muted">${esc(conjRule(v, x.f))}</div><div class="muted"><b>When:</b> ${esc(CONJ_WHEN[x.f])}</div>${conjUsage(v, x.f)}</div>
       <details><summary>All forms of <span lang="ja">${esc(v.w)}</span></summary><div class="ex-script">${all.map(g => `<div><span lang="ja">${formName(g)}</span> <b lang="ja">${furiHtml(F[g][0], F[g][1])}</b> <span class="muted">${esc(CONJ_FORMS[g].en)}</span></div>`).join('')}</div></details>`;
   }
   return { inner: { front }, bar: done ? examBar(it) : pickHint('Tap the answer') };
