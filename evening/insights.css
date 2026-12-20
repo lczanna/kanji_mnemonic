@@ -1,0 +1,24 @@
+/* Everyday Japanese sits alongside the long-term recall report on Stats. */
+.ni { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.ni h3 { font-size: 21px; line-height: 1.3; }
+.ni p, .ni small { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.ni p { margin: 6px 0 0; }
+.ni table { margin: 14px 0; width: 100%; border-collapse: collapse; table-layout: fixed; }
+.ni th, .ni td { text-align: right; padding: 5px 0; font-weight: 500; }
+.ni th:first-child { text-align: left; width: 44%; }
+.ni thead th { color: var(--muted); font-size: 12px; }
+.ni-track { margin-top: 3px; display: flex; height: 5px; background: var(--ai-soft); border-radius: 4px; overflow: hidden; }
+.ni-track i { background: var(--good); }
+.ni-track i + i { background: var(--hard); }
+.ni-strip, .ni-weeks { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.ni-strip { text-align: center; background: var(--ai-soft); border-radius: 10px; font-size: 12px; padding: 10px; line-height: 1.35; }
+.ni-strip b, .ni-weeks b { display: block; font-size: 21px; color: var(--ai); }
+.ni-block { padding-top: 14px; border-top: 1px solid var(--line); margin-top: 14px; }
+.ni-line { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.ni-line b { flex-shrink: 0; }
+.ni summary { cursor: pointer; color: var(--ai); font-size: 14px; padding: 5px 0; }
+.ni-weeks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+@media (max-width: 360px) {
+  .ni { font-size: 13px; padding: 12px; }
+  .ni-strip { padding: 10px 6px; gap: 5px; }
+}

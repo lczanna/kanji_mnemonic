@@ -9,6 +9,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 const { chromium } = createRequire(import.meta.url)('playwright');   // global install works too
 
+createRequire(import.meta.url)('./scheduler.cjs');
 const ROOT = new URL('..', import.meta.url).pathname;
 const PORT = 8790 + Math.floor(Math.random() * 100);
 const URL_ = `http://localhost:${PORT}/index.html`;
@@ -34,7 +35,8 @@ const meta = { stats: { totalReviews: 3000, correctReviews: 2500 }, settings: {}
 function fakeClaude(opts) {
   window.__writes = [];
   const docs = opts.docs;
-  const wait = () => new Promise(r => setTimeout(r, opts.delay || 0));
+  const gate = opts.hold && new Promise(resolve => { window.__letSyncRun = resolve; });
+  const wait = () => gate || new Promise(r => setTimeout(r, opts.delay || 0));
   const db = { doc: path => ({
     get: async () => { await wait(); if (opts.fail) throw new Error('offline'); const name = path.split('/').pop(); return { exists: !!docs[name], data: () => docs[name] }; },
     set: async body => { window.__writes.push([path.split('/').pop(), JSON.parse(JSON.stringify(body))]); },
@@ -44,7 +46,8 @@ function fakeClaude(opts) {
 
 const server = spawn('python3', ['-m', 'http.server', String(PORT)], { cwd: ROOT, stdio: 'ignore' });
 await new Promise(r => setTimeout(r, 800));
-const browser = await chromium.launch(fs.existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : {});
+const executablePath = process.env.CHROMIUM_PATH || ['/opt/pw-browsers/chromium', chromium.executablePath(), '/usr/bin/chromium'].find(path => fs.existsSync(path));
+const browser = await chromium.launch({ executablePath });
 let failed = 0;
 async function page(opts = {}, local) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -58,7 +61,8 @@ async function page(opts = {}, local) {
 }
 async function test(name, fn) {
   try { await fn(); console.log('ok  ', name); }
-  catch (e) { failed++; console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); }
+  catch (e) { failed++; console.log('FAIL', name, '\n     ', e.message.slice(0, 430)); }
+  finally { await Promise.all(browser.contexts().map(c => c.close())); }
 }
 const eq = (a, b, what) => { if (a !== b) throw new Error(`${what}: expected ${b}, got ${a}`); };
 const yes = (v, what) => { if (!v) throw new Error(what); };
@@ -203,6 +207,7 @@ await test('furigana only over kanji you haven\'t studied, in sentences and orde
 
 await test('a word a text spells in kana shows in kanji once you\'ve studied it, never a homophone', async () => {
   const p = await page({ cloud: false });
+  await p.waitForFunction(() => EXAM.read.length > 0);
   const r = await p.evaluate(() => {
     const t = Object.keys(GL).find(s => s.includes('かいだんを使ってください'));
     const before = glossHtml(t, true), plain = glossHtml(t);
@@ -238,6 +243,7 @@ await test('a kana word whose meaning names the studied word shows in kanji (た
 
 await test('exam conditions: no tap meanings until answered, long texts come up early, the setting survives old data', async () => {
   const p = await page({ cloud: false });
+  await p.waitForFunction(() => EXAM.read.length > 0);
   const r = await p.evaluate(() => {
     const x = EXAM.read.find(r => r.kind === 'long');
     const it = { type: 'exam', x, mode: 'exam', answers: [] };
@@ -252,11 +258,12 @@ await test('exam conditions: no tap meanings until answered, long texts come up 
       after: /class="gl"/.test(after), firstKinds: mixKinds(EXAM.read).slice(0, 4).map(r => r.kind).join(' '), def: emptyData().settings.examMode };
   });
   yes(r.longs >= 8, 'long texts: ' + r.longs); eq(r.open, true, 'taps normally'); eq(r.strict, false, 'no taps under exam conditions');
-  eq(r.after, true, 'taps after answering'); eq(r.firstKinds, 'short medium long info', 'kinds in turn'); eq(r.def, false, 'off by default');
+  eq(r.after, true, 'taps after answering'); eq(r.firstKinds, 'short info short info', 'a beginner starts on the short kinds (the ladder)'); eq(r.def, false, 'off by default');
 });
 
 await test('underlined phrases ①②③ in reading texts: underlined with and without tap meanings, the number itself not', async () => {
   const p = await page({ cloud: false });
+  await p.waitForFunction(() => EXAM.read.length > 0);
   const r = await p.evaluate(() => {
     const x = EXAM.read.find(r => r.under && r.under.length === 3);
     const d = document.createElement('div');
@@ -265,7 +272,7 @@ await test('underlined phrases ①②③ in reading texts: underlined with and w
     d.innerHTML = x.text.split('\n').map(l => underHtml(l, underRanges(l, x.under))).join('');
     const plain = [...d.querySelectorAll('.ul')].map(e => e.textContent).join('');
     const want = x.under.join('');
-    return { tapped: tapped.replace(/[\u3040-\u309f]*(?=)/g, '') && tapped.includes(x.under[0].slice(-2)), plainOk: plain === want, circled: /[①②③]/.test(tapped + plain), first: EXAM.read.filter(r => r.kind === 'medium').length && mixKinds(hardFirst(EXAM.read)).find(r => r.kind === 'medium').hard };
+    return { tapped: tapped.replace(/[\u3040-\u309f]*(?=)/g, '') && tapped.includes(x.under[0].slice(-2)), plainOk: plain === want, circled: /[①②③]/.test(tapped + plain), first: EXAM.read.filter(r => r.kind === 'medium').length && hardFirst(EXAM.read).find(r => r.kind === 'medium').hard };
   });
   yes(r.tapped, 'underlined with tap meanings'); yes(r.plainOk, 'underlined without tap meanings');
   eq(r.circled, false, 'the circled number is not underlined'); eq(r.first, true, 'the exam-style texts come first');
@@ -330,7 +337,7 @@ await test('a full study session runs: every screen opens and 80 cards of all ki
   const p = await page();
   await p.waitForFunction(() => SYNC.pulled && LOOK.length && Object.keys(EXAMPLES).length);
   const r = await p.evaluate(() => {
-    for (const v of ['today', 'deck', 'stats', 'more', 'today']) { view = v; render(); }
+    for (const v of ['today', 'deck', 'stats', 'more', 'today', 'planner']) { view = v; render(); }
     document.getElementById('go-all').click();
     const kinds = new Set();
     for (let i = 0; i < 80; i++) {
@@ -388,14 +395,14 @@ await test('new cards can run until the day before the exam (no fixed review-onl
   eq(r.lastDay, true, 'the day before the exam is review-only');
 });
 
-await test('a learned kanji gives its own word a card (a check, not a lesson from zero), even after "Not yet"; nothing else changes', async () => {
+await test('a learned kanji gives its own word a card (a check, not a lesson from zero), unless marked "Not yet"; nothing else changes', async () => {
   const c = (reps, extra) => Object.assign({ stability: 9, difficulty: 5, reps, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-4) }, extra);
   const local = { version: 3, cards: { '赤': c(3), '続': c(2), '青': c(1), 'v:選ぶ': c(4), '選': c(5) },
     stats: {}, settings: {}, history: {}, newByDay: {}, triaged: { 'v:赤': 'unknown' } };
   const p = await page({ cloud: false }, local);
   const r = await p.evaluate(() => ({ red: appData.cards['v:赤'], cont: appData.cards['v:続く'], blue: !!appData.cards['v:青'],
     choose: appData.cards['v:選ぶ'].reps, kanji: appData.cards['赤'].reps, sort: wordsToSort().some(v => v.w === '赤') }));
-  eq(!!(r.red && r.red.triaged && r.red.reps === 1), true, '赤 (sorted Not yet) gets a check card from its kanji');
+  eq(r.red, undefined, '赤 (sorted Not yet) still needs its lesson');
   eq(!!(r.cont && r.cont.triaged), true, '続く gets one from 続');
   eq(r.blue, false, '青 waits: its kanji has only 1 review');
   eq(r.choose, 4, 'a word card that exists is untouched'); eq(r.kanji, 3, 'the kanji card is untouched'); eq(r.sort, false, '赤 leaves the sort');
@@ -530,6 +537,7 @@ await test('a kanji\'s kun word card shares that kanji\'s sound-alike sentence a
 
 await test('reading passages with indented paragraphs keep tap meanings and underlines', async () => {
   const p = await page({ cloud: false }, null);
+  await p.waitForFunction(() => EXAM.read.length > 0);
   const r = await p.evaluate(() => {
     const x = EXAM.read.find(x => x.id === 'rd086'), h = passageHtml(x.text, x.under);
     const lines = x.text.split('\n').filter(l => l.trim()), tappable = lines.filter(l => /class="gl/.test(passageHtml(l, x.under))).length;
@@ -567,6 +575,1096 @@ await test('word-question options are printed in kanji, with hiragana over unstu
   });
   eq(/<ruby>劇場?<rt>げき/.test(r), true, '劇 has its reading on top: ' + r.slice(0, 200));
   eq(/<span>外出<\/span>/.test(r), true, 'studied kanji print plain'); eq(/<span>げきじょう/.test(r), false, 'no kana-only option');
+});
+
+await test('retention report separates first answers from retries, second scores and optional audits', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const t = today(), events = [];
+    const add = (key, ago, extra = {}) => {
+      const day = addDays(t, -ago);
+      events.push({ id: 'e' + events.length, day, at: Date.parse(day) + events.length, key, skill: 'reading',
+        task: 'read', mode: 'recall', grade: 3, correct: true, first: true, elapsed: 7, pred: 0.9, ms: 10000, rt: 2000, ...extra });
+    };
+    const lesson = { mode: 'learn', grade: 0, first: false, elapsed: null };
+    for (const key of ['v:確認', 'v:健康', 'v:赤']) add(key, 37, lesson);
+    add('v:青', 29, lesson);  // too new
+    add('v:赤', 1, { mode: 'choice', skill: 'spelling' });  // untested for recall
+    add('v:確認', 9, { ...lesson, repair: true, practice: true });
+    add('v:確認', 8, { retry: true, first: false });
+    add('v:確認', 7, { mode: 'assisted', grade: 1, hint: true, correct: false, elapsed: 1 });
+    add('v:確認', 6, { elapsed: 1, pred: null });  // cannot erase the day-30 miss
+    add('v:健康', 0, { task: 'audit30', practice: true });  // counts for the cohort only
+    add('木', 1, { elapsed: 30, rt: 4000 });
+    add('水', 1);
+    add('水', 1, { task: 'meaningCheck', skill: 'meaning', practice: true, first: false });
+    add('空', 1, { elapsed: 0 });
+    add('空', 31);
+    const empty = retentionStatsHtml();
+    appData.events = events.reverse();
+    const report = retentionSummary(appData.events, t);
+    return { ...report, html: retentionStatsHtml(), empty, csv: eventsCsv(), n: events.length };
+  });
+  eq(r.cohort.eligible, 3, 'words old enough'); eq(r.cohort.tested, 2, 'exactly one check per tested word');
+  eq(r.cohort.ok, 1, 'only one recalled'); eq(r.cohort.ms, 60000, 'tested words only, including retries through first check');
+  eq(r.recall.n, 4, 'scheduled delayed recalls'); eq(r.recall.predN, 3, 'only reviews with predictions');
+  eq(r.recall.predOk, 2, 'predictions use matched outcomes'); eq(r.choice.n, 1, 'choice counted separately');
+  eq(r.skills.meaning.recall.n, 1, 'meaning score'); eq(r.repairMs, 10000, 'repair lesson time');
+  eq(r.gaps.map(x => x.n).join(), '2,1,1', 'gap windows'); eq(r.gaps[0].ok, 1, 'hint counts as a miss');
+  yes(r.html.includes('60.0</b> words per study hour') && r.html.includes('2.0s'), 'rate and median response time');
+  yes(!/NaN|Infinity/.test(r.empty) && r.empty.includes('No checks'), 'empty state');
+  eq(r.csv.split('\n').length, r.n + 1, 'CSV includes every event');
+  yes(r.csv.includes('v:確認') && r.csv.includes('audit30'), 'CSV preserves words and task');
+  await p.context().close();
+});
+
+
+await test('journal round-trips, merges device events once and loads from a clean device', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(async () => {
+    const e = appendReviewEvent({ key: 'v:確認', skill: 'reading', task: 'read', mode: 'recall', grade: 3,
+      first: true, elapsed: 2, pred: .8642, ms: 1000, rt: 700, correct: true });
+    saveLocal();
+    const local = loadData().events[0];
+    const docs = syncBodies();
+    const remoteLog = JSON.parse(docs.events0.rows);
+    const f = appendReviewEvent({ ...e, at: e.at + 1, id: '', first: false, repair: true, practice: true, hint: true,
+      retry: true, grade: 1, correct: false, pred: null, rt: null });
+    mergeRemote({ cards: {}, meta: docs.meta, events: remoteLog });
+    const merged = appData.events.map(x => x.id);
+    appData = emptyData();
+    SYNC.db = { doc: path => ({ get: async () => { const body = docs[path.split('/').pop()]; return { exists: !!body, data: () => body }; } }) };
+    await pullRemote();
+    const cloud = appData.events[0];
+    mergeRemote({ cards: {}, meta: null, events: [f, f] });
+    saveLocal();
+    const saved = loadData().events[1];
+    return { merged, id: e.id, second: f.id, local, cloud, saved };
+  });
+  yes(r.id !== r.second && r.merged.join() === [r.id, r.second].join(), 'duplicate or missing events');
+  eq(JSON.stringify(r.cloud), JSON.stringify(r.local), 'cloud and local event');
+  yes(r.local.correct && r.local.first && r.local.key === 'v:確認' && r.local.pred === .8642, 'recall result');
+  yes(r.saved.hint && r.saved.retry && r.saved.repair && r.saved.practice && !r.saved.first && !r.saved.correct
+    && r.saved.rt === null && r.saved.pred === null, 'practice flags and nulls');
+  await p.context().close();
+});
+
+await test('rolling journal writes one cloud page per answer and stays below the document limit', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const t = Date.now();
+    const add = i => appendReviewEvent({ key: 'v:確認', at: t + i, skill: 'reading', task: 'read',
+      mode: 'recall', grade: 3, elapsed: 2, pred: .89434556, ms: 2200, rt: 1300, correct: true, first: true });
+    for (let i = 0; i < EVENT_LIMIT; i++) add(i);
+    const before = syncBodies();
+    add(EVENT_LIMIT);
+    const after = syncBodies();
+    const pages = Object.keys(after).filter(k => k.startsWith('events'));
+    saveLocal();
+    const d = loadData();
+    return [d.events.length, EVENT_LIMIT, d.events[0].at - t, d.events.at(-1).at - t,
+      pages.filter(k => before[k]?.rows !== after[k].rows).length,
+      Math.max(...pages.map(k => new TextEncoder().encode(JSON.stringify(after[k])).length))];
+  });
+  eq(r[0], r[1], 'journal bounded'); eq(r[2], 1, 'oldest evicted'); eq(r[3], r[1], 'latest saved');
+  eq(r[4], 1, 'cloud pages changed'); yes(r[5] < 256 * 1024, 'oversized cloud page');
+  await p.context().close();
+});
+
+await test('full backup restores events, daily snapshot keeps the journal, low storage protects cards', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    view = 'more'; render();
+    markKnown('続');
+    const row = { key: '続', skill: 'reading', task: 'kanji', mode: 'recall', grade: 3, first: true, correct: true };
+    appendReviewEvent(row);
+    const backup = JSON.stringify(appData);
+    takeSnapshot();
+    const snapshot = snapshots()[0].data;
+    appendReviewEvent(row);
+    restore(JSON.stringify(snapshot));
+    const kept = appData.events.length;
+    restore(backup);
+    const restored = appData.events.length;
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(k, v) {
+      if (k === STORAGE_KEY && JSON.parse(v).events.length) throw new DOMException('quota', 'QuotaExceededError');
+      return write.call(this, k, v);
+    };
+    markKnown('読'); saveLocal();
+    Storage.prototype.setItem = write;
+    return [snapshot.events === undefined, kept, restored, !!loadData().cards['読'], journalShortened,
+      appData.events.length, storageOk];
+  });
+  eq(r.join(), 'true,2,1,true,true,1,true', 'snapshot and low storage safety');
+  await p.context().close();
+});
+
+
+await test('all eligible kanji compounds rotate independently of look-alike checks, previews and retries', async () => {
+  const p = await page({ cloud: false });
+  await p.waitForFunction(() => LOOK.length);
+  const r = await p.evaluate(() => {
+    for (const k of DECK) appData.cards[k.kanji] = { reps: 2, verified: true };
+    let total = 0, seen = 0, bad = [];
+    for (const k of DECK) {
+      const words = k.vocab.filter(v => v.w.length > 1 && [...v.w].every(ch => !isKanji(ch) || ch === '々' || BY_KANJI[ch]));
+      const card = appData.cards[k.kanji], prompts = new Set();
+      for (let i = 2; i < 25 && prompts.size < words.length; i++) {
+        card.reps = i;
+        const q = quizItem('kanji', k);
+        if (q.word) {
+          if (q.word.w !== quizItem('kanji', k).word.w) throw Error('preview moved cursor');
+          prompts.add(q.word.w);
+        }
+        rememberResult(card, q, { correct: true, mode: 'recall', elapsed: 2 });
+      }
+      if (words.some(v => !prompts.has(v.w))) bad.push(k.kanji);
+      seen += prompts.size; total += words.length;
+    }
+    const c = appData.cards['三'], turn = c.wordTurn;
+    rememberResult(c, focusQuiz('kanji', BY_KANJI['三'], 'readOnly', '三日'), { correct: true });
+    return [seen, total, bad, c.wordTurn === turn, unpackCard(packCard(c)).wordTurn === turn];
+  });
+  yes(r[1] >= 1500, 'deck coverage'); eq(r[0], r[1], 'coverage across the deck');
+  eq(r[2].join(), '', 'missing words'); yes(r[3] && r[4], 'cursor survives retries and sync');
+});
+
+await test('attempt counts cannot unlock a kanji, a later unassisted pass can, and explicit triage still works', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const k = BY_KANJI['続'], key = '続', q = { type: 'kanji', mode: 'quiz', x: k };
+    const check = (grade, mode, delay) => {
+      if (delay) appData.cards[key].lastReview = addDays(today(), -1);
+      schedule(key, grade, q, { mode, correct: grade > 1, elapsed: delay ? 1 : 0 });
+      appData.cards[key] = unpackCard(packCard(appData.cards[key]));
+      linkOwnWords(appData);
+      return [kanjiReady(key), !!appData.cards['v:続く']].join();
+    };
+    const result = [check(1,'recall'), check(1,'recall',1), check(3,'recall'), check(3,'choice',1), check(3,'recall',1)];
+    markKnown('書');
+    return [result, kanjiReady('書'), learnedKanji({ reps: 2, lapses: 2 })];
+  });
+  eq(r[0].join(' '), 'false,false false,false false,false false,false true,true', 'proof of recall');
+  yes(r[1] && !r[2], 'explicit known vs legacy failures');
+});
+
+await test('first check, next-day recall, partial success, retry, resume and delayed retest use one schedule', async () => {
+  const p = await page({ cloud: false });
+  await p.waitForFunction(() => EXAMPLES['確認']);
+  const r = await p.evaluate(() => {
+    const key = 'v:確認', v = BY_WORD['確認'];
+    runQueue([], [{ type: 'vocab', x: v, mode: 'learn' }], 'vocab');
+    $('a-learned').click();
+    const hidden = !$('sheet').querySelector('[data-opt]') && !!$('show-choices');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
+    if (session.revealed) throw Error('keyboard bypass');
+    $('show-choices').click();
+    const item = session.queue[session.i];
+    answerChoice(item.opts.indexOf(item.answerText)); $('a-continue').click();
+    const c = appData.cards[key], first = [c.reps, c.due === addDays(today(), 1)];
+    closeSheet();
+    c.lastReview = addDays(today(), -1);
+    runQueue([quizItem('vocab', v)], [], 'vocab');
+    const free = session.queue[0].task;
+    $('a-reveal').click(); $('only-reading').click();
+    const retry = session.queue[session.i].task;
+    closeSheet(); resumeSession();
+    $('a-reveal').click(); $('answer-bar').querySelector('[data-g="3"]').click();
+    const next = quizItem('vocab', v).task, saved = unpackCard(packCard(c));
+    return { hidden, first, free, retry, next, reps: c.reps, focus: saved.focus, rows: appData.events.map(e => [e.mode,e.skill,e.grade,e.first]), total: appData.stats.totalReviews };
+  });
+  yes(r.hidden, 'choices hidden'); eq(r.first.join(), '1,true', 'first overnight gap');
+  eq(r.free, 'read', 'next-day recall'); eq(r.retry, 'meaningOnly', 'practice the miss');
+  eq(r.focus, 'meaningOnly', 'synced focus'); eq(r.next, r.retry, 'same task next day');
+  eq(r.reps, 2, 'single schedule'); eq(r.total, 2, 'one review per first attempt');
+  eq(r.rows.map(a => a.join('/')).join(), 'learn/study/0/false,choice/reading/3/true,recall/meaning/1/true,recall/reading/3/false,recall/meaning/3/false', 'journal');
+  eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('an assisted answer cannot count as an unaided pass, even by keyboard', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const v = BY_WORD['確認'], key = 'v:' + v.w;
+    markKnown(key); appData.cards[key].lastReview = addDays(today(), -1);
+    runQueue([quizItem('vocab',v)], [], 'vocab');
+    $('show-choices').click();
+    const q = session.queue[0]; answerChoice(q.opts.indexOf(v.r)); $('a-continue').click();
+    const retry = session.queue[session.i], retest = quizItem('vocab',v);
+    const e = appData.events[0], check = [e.mode,e.correct,e.hint,e.grade,retry.task,retest.task];
+    runQueue([{ type:'vocab', x:v, task:'read', mode:'quiz' }], [], 'vocab');
+    $('sheet').querySelector('[data-kt]').click(); $('a-reveal').click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key:'4' }));
+    return [check,appData.events.at(-1).grade];
+  });
+  eq(r[0].join(), 'assisted,false,true,1,readOnly,readOnly','assisted retry');
+  eq(r[1], 1, 'keyboard grade after hint'); eq(p.errors.join(), '', 'no page error');
+});
+
+await test('held-out context stays off the answer until a later independent check', async () => {
+  const p = await page({ cloud: false });
+  await p.waitForFunction(() => EXAMPLES['確認']);
+  const r = await p.evaluate(() => {
+    const v = BY_WORD['確認'], key = 'v:確認', held = transferExample(v);
+    for (const k of DECK) markKnown(k.kanji);
+    const c = appData.cards[key] = { reps: 2, stability: 5, difficulty: 6, lastReview: addDays(today(), -7) };
+    const before = shownExamples(v).some(x => x[0] === held.ja);
+    const q = quizItem('vocab',v);
+    runQueue([q], [], 'vocab');
+    const front = $('s-card').innerHTML;
+    $('a-reveal').click(); $('answer-bar').querySelector('[data-g="3"]').click();
+    return [before, q.task, front.includes('<u>確認</u>'), !front.includes('かくにん'), unpackCard(packCard(c)).contextSeen,
+      shownExamples(v).some(x => x[0] === held.ja)];
+  });
+  eq(r.join(), 'false,sentence,true,true,true,true', 'context visibility');
+});
+
+await test('difficult words fade cues, recover after two delayed passes, and retain lifetime counts', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const key = 'v:確認', c = appData.cards[key] = { reps: 5, stability: 2, difficulty: 6, lapses: 3, lastReview: addDays(today(), -1) };
+    view = 'stats'; render(); $('go-repair').click(); $('a-repair').click();
+    const cue = () => session.queue[session.i].cueLevel;
+    const levels = [cue()];
+    $('fade-cue').click(); $('a-reveal').click(); $('a-continue').click(); levels.push(cue());
+    $('fade-cue').click(); $('a-reveal').click(); $('a-continue').click(); levels.push(cue());
+    const reps = c.reps;
+    $('a-reveal').click(); grade(3);
+    const recovery = [needsRepair(c)];
+    for (let i = 0; i < 2; i++) {
+      c.lastReview = addDays(today(), -1); runQueue([quizItem('vocab', BY_WORD['確認'])], [], 'vocab');
+      $('a-reveal').click(); grade(3); recovery.push(needsRepair(c));
+    }
+    return [levels, reps, recovery, c.lapses, needsRepair(unpackCard(packCard(c)))];
+  });
+  eq(r[0].join(), '2,1,0', 'less assistance'); eq(r[1], 5, 'repair left schedule alone');
+  eq(r[2].join(), 'true,true,false', 'graduation'); eq(r[3], 3, 'lifetime lapses preserved'); eq(r[4], false, 'synced recovery');
+});
+
+await test('skills adapt, optional audio can be skipped and thirty-day audits do not reschedule', async () => {
+  const p = await page({ cloud: false });
+  await p.waitForFunction(() => EXAMPLES['確認']);
+  const r = await p.evaluate(() => {
+    const key = 'v:確認', v = BY_WORD['確認'];
+    const c = appData.cards[key] = { reps: 6, contextSeen: true, stability: 8, difficulty: 6, lastReview: addDays(today(), -7) };
+    const add = e => appendReviewEvent({ key, grade: 1, mode: 'recall', first: true, elapsed: 7, correct: false, ...e });
+    add({ grade:0, day:addDays(today(), -30), at:Date.now()-300000, mode:'learn', skill:'study', ms:13000 });
+    add({ skill:'listening', day:addDays(today(), -7), task:'hear' });
+    appData.settings.audioReviews = true; REC = { [sayText(v.w, v.r)]: 'test' };
+    const q = quizItem('vocab',v);
+    const before = JSON.stringify(c);
+    runQueue([q], [], 'vocab'); const audio = q.task; $('skip-sound').click();
+    const fallback = session.queue[0].task;
+    closeSheet(); parked = null;
+    view = 'stats'; render(); $('audit-30').click(); $('a-reveal').click(); grade(3);
+    return [audio, fallback, JSON.stringify(c) === before, auditWords().length, retentionSummary(appData.events).cohort.ok];
+  });
+  eq(r.join(), 'hear,meaningOnly,true,0,1', 'listening fallback and audit');
+});
+
+await test('model choice preserves existing dates, schedules with FSRS 6 and limits exam intervals', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const t = today(); appData.settings.examDate = addDays(t, 120);
+    markKnown('一'); const old = appData.cards['一'].due;
+    view = 'more'; render(); const picker = $('set-scheduler');
+    picker.value = '6'; picker.dispatchEvent(new Event('change', { bubbles: true }));
+    schedule('v:確認', 3);
+    const defaults = [appData.cards['一'].due === old, loadData().settings.scheduler, appData.cards['v:確認'].stability, maxInterval()];
+    for (let i = 0; i < 220; i++) appendReviewEvent({ key: 'v:確認', grade: 3, first:true, elapsed:1, mode:'recall', skill:'reading', correct:true });
+    $('compare-models').click(); $('apply-personal').click();
+    const personal = loadData().settings.scheduler;
+    appData.settings.examDate = addDays(t, 10);
+    return [...defaults,personal,maxInterval(),retention()];
+  });
+  eq(r.join(), 'true,6,2.3065,180,personal,45,0.95', 'opt-in, profile and exam');
+});
+
+
+await test('kana and mixed context checks show the learned reading and score only meaning', async () => {
+  const p = await page({ cloud: false });
+  await p.waitForFunction(() => EXAMPLES['田舎'] && EXAMPLES['たしか']);
+  const rows = await p.evaluate(() => {
+    const results = [];
+    for (const w of ['田舎', 'たしか']) {
+      const x = BY_WORD[w], key = 'v:' + w;
+      appData.cards[key] = { reps: 2, stability: 3, difficulty: 4, lastReview: addDays(today(), -3) };
+      for (const task of ['sentence', 'audit30']) {
+        const audit = task === 'audit30', before = appData.events.length;
+        const item = { type: 'vocab', x, mode: 'quiz', task, audit, practiceOnly: audit,
+          target: audit ? null : transferExample(x) };
+        runQueue([item], [], 'vocab');
+        const cue = $('s-card').querySelector(audit ? '.word-front' : 'u')?.textContent;
+        $('a-reveal').click();
+        const partial = !!$('only-reading') || !!$('only-meaning');
+        $('answer-bar').querySelector('[data-g="3"]').click();
+        results.push({ task, w, cue, expected: x.r, partial,
+          scores: appData.events.slice(before).map(e => [e.task, e.skill, e.correct].join('/')) });
+      }
+    }
+    return results;
+  });
+  for (const r of rows) {
+    eq(r.cue, r.expected, r.w + ' cue for ' + r.task);
+    eq(r.partial, false, 'no reading grade on a meaning-only prompt');
+    eq(r.scores.join(), r.task + '/meaning/true', 'one score for ' + r.w);
+  }
+  eq(p.errors.join(), '', 'browser errors');
+  await p.context().close();
+});
+
+await test('partial probes keep a 30-day check pending and a full result prevents another audit', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const t = today(), key = 'v:確認';
+    markKnown(key);
+    const add = (task, age, extra = {}) => {
+      const day = addDays(t, -age);
+      appendReviewEvent({ key, task, skill: 'reading', day, at: Date.parse(day) + appData.events.length,
+        mode: 'recall', grade: 3, correct: true, first: true, elapsed: 2, ms: 1000, ...extra });
+    };
+    add('vocab', 36, { mode: 'learn', grade: 0, first: false, elapsed: null, correct: false });
+    add('hear', 6, { skill: 'listening' });
+    add('meaningOnly', 5, { skill: 'meaning' });
+    add('readOnly', 4);
+    const state = () => {
+      const { cohort: c } = retentionSummary(appData.events, t);
+      return [c.eligible, c.tested, c.ok, c.ms, auditWords().includes(key)].join('/');
+    };
+    const before = state();
+    add('read', 2, { mode: 'assisted', hint: true, grade: 1, correct: false });
+    const after = state();
+    add('audit30', 1, { practice: true });
+    return [before, after, state()];
+  });
+  eq(r[0], '1/0/0/0/true', 'single skills do not establish full recall');
+  eq(r[1], '1/1/0/5000/false', 'first full check counts and includes earlier practice time');
+  eq(r[2], r[1], 'a later audit cannot replace that miss');
+  await p.context().close();
+});
+
+await test('skipping a failed listening retest keeps its strength, next-day due date and pending skill', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const x = BY_WORD['学校'], key = 'v:' + x.w, t = today();
+    const c = appData.cards[key] = { reps: 5, contextSeen: true, stability: 3, difficulty: 4,
+      lapses: 1, focus: 'hear', lastReview: addDays(t, -3), due: t };
+    REC = { [sayText(x.w, x.r)]: 'test' };
+    appData.settings.audioReviews = true;
+    runQueue([quizItem('vocab', x)], [], 'vocab');
+    $('skip-sound').click(); $('a-reveal').click();
+    $('answer-bar').querySelector('[data-g="4"]').click();
+    const e = appData.events.at(-1), saved = loadData().cards[key];
+    const skipped = [saved.reps, saved.stability, saved.difficulty, saved.lastReview === addDays(t, -3),
+      saved.due === addDays(t, 1), saved.focus, e.practice, e.first, appData.stats.totalReviews];
+    appData.settings.audioReviews = false;
+    const written = quizItem('vocab', x);
+    runQueue([written], [], 'vocab');
+    $('a-reveal').click(); $('answer-bar').querySelector('[data-g="3"]').click();
+    appData.settings.audioReviews = true;
+    return [skipped, written.task, unpackCard(packCard(c)).focus, quizItem('vocab', x).task];
+  });
+  eq(r[0].join(), '5,3,4,true,true,hear,true,false,0', 'practice cannot push the retest away');
+  eq(r[1], 'read', 'normal written review when audio disabled');
+  eq(r[2], 'hear', 'written success leaves listening pending through sync');
+  eq(r[3], 'hear', 're-enabled listening comes first');
+  eq(p.errors.join(), '', 'browser errors');
+  await p.context().close();
+});
+
+await test('a failed journal page preserves verified cards and blocks writes until a clean pull', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(async () => {
+    const t = today(), writes = [], states = [];
+    const local = appendReviewEvent({ key: 'v:確認', grade: 3, skill: 'reading', mode: 'recall', task: 'read', first: true });
+    const row = packEvent({ ...local, id: 'remote-only', key: 'v:健康' });
+    const docs = { meta: { journal: { start: 0, pages: [0] } }, cards0: { cards: {} }, events0: { rows: JSON.stringify([row]) } };
+    let failure;
+    SYNC.db = { doc: path => {
+      const name = path.split('/').pop();
+      return {
+        get: async () => {
+          if (name === 'events0' && failure === 'network') throw Error('unreachable');
+          if (name === 'events0' && failure === 'missing') return { exists: false };
+          if (name === 'events0' && failure === 'invalid') return { exists: true, data: () => ({ rows: JSON.stringify([[row[0],row[1],'bad-date',...row.slice(3)]]) }) };
+          if (name === 'events0' && failure === 'malformed') return { exists: true, data: () => ({ rows: '{' }) };
+          return { exists: !!docs[name], data: () => docs[name] };
+        },
+        set: async () => { writes.push(name); }
+      };
+    } };
+    for (failure of ['network', 'missing', 'malformed', 'invalid']) {
+      const n = 5 + states.length;
+      docs.cards0.cards['v:健康'] = [8, 5, n, 0, t, addDays(t, 5), 0];
+      let refused = false;
+      try { await pullRemote(); } catch { refused = true; }
+      await flushSync();
+      const saved = loadData();
+      states.push([refused, SYNC.journalBlocked, saved.cards['v:健康']?.reps === n,
+        saved.events.length === 1 && saved.events[0].id === local.id, writes.length]);
+    }
+    failure = null;
+    await pullRemote(); await flushSync();
+    return [states, SYNC.journalBlocked, appData.events.map(e => e.id).sort().join() === [local.id, row[0]].sort().join(),
+      writes.includes('events0')];
+  });
+  for (const state of r[0]) eq(state.join(), 'true,true,true,true,0', 'no writes or lost progress on journal failure');
+  eq(r.slice(1).join(), 'false,true,true', 'clean pull merges both journals and resumes writes');
+  eq(p.errors.join(), '', 'browser errors');
+  await p.context().close();
+});
+
+
+await test('short rounds prioritize due cards, cap retries and remember active days after a break', async () => {
+  const p = await page({ cloud: false });
+  await p.setViewportSize({ width: 320, height: 760 });
+  const r = await p.evaluate(() => {
+    const t = today();
+    for (const d of [2,4,6,7]) appData.history[addDays(t, -d)] = 5;
+    for (const x of DECK.slice(0, 6)) {
+      markKnown(x.kanji);
+      Object.assign(appData.cards[x.kanji], { lastReview: addDays(t, -7), due: t });
+    }
+    appData.planDay = null; planCache = null;
+    view = 'more'; render();
+    const set = (id, v) => { const el = $(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    set('set-round', '3'); set('set-week', '4');
+    view = 'planner'; render();
+    const before = [journey().count, journey().returning, journey().goal, loadData().settings.shortRound,
+      !!$('quick-round'), document.documentElement.scrollWidth <= 320];
+    $('quick-round').click();
+    const size = session.queue.length, due = session.queue.every(it => it.mode === 'quiz');
+    for (let i = 0; i < 9 && session.i < session.queue.length; i++) {
+      $('a-reveal').click(); $('answer-bar').querySelector('[data-g="1"]').click();
+    }
+    const after = [size, due, session.i, appData.history[t], journey().count, journey().n,
+      $('sheet').textContent.includes('Short round complete'), $('sheet').textContent.includes('Weekly goal met')];
+    $('s-finish').click(); view = 'more'; render(); $('set-journey').click();
+    view = 'planner'; render();
+    return [before, after, !document.querySelector('.journey') && !loadData().settings.showJourney];
+  });
+  eq(r[0].join(), '3,true,4,3,true,true', 'flexible week and settings');
+  eq(r[1].join(), '3,true,6,3,4,0,true,true', 'one retry each, weekly goal, no stamp');
+  eq(r[2], true, 'optional display'); eq(p.errors.join(), '', 'page errors');
+});
+
+await test('station stamps count distinct unaided recalls, survive a merge and upgrade by delay', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const key = '一', k = BY_KANJI[key], item = { type: 'kanji', x: k, mode: 'quiz' };
+    markKnown(key);
+    const c = appData.cards[key], ev = { mode: 'recall', elapsed: 7, correct: true, first: true };
+    for (const patch of [{ elapsed:0 }, { first:false }, { mode:'choice' }, { retry:true }, { practice:true }, { hint:true }, { correct:false }])
+      awardRecall(c, item, { ...ev, ...patch });
+    for (const task of ['hear', 'meaningOnly', 'readOnly']) awardRecall(c, { type:'vocab', task, x:BY_WORD['確認'] }, ev);
+    const before = journey().n;
+    c.lastReview = addDays(today(), -7);
+    runQueue([item], [], 'kanji');
+    $('a-reveal').click(); $('answer-bar').querySelector('[data-g="3"]').click();
+    const first = [journey().n, journey().week, journey().month, unpackCard(packCard(c)).stamp,
+      $('sheet').textContent.includes('Tokyo stamp earned'), $('sheet').textContent.includes('after 7 days')];
+    const old = { ...c, reps: c.reps - 1, stamp:30 };
+    mergeRemote({ cards:{ [key]:old } });
+    mergeRemote({ cards:{ [key]:{ ...c, reps: c.reps + 1, stamp:1 } } });
+    awardRecall(appData.cards[key], item, ev);
+    appData.events = []; saveLocal();
+    return [before, first, journey().n, journey().month, loadData().cards[key].stamp];
+  });
+  eq(r[0], 0, 'strict qualification'); eq(r[1].join(), '1,1,0,7,true,true', 'first station and recall');
+  eq(r.slice(2).join(), '1,1,30', 'highest level after merge and journal rollover');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('a new learner can resume a finite round and prerequisites fit the card limit', async () => {
+  const p = await page({ cloud: false });
+  const r = await p.evaluate(() => {
+    const x = DECK.find(k => deckParts(k).length >= 2);
+    runQueue([], [{ type:'kanji', x, mode:'learn' }], 'all', [], 1);
+    const bounded = session.queue.length === 1 && session.queue[0].x !== x;
+    session = null; closeSheet(); view = 'planner'; render();
+    $('quick-round').click();
+    const n = session.queue.length;
+    closeSheet();
+    const canResume = !!$('go-resume') && !$('quick-round');
+    $('go-resume').click();
+    let safety = 25, lessons = 0;
+    while (session.i < session.queue.length && --safety) {
+      if (session.queue[session.i].mode === 'learn') { lessons++; $('a-learned').click(); }
+      else grade(1);
+    }
+    return [bounded, n, canResume, lessons, session.i, !!$('s-finish'), journey().n];
+  });
+  eq(r.join(), 'true,5,true,5,15,true,0', 'five lessons, checks and one retry per card');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('everyday stats use distinct scenes, answered days, logged minutes and observed review times', async () => {
+  const p = await page({ cloud: false });
+  await p.setViewportSize({ width: 320, height: 750 });
+  const r = await p.evaluate(() => {
+    const t = today(), ago = n => addDays(t, -n);
+    const empty = nightInsightsHtml(), days = {};
+    appData.night = { days, solved: { fresh: ago(89), old: ago(90), future: ago(-1) } };
+    days[t] = { start: 1, evening: 1, via: 1, ids: { a: 2, '@warm': 1 }, minutes: 0 };
+    days[ago(1)] = { start: 1, via: 1, ids: {}, minutes: 40 };
+    days[ago(2)] = { start: 1, ids: { a: 1, b: 1 } };
+    days[ago(6)] = { start: 1, via: 1, ids: { '@audio': 2 } };
+    days[ago(7)] = { minutes: 50 };
+    days[ago(14)] = { minutes: 300 };
+    days[ago(89)] = { start: 1, evening: 1, ids: { c: 1 } };
+    days[ago(90)] = { start: 1, evening: 1, ids: { d: 1 } };
+    days[ago(-1)] = { evening: 1, ids: { a: 1 } };
+    appData.cards = {
+      'v:確認': { stability: 21, reps: 8, recovered: 2, lapses: 3, lastReview: ago(40), due: ago(-30) },
+      'v:健康': { stability: 15, reps: 7, recovered: 1, lapses: 3, lastReview: ago(40), due: ago(-6) },
+      '木': { recovered: 2, lapses: 4 }
+    };
+    appData.events = [2000, 8000, 60000].map((ms, i) => ({ at: i, day: t, key: '木', first: true,
+      ms, elapsed: 3, mode: 'recall', grade: 3, practice: i === 2 }));
+    const s = nightInsightSummary(t, [{ kind: 'office', id: 'a', word: '確認' }, { kind: 'office', id: 'b', word: '確認' },
+      { kind: 'nursery', id: 'c', word: '健康' }, { kind: 'nursery', id: 'd' }]);
+    const host = document.createElement('div');
+    host.className = 'wrap stack';
+    host.innerHTML = nightInsightsHtml();
+    document.body.append(host);
+    return { ...s, empty, text: host.textContent, fits: host.scrollWidth <= host.clientWidth };
+  });
+  eq(r.active, 4, 'answered days'); eq(r.evenings, 2, 'evening answers'); eq(r.shortcut, 2, 'answered shortcut days');
+  eq(r.episodes, 1, 'episodes in rolling window');
+  eq(r.groups[0].tried, 2, 'unique work scenes'); eq(r.groups[0].right, 1, 'latest tries only');
+  eq(r.groups[1].tried, 1, '90-day boundary'); eq(r.groups[1].total, 2, 'nursery coverage');
+  eq(r.weeks[0].avg, 20, 'zero is a logged day'); eq(r.weeks[1].avg, 50, 'previous logged average');
+  eq(r.office, 1, 'distinct work words'); eq(r.mastered, 1, 'existing mastery rule'); eq(r.recovered, 1, 'recovered words');
+  eq(r.deferred, 1, 'only next reviews crossing weekly boundary'); eq(r.medianMs, 5000, 'median omits practice');
+  yes(!/NaN|Infinity/.test(r.empty + r.text) && r.text.includes('30 min less'), 'empty state and manual delta');
+  yes(r.fits, 'narrow screen');
+});
+
+
+await test('evening content references the live vocabulary deck and fits a narrow phone', async () => {
+  const p = await page({ cloud:false });
+  await p.setViewportSize({ width:320, height:640 });
+  const result = await p.evaluate(() => {
+    const check = q => q.ja && q.note && q.ask && q.choices.length === 3 && new Set(q.choices).size === 3;
+    const sceneIds = NIGHT_SCENES.map(x => x.id);
+    const picture = q => q.art.includes('<svg') && q.wrong.every(w => BY_WORD[w]) &&
+      new Set([q.word, ...q.wrong]).size === 3;
+    const valid = [...NIGHT_SCENES,...NIGHT_PICTURES].filter(q =>
+      BY_WORD[q.word]?.r !== q.reading && !BY_WORD[q.word]?.ar?.includes(q.reading));
+    const ids = NightState.merge({days:{[today()]:{ids:Object.fromEntries(sceneIds.map(id=>[id,1]))}}}).days[today()].ids;
+    for (const x of DECK) { markKnown(x.kanji); appData.cards[x.kanji].stamp = 1; }
+    for (const x of VOCAB) { markKnown('v:'+x.w); appData.cards['v:'+x.w].stamp = 1; }
+    Evening.open('journal');
+    const dlg = $('night-dialog');
+    const fits = STATIONS.every((_,i) => {
+      dlg.querySelector('[data-stop="'+i+'"]').click();
+      return dlg.querySelector('.eve-art svg') && dlg.scrollWidth <= dlg.clientWidth && $('eve-note');
+    });
+    return [new Set(sceneIds).size, Object.keys(ids).length, NIGHT_SCENES.every(check),
+      NIGHT_STORIES.length, new Set(NIGHT_STORIES.map(q => q.id)).size,
+      NIGHT_STORIES.every(s => s.clues.length === 3 && s.clues.every(check) && s.ending),
+      NIGHT_PICTURES.length, NIGHT_PICTURES.every(picture), NIGHT_STOPS.length, fits, valid.map(q=>q.word).join()];
+  });
+  eq(result.join(), '60,60,true,21,21,true,24,true,16,true,', 'content checks');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('one easy card counts an active day without changing any scheduled study', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(() => {
+    markKnown('一');
+    const snapshot = () => JSON.stringify([appData.cards, appData.events, appData.studySec, appData.history, appData.stats]);
+    const before = snapshot();
+    Evening.open('night');
+    const easy = document.querySelector('.eve-ja')?.textContent;
+    const untouched = journey().count;
+    document.querySelector('[data-pick]').click();
+    const exit = $('eve-actions').querySelector('button');
+    const text = exit.textContent;
+    exit.click();
+    const done = !Evening.isOpen();
+    Evening.open('night');
+    for (let i=0; i<3; i++) {
+      document.querySelector('[data-pick]').click();
+      document.querySelector('[data-eve="next"]').click();
+    }
+    return [easy, untouched, text, done, !!document.querySelector('.eve-end'), journey().count, journey().n, snapshot()===before];
+  });
+  eq(result.join(), '一,0,Done for tonight,true,true,1,0,true', 'easy start and stop');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('discovery needs an answer to advance, supports swipe and quiet audio, and never farms points', async () => {
+  const p = await page({ cloud:false });
+  const r = await p.evaluate(() => {
+    const dlg = $('night-dialog'), btn = sel => dlg.querySelector(sel).click();
+    const swipe = () => {
+      for (const [name,x] of [['touchstart',220],['touchend',60]]) {
+        const t = new Touch({identifier:1,target:dlg,clientX:x,clientY:80});
+        dlg.dispatchEvent(new TouchEvent(name, {touches:[t],changedTouches:[t]}));
+      }
+    };
+    Evening.open('discover');
+    const title = () => dlg.querySelector('.eve-label').textContent;
+    const first = title();
+    swipe();
+    const locked = title() === first;
+    const steps = [];
+    for (let i=0; i<5; i++) {
+      steps.push(title());
+      if (i===4) btn('[data-eve="text"]');
+      btn('[data-pick]'); swipe();
+    }
+    const end = !!dlg.querySelector('.eve-end');
+    Evening.open('discover');
+    const switchTo = kind => { $('eve-topic').value = kind; $('eve-topic').dispatchEvent(new Event('change',{bubbles:true})); };
+    // Keep the order stable when repeating a scene on the same day.
+    Math.random = () => 0.999999;
+    const all = ['office','nursery','daily','kanji','image','pairs','audio','sign'].every(kind => {
+      switchTo(kind); return dlg.querySelectorAll('.eve-progress i').length === 5;
+    });
+    const item = NIGHT_SCENES.find(q=>q.ja === dlg.querySelector('.eve-ja').textContent);
+    const choose = i => [...dlg.querySelectorAll('[data-pick]')].find(b=>b.lastChild.textContent===item.choices[i]).click();
+    choose(0);
+    const before = Object.keys(appData.night.found).length;
+    for (const scene of NIGHT_SCENES.filter(q=>q.kind==='sign')) NightState.current().ids[scene.id] ||= 2;
+    switchTo('sign');
+    choose(1);
+    return [locked,steps[1],steps[2],steps[4],end,all,NightState.current().ids[item.id],Object.keys(appData.night.found).length===before,appData.events.length];
+  });
+  eq(r.join(), 'true,Picture quiz,Look-alikes,By ear,true,true,1,true,0', 'discovery');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('daily mystery resumes at the unanswered clue, keeps the ending and advances on a new day', async () => {
+  const p = await page({ cloud:false });
+  await p.goto(URL_+'#mystery');
+  await p.click('[data-pick="0"]');
+  await p.reload();
+  await p.click('#path-more');
+  await p.click('[data-evening="mystery"]');
+  const r = await p.evaluate(() => {
+    const dlg = $('night-dialog'), btn = sel => dlg.querySelector(sel).click();
+    const resumed = dlg.innerText.includes('Clue 2 / 3');
+    for (let i=0;i<2;i++) { btn('[data-pick]'); btn('[data-eve="next"]'); }
+    const finish = dlg.innerText.includes(NIGHT_STORIES[0].ending);
+    Evening.open('mystery');
+    const count = NightState.current().answers.length;
+    const stable = !!dlg.querySelector('.eve-end');
+    appData.night.days[addDays(today(),-1)] = NightState.current();
+    delete appData.night.days[today()];
+    Evening.open('mystery');
+    return [resumed,finish,count,stable,Object.keys(appData.night.solved).length,NightState.current().story];
+  });
+  eq(r.join(), 'true,true,3,true,1,1', 'one episode each day');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('a recovered word unlocks an illustrated keepsake and a safely editable journal entry', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(() => {
+    const x = BY_WORD['健康'], key = 'v:健康';
+    const it = {type:'vocab', task:'read', x};
+    const ev = {first:true,correct:true,mode:'recall',elapsed:3};
+    appData.cards[key] = {reps:7, lapses:3, stability:4, difficulty:5, lastReview:addDays(today(),-3), recovered:1};
+    schedule(key,3,it,ev);
+    Evening.open('journal');
+    $('eve-note').value = '東京 <img src=x onerror=alert(1)>';
+    document.querySelector('[data-eve="save-note"]').click();
+    return [appData.night.arrivals[0]===today(),appData.night.memories[x.w]===today(), !!document.querySelector('#eve-keepsake svg')];
+  });
+  eq(result.join(),'true,true,true','earned a stamp and keepsake');
+  await p.reload();
+  await p.click('#path-more');
+  await p.click('[data-evening="journal"]');
+  eq(await p.inputValue('#eve-note'),'東京 <img src=x onerror=alert(1)>','note retained as text');
+  eq(await p.locator('#night-dialog img').count(),0,'HTML stays escaped');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('an evening window handles midnight and automatic opening defers to active study', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(() => {
+    Object.assign(appData.settings,{nightFrom:'22:00',nightTo:'05:00',nightAuto:true});
+    const checks = [21,22,0,4,5].map(h=>NightState.inWindow(new Date(2026,2,2,h)));
+    const now = new Date();
+    appData.settings.nightFrom = now.toTimeString().slice(0,5);
+    appData.settings.nightTo = new Date(+now+3600000).toTimeString().slice(0,5);
+    saveData();
+    return checks;
+  });
+  eq(result.join(),'false,true,true,true,false','overnight range');
+  await p.reload();
+  await p.click('#night-close');
+  await p.click('#path-more');
+  await p.click('#path-planner');
+  await p.click('#quick-round');
+  await p.evaluate(()=>saveSession());
+  await p.reload();
+  await p.waitForFunction(()=>!!session);
+  eq(await p.evaluate(()=>!Evening.isOpen() && !!session.queue.length),true,'active study wins');
+  await p.goto(URL_+'?direct#night');
+  await p.waitForSelector('#night-dialog[open]');
+  eq(await p.evaluate(()=>!!parked && !session && JSON.parse(localStorage.getItem(SESSION_KEY)).parked),true,'direct link parks');
+  await p.click('#night-close');
+  await p.click('#go-resume');
+  eq(await p.evaluate(()=>session.i),0,'resumed ungraded item');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('a shortcut in a second tab preserves both histories even with storage events delayed', async () => {
+  const p = await page({ cloud:false });
+  const q = await p.context().newPage();
+  await q.addInitScript(()=>addEventListener('storage',e=>e.stopImmediatePropagation(),true));
+  await q.goto(URL_+'#pause');
+  await q.waitForSelector('#night-dialog[open]');
+  eq(await q.evaluate(()=>nightInsightSummary().shortcut),0,'no credit for launch');
+  await q.click('[data-pick="0"]');
+  await p.evaluate(()=>{
+    markKnown('雲');
+    appendReviewEvent({key:'雲',grade:3,skill:'reading',task:'bare',mode:'recall',first:true});
+    saveData();
+  });
+  await q.click('[data-eve="next"]');
+  await q.click('[data-pick="1"]');
+  const r=await p.evaluate(()=>{
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return [!!saved.cards['雲'],saved.events.length,saved.night.days[today()].via,saved.night.days[today()].start];
+  });
+  eq(r.join(),'true,1,1,1','graded answer plus shortcut activity');
+  await q.reload();
+  await q.waitForFunction(()=>DECK.length);
+  eq(await q.evaluate(()=>nightInsightSummary().shortcut),1,'one shortcut day');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('an explicit shortcut waits for exam items to load before re-saving the parked queue', async () => {
+  const p = await page({ cloud:false });
+  await p.waitForFunction(()=>EXAM.qr.length);
+  const id = await p.evaluate(()=>{
+    const x = EXAM.qr[0];
+    session = {kind:'study',queue:[{type:'exam',x},{type:'kanji',x:DECK[0],mode:'learn'}],i:0};
+    saveSession();
+    return x.id;
+  });
+  await p.route('**/exam.json',async route=>{await new Promise(done=>setTimeout(done,300));await route.continue();});
+  await p.goto(URL_+'?exam#pause');
+  await p.waitForSelector('#night-dialog[open]');
+  await p.waitForFunction(()=>!!parked);
+  const state=await p.evaluate(()=>[parked.queue.length,parked.queue[0].x.id,JSON.parse(localStorage.getItem(SESSION_KEY)).s.queue[0].x]);
+  eq(state.join(),[2,id,id].join(),'current question retained');
+  await p.click('#night-close');
+  await p.evaluate(()=>{startMock();saveSession();});
+  await p.goto(URL_+'?mock#journal');
+  await p.waitForFunction(()=>!!parked);
+  eq(await p.evaluate(()=>parked.kind==='mock' && !!parked.pausedAt),true,'mock timer paused');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('social minutes preserve zero, support deletion and merge by edit time', async () => {
+  const p = await page({ cloud:false });
+  await p.click('#path-more');
+  await p.click('[data-view="stats"]');
+  const result = await p.evaluate(()=>{
+    const write = v => {
+      $('night-log-min').value = v;
+      $('night-minutes').requestSubmit();
+      return nightInsightSummary().weeks[0].avg;
+    };
+    const zero = write('0'), total = write('33'), cleared = write('');
+    const stale = {days:{[today()]:{minutes:99,minutesAt:1}}};
+    return [zero,total,cleared===null,NightState.merge(appData.night,stale).days[today()].minutes===null,journey().count];
+  });
+  eq(result.join(),'0,33,true,true,0','manual minutes');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('account sync waits for remote cards and protects an unreadable evening document', async () => {
+  const p = await page({cloud:false});
+  await p.addInitScript(fakeClaude, {docs:{meta,cards0:{cards}},hold:true});
+  await p.goto(URL_+'?loading#night');
+  await p.waitForFunction(()=>DECK.length);
+  eq(await p.evaluate(()=>SYNC.waiting && !Evening.isOpen()),true,'gate while loading');
+  await p.evaluate(()=>window.__letSyncRun());
+  await pulled(p);
+  await p.waitForSelector('#night-dialog[open] .eve-big');
+  await p.click('[data-pick="0"]');
+  const result = await p.evaluate(async ()=>{
+    clearTimeout(SYNC.timer);
+    const docs = syncBodies(), writes = [];
+    const original = docs.evening;
+    docs.evening = {records:'{'};
+    SYNC.db = {doc:path=>{
+      const name = path.split('/').pop();
+      return {get:async()=>({exists:!!docs[name],data:()=>docs[name]}),set:async()=>writes.push(name)};
+    }};
+    let blocked = false;
+    try { await pullRemote(); } catch { blocked = SYNC.journalBlocked; }
+    await flushSync();
+    const refused = writes.length === 0;
+    appData.night = NightState.blank();
+    appData.night.notes[0] = {text:'東京', at:2};
+    docs.evening = original;
+    await pullRemote();
+    await flushSync();
+    return [blocked,refused,!!NightState.current().start,appData.night.notes[0].text,writes.includes('evening')];
+  });
+  eq(result.join(),'true,true,true,東京,true','merge and retry');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('restoring pre-evening progress preserves the journal and clears obsolete study queues', async () => {
+  const p = await page({ cloud:false });
+  const result = await p.evaluate(()=>{
+    view = 'more'; render();
+    appData.night.notes[0] = {text:'東京', at:1};
+    markKnown('一');
+    const backup = JSON.stringify(appData);
+    session = {kind:'study',queue:[{type:'kanji',x:DECK[0],mode:'learn'}],i:0};
+    saveSession(); parked = session; session = null;
+    restore(JSON.stringify({cards:{}}));
+    const before = [!parked,!localStorage.getItem(SESSION_KEY),!appData.cards['一'],appData.night.notes[0].text];
+    appData.night.notes[0].text = 'changed';
+    restore(backup);
+    return [...before, !!appData.cards['一'], appData.night.notes[0].text];
+  });
+  eq(result.join(),'true,true,true,東京,true,東京','legacy and complete restores');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('cancelling while sync is pending does not start a surprise round', async () => {
+  const p = await page({cloud:false});
+  await p.addInitScript(fakeClaude, {docs:{meta,cards0:{cards}},hold:true});
+  await p.goto(URL_+'?cancel');
+  await p.click('[data-evening="night"]');
+  await p.click('#modal-close');
+  await p.evaluate(()=>window.__letSyncRun());
+  await pulled(p);
+  await p.waitForFunction(()=>!SYNC.busy);
+  eq(await p.evaluate(()=>Evening.isOpen()),false,'cancel respected');
+  eq(p.errors.join(), '', 'page errors');
+});
+
+await test('Study now with a backlog: one easy card then the most-forgotten, and later trips add a new card or a verb-form question', async () => {
+  const cards = {};
+  const ws = vocab.filter(v => !v.vc && v.w.length > 1).slice(0, 40).map(v => 'v:' + v.w);
+  ws.forEach((k, i) => { cards[k] = { stability: 2 + i, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(20), due: daysAgo(5) }; });
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => { const rec = it => recall(appData.cards[keyOf(it.type, it.x)]);
+    const all = Object.values(appData.cards).map(recall).sort((a, b) => a - b);
+    $('study-now').click(); const q1 = session.queue.slice(); const first = { n: q1.length, types: q1.map(it => it.type + ':' + it.mode).join(), easy: rec(q1[0]) >= all[all.length - 2], hard: q1.slice(1, 4).filter(it => rec(it) <= all[4]).length };
+    session = null; appData.night.days[today()] = Object.assign(appData.night.days[today()] || {}, { trip: 1 });
+    $('study-now').click(); const second = session.queue.map(it => it.type === 'conj' ? 'conj' : it.mode).join(); session = null;
+    appData.night.days[today()].trip = 2;
+    $('study-now').click(); const third = session.queue.map(it => it.type === 'conj' ? 'conj' : it.mode).join(); session = null;
+    return { first, second, third, cards: Object.keys(appData.cards).length }; });
+  eq(r.first.types, 'vocab:quiz,vocab:quiz,vocab:quiz,vocab:quiz,outing:play', 'first trip of the day: four reviews and a game');
+  eq(r.first.easy, true, 'opens with a familiar card'); yes(r.first.hard >= 2, 'the rest are the most-forgotten: ' + r.first.hard);
+  eq(r.second, 'quiz,quiz,quiz,learn,play', 'second trip brings one new card'); eq(r.third, 'quiz,quiz,quiz,conj,play', 'the next one a verb-form question');
+  eq(r.cards, 40, 'nothing changed until answered');
+});
+
+await test('reading practice is a ladder: long texts wait until medium passages mostly go right', async () => {
+  const exam = JSON.parse(fs.readFileSync(ROOT + 'exam.json', 'utf8')), ids = k => exam.read.filter(x => x.kind === k).map(x => x.id);
+  const practice = {}; ids('short').slice(0, 6).forEach(id => { practice[id] = { d: daysAgo(3), ok: true }; });
+  ids('medium').slice(0, 5).forEach((id, i) => { practice[id] = { d: daysAgo(2), ok: i < 3 }; });
+  const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {}, practice });
+  const r = await p.evaluate(() => { const a = readKindsOpen().join(), k1 = [...new Set(mixKinds(EXAM.read).map(x => x.kind))].sort().join();
+    for (const [id, x] of Object.entries(appData.practice)) x.ok = true;
+    return { a, k1, b: readKindsOpen().join() }; });
+  eq(r.a, 'short,info,medium', 'medium at 60%: long stays closed'); eq(r.k1, 'info,medium,short', 'no long text offered');
+  eq(r.b, 'short,info,medium,long', 'opens once medium goes well');
+});
+
+await test('Today offers one short path, one ungraded question and More on a small phone', async () => {
+  const p = await page({cloud:false});
+  await p.setViewportSize({width:320,height:568});
+  const r = await p.evaluate(()=>{
+    const visible = Array.from(document.querySelectorAll('button')).filter(b=>b.offsetWidth);
+    return [visible.length, $('study-now').textContent.includes('Study now'), $('tabs').hidden,
+      /exam|overdue|catch up|waiting|streak|days left/i.test($('app').innerText),
+      document.documentElement.scrollWidth, $('study-now').getBoundingClientRect().bottom <= innerHeight];
+  });
+  eq(r.join(),'4,true,true,false,320,true','simple landing page (Study now, one question, More, and one sort link while there is something to sort)');
+  await p.click('[data-evening="night"]');
+  await p.click('[data-pick="0"]');
+  await p.click('#night-close');
+  eq(await p.evaluate(()=>appData.stats.totalReviews),0,'ungraded question');
+  await p.click('#path-more');
+  await p.click('#path-planner');
+  yes(await p.isVisible('#go-all'),'the full planner is still available');
+  await p.click('[data-view="today"]');
+  yes(await p.isVisible('#study-now'),'back to the simple path');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a large frozen exam queue never dictates the size or order of an everyday round', async () => {
+  const p = await page({cloud:false});
+  const result = await p.evaluate(()=>{
+    const t = today(), selected = DECK.slice(0,220);
+    for (const [i,k] of selected.entries()) {
+      markKnown(k.kanji);
+      Object.assign(appData.cards[k.kanji],{lastReview:addDays(t,-45),due:addDays(t,i===0?-36:-5),stability:3+i,reps:4});
+    }
+    const scene = NIGHT_SCENES[0];
+    const key = 'v:'+scene.word;
+    markKnown(key);
+    Object.assign(appData.cards[key],{lastReview:addDays(t,-40),due:addDays(t,-5),stability:12,reps:4});
+    appData.planDay = {date:t,rev:selected.slice(0,50).map(x=>x.kanji),due:50,t:timing()};
+    const before = JSON.stringify(appData.planDay), old = JSON.stringify(appData.cards);
+    $('study-now').click();
+    const keys = session.queue.slice(0,-1).map(it=>keyOf(it.type,it.x));
+    const shape = [session.queue.length, new Set(keys).size, keys[0]===selected.at(-1).kanji,
+      keys.includes(key), keys.includes(selected[0].kanji), session.queue.at(-1).id===scene.id, JSON.stringify(appData.cards)===old];
+    for (let i=0;i<4;i++) {
+      $('a-reveal').click();
+      if ($('answer-bar').querySelectorAll('[data-g]').length!==2) throw new Error('more than two grades');
+      $('answer-bar').querySelector('[data-g="3"]').click();
+    }
+    const same = JSON.stringify(appData.cards);
+    const out = session.queue.at(-1);
+    document.querySelector('[data-outing="'+out.order.indexOf(0)+'"]').click();
+    return [...shape,session.i,appData.history[t],appData.events.filter(e=>e.first).length,
+      same===JSON.stringify(appData.cards),before===JSON.stringify(appData.planDay),!!$('s-finish'),NightState.current().ids[scene.id]];
+  });
+  eq(result.join(),'5,4,true,true,true,true,true,5,4,4,true,true,true,1','useful finite practice');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('two misses shorten a trip and never add retries or move an unseen review', async () => {
+  const p = await page({cloud:false});
+  const r = await p.evaluate(()=>{
+    const d = today();
+    for (const x of DECK.slice(0,10)) {
+      markKnown(x.kanji);
+      Object.assign(appData.cards[x.kanji],{lastReview:addDays(d,-8),due:d});
+    }
+    $('study-now').click();
+    const untouched = session.queue.slice(2,4).map(it=>keyOf(it.type,it.x));
+    for (let i=0;i<2;i++) { $('a-reveal').click(); $('answer-bar').querySelector('[data-g="1"]').click(); }
+    const result = [session.queue.length,session.queue[session.i].type,appData.history[d],appData.events.every(e=>!e.retry),
+      untouched.every(key=>appData.cards[key].due===d)];
+    document.querySelector('[data-outing]').click();
+    $('s-finish').click();
+    return [...result,!!$('study-now'),!session,!parked,NightState.current().trip];
+  });
+  eq(r.join(),'3,outing,2,true,true,true,true,true,1','gentle stop');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a new learner gets one lesson, its quiz and a game, with no stream of new cards', async () => {
+  const p=await page({cloud:false});
+  const r=await p.evaluate(()=>{
+    $('study-now').click();
+    const first=session.queue[0], key=keyOf(first.type,first.x);
+    $('a-learned').click();
+    const second=session.queue[session.i];
+    $('a-reveal').click();
+    $('answer-bar').querySelector('[data-g="3"]').click();
+    const scene=session.queue[session.i].type;
+    document.querySelector('[data-outing]').click();
+    $('s-finish').click();
+    $('study-now').click();
+    return [first.mode,second.mode,key===keyOf(second.type,second.x),scene,appData.cards[key].reps,
+      appData.cards[key].due===addDays(today(),1),journey().n,session.queue.some(it=>it.mode==='learn')];
+  });
+  eq(r.join(),'learn,quiz,true,outing,1,true,0,false','one new lesson');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('paused trip keeps the right clue and review position after reload', async () => {
+  const p=await page({cloud:false});
+  await p.evaluate(()=>{
+    const d=today();
+    for (const x of DECK.slice(0,8)) {
+      markKnown(x.kanji);
+      Object.assign(appData.cards[x.kanji],{lastReview:addDays(d,-8),due:d});
+    }
+    appData.night.days[addDays(d,-2)]={trip:1,ids:{'@case':1},story:0,answers:'0'};
+    saveData();
+  });
+  await p.click('#study-now');
+  await p.click('#a-reveal');
+  await p.click('[data-g="3"]');
+  await p.click('#s-close');
+  await p.reload();
+  await p.click('#go-resume');
+  const r=await p.evaluate(()=>{
+    const shape = [session.path,session.i,session.queue.at(-1).index];
+    for (let i=0;i<3;i++) { $('a-reveal').click(); grade(3); }
+    const it = session.queue[session.i];
+    document.querySelector('[data-outing="'+it.order.indexOf(0)+'"]').click();
+    $('s-finish').click();
+    $('study-now').click();
+    const todayState=NightState.current();
+    return [...shape,todayState.answers,todayState.trip,session.queue.at(-1).kind,appData.history[today()]];
+  });
+  eq(r.join(),'true,1,1,00,2,picture,4','saved game and progress');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a paused planner stays separate from Study now and survives a trip reload', async () => {
+  const p = await page({cloud:false});
+  const keys = await p.evaluate(()=>{
+    const d = today();
+    for (const x of DECK.slice(0,40)) {
+      markKnown(x.kanji);
+      Object.assign(appData.cards[x.kanji],{lastReview:addDays(d,-8),due:d});
+    }
+    saveData();
+    const rows = DECK.slice(0,25).map(x=>quizItem('kanji',x));
+    runQueue(rows,[],'kanji');
+    closeSheet();
+    return rows.map(it=>it.x.kanji);
+  });
+  await p.click('#study-now');
+  const r=await p.evaluate(keys=>[session.queue.length,session.held.queue.length,
+    session.queue.some(it=>it.type==='kanji' && keys.includes(it.x.kanji))],keys);
+  eq(r.join(),'5,25,false','separate queues');
+  await p.reload();
+  await p.waitForFunction(()=>session?.path);
+  await p.evaluate(()=>{
+    for(let i=0;i<2;i++){ $('a-reveal').click(); grade(1); }
+    document.querySelector('[data-outing]').click();
+    $('s-finish').click();
+  });
+  await p.click('#go-resume');
+  eq(await p.evaluate(()=>session.queue.map(it=>it.x.kanji).join()),keys.join(),'original planner order');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('a second tab cannot grade the same trip card or give it another lapse', async () => {
+  const p = await page({cloud:false});
+  const key=await p.evaluate(()=>{
+    const x=DECK[0];
+    markKnown(x.kanji);
+    Object.assign(appData.cards[x.kanji],{lastReview:addDays(today(),-4),due:today(),reps:5});
+    saveData();
+    $('study-now').click(); $('a-reveal').click();
+    return x.kanji;
+  });
+  const q=await p.context().newPage();
+  await q.addInitScript(()=>addEventListener('storage',e=>e.stopImmediatePropagation(),true));
+  await q.goto(URL_);
+  await q.waitForSelector('[data-g="1"]');
+  await p.click('[data-g="3"]');
+  await q.click('[data-g="1"]');
+  const r=await q.evaluate(key=>[session.queue[session.i].type,appData.cards[key].reps,appData.cards[key].lapses,
+    appData.events.filter(e=>e.first && e.key===key).length],key);
+  eq(r.join(),'outing,6,0,1','first grade survives');
+  eq(p.errors.join(),'','browser errors');
+});
+
+await test('marking the first lesson known also caps introductions after reload', async () => {
+  const p=await page({cloud:false});
+  await p.click('#study-now');
+  await p.click('#a-known');
+  await p.click('[data-outing="0"]');
+  await p.click('#s-finish');
+  await p.reload();
+  await p.click('#study-now');
+  eq(await p.evaluate(()=>session.queue.some(it=>it.mode==='learn')),false,'no second lesson');
+  eq(p.errors.join(),'','browser errors');
 });
 
 await browser.close(); server.kill();

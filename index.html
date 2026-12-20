@@ -190,6 +190,9 @@ button.chip { background: none; font: inherit; font-size: 12px; cursor: pointer;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
 }
 .answer-bar .row { max-width: 560px; margin: 0 auto; display: grid; gap: 8px; grid-template-columns: repeat(4, 1fr); }
+.answer-bar .partial { margin-bottom: 7px; }
+.sheet:has(+ .answer-bar .partial) .sheet-inner { padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
+.field select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); padding: 9px; border-radius: 10px; }
 .answer-bar .row.one { grid-template-columns: 1fr; }
 .answer-bar .row.two { grid-template-columns: 1fr 1fr; }
 .ans { border: 0; border-radius: 12px; padding: 12px 4px; font-weight: 700; display: grid; gap: 1px; justify-items: center; color: var(--surface); }
@@ -373,7 +376,32 @@ u .gl { border-bottom: 2px solid currentColor; }
 .kt-hint { display: grid; gap: 2px; text-align: center; background: var(--ai-soft); border-radius: 10px; padding: 8px 12px; max-width: 100%; }
 .icon-btn[disabled] { opacity: .35; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Stamp rally */
+.journey { display:grid; gap:12px; font-size:14px; }
+.trip-head { display:flex; align-items:center; gap:14px; justify-content:space-between; }
+.trip-week { display:flex; gap:4px; flex-shrink:0; }
+.trip-week i { display:block; height:10px; width:10px; border:1px solid var(--muted); border-radius:50%; }
+.trip-week i.active { background:var(--good); border-color:var(--good); }
+.trip-week i:last-child { outline:1px solid var(--ai); outline-offset:2px; margin-left:2px; }
+.trip-next { flex:1; min-width:0; font-size:13px; }
+.trip-next b { color:var(--ai); font-size:16px; }
+.trip-track { margin:5px 0; background:var(--ai-soft); height:6px; border-radius:3px; overflow:hidden; }
+.trip-track i { display:block; height:100%; background:var(--ai); }
+.seal { width:68px; height:68px; flex-shrink:0; display:flex; flex-direction:column; justify-content:center; align-items:center;
+  text-align:center; color:var(--muted); border:3px double; border-radius:50%; font:700 17px/1.4 var(--font-kanji); }
+.seal small { border-top:1px solid; font:700 10px/1.5 var(--font-body); }
+.seal.stamped { color:var(--again); transform:rotate(-8deg); }
+.journey .btn { background:var(--ai-soft); color:var(--ai); padding:10px 14px; }
+.journey summary { cursor:pointer; font-weight:700; color:var(--ai); }
+.stop-list { display:grid; grid-template-columns:repeat(auto-fit, minmax(76px, 1fr)); gap:12px 4px; text-align:center; font-size:12px; }
+.stop-list .seal, .trip-result .seal { margin:14px auto 6px; }
+.trip-result { border-top:1px solid var(--line); margin-top:16px; color:var(--ai); }
+
 </style>
+<link rel="stylesheet" href="evening/night.css">
+<link rel="stylesheet" href="evening/insights.css">
+<link rel="stylesheet" href="evening/path.css">
 </head>
 <body>
 <main class="wrap" id="app"><div class="loading">Loading deck…</div></main>
@@ -390,8 +418,21 @@ u .gl { border-bottom: 2px solid currentColor; }
 <div class="modal" id="modal" hidden><div class="modal-body" id="modal-body"></div></div>
 <div class="gl-pop" id="gl-pop" hidden role="status"></div>
 
+<dialog id="night-dialog" aria-label="Evening practice" lang="en"></dialog>
+<script src="evening/scenes.js"></script>
+<script src="evening/pictures.js"></script>
+<script src="evening/postcards.js"></script>
+<script src="evening/mysteries.js"></script>
+<script src="evening/state.js"></script>
+<script src="evening/insights.js"></script>
+<script src="evening/play.js"></script>
+<script src="evening/rail.js"></script>
+<script src="evening/path.js"></script>
 <script>
 'use strict';
+// Keep the original study flow available if the optional files are missing.
+const nightLab = typeof Evening === 'object' ? Evening : null;
+const routeLab = nightLab && typeof RailPath === 'object' && typeof railArt === 'function' ? RailPath : null;
 // ============ DATA ============
 // Three decks share one scheduler. Progress keys: kanji character, "v:<word>", "g:<grammar id>".
 let DECK = [], BY_KANJI = {};      // kanji (kanji.json)
@@ -434,24 +475,222 @@ const FSRS = {
   }
 };
 
+// ============ FSRS-6 and chronological evaluation ============
+// Original JS implementation of the published FSRS-6 equations, with default
+// parameters and boundary rules from Open Spaced Repetition (py-fsrs, MIT).
+// https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm
+// https://github.com/open-spaced-repetition/py-fsrs/blob/main/fsrs/scheduler.py
+const FSRS6 = (() => {
+  const defaults = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001,
+    1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729,
+    0.5425, 0.0912, 0.0658, 0.1542];
+  const clampD = d => Math.min(10, Math.max(1, d));
+  function withWeights(weights) {
+    // Only the three fitted terms below may differ in saved profiles. Fail
+    // closed to the stock model on an incomplete or corrupted backup.
+    const valid = Array.isArray(weights) && weights.length === defaults.length &&
+      defaults.every((v, i) => Number.isFinite(weights[i]) &&
+        (i === 20 ? weights[i] >= 0.1 && weights[i] <= 0.3 :
+          i < 4 || i === 8 ? weights[i] >= v / 2 && weights[i] <= v * 2 : weights[i] === v));
+    const w = Object.freeze((valid ? weights : defaults).slice());
+    const decay = -w[20], factor = Math.pow(0.9, 1 / decay) - 1;
+    const initial = g => w[4] - Math.expm1(w[5] * (g - 1));
+    return {
+      w, withWeights, clampD, DECAY: decay, FACTOR: factor,
+      initS: g => w[g - 1],
+      initD: g => clampD(initial(g)),
+      R: (t, s) => Math.pow(1 + factor * t / Math.max(0.001, s), decay),
+      interval: (s, r) => Math.max(1, Math.round(s * (Math.pow(r, 1 / decay) - 1) / factor)),
+      nextD(d, g) {
+        const damped = d + (10 - d) / 9 * w[6] * (3 - g);
+        // Mean reversion uses the *unclamped* initial Easy difficulty.
+        return clampD(w[7] * initial(4) + (1 - w[7]) * damped);
+      },
+      nextS(d, s, r, g, elapsed) {
+        let next;
+        if (elapsed === 0) {
+          const growth = Math.exp(w[17] * (g - 3 + w[18])) * Math.pow(s, -w[19]);
+          next = s * (g === 1 ? growth : Math.max(1, growth));
+        } else if (g === 1) {
+          const lapse = w[11] * Math.pow(d, -w[12]) * (Math.pow(s + 1, w[13]) - 1) * Math.exp(w[14] * (1 - r));
+          next = Math.min(lapse, s * Math.exp(-w[17] * w[18]));
+        } else {
+          const gradeFactor = g === 2 ? w[15] : g === 4 ? w[16] : 1;
+          next = s * (1 + Math.exp(w[8]) * (11 - d) * Math.pow(s, -w[9]) * Math.expm1(w[10] * (1 - r)) * gradeFactor);
+        }
+        return Math.max(0.001, next);
+      }
+    };
+  }
+  return withWeights();
+})();
+
+// Compare recall predictions on the same observed sequence. This estimates
+// predictive accuracy, not how many extra words another schedule would teach.
+// Each model only sees outcomes after making its prediction. The first retained
+// event for a card initializes state, including when older history was pruned.
+function compareSchedulers(events) {
+  const sorted = events.filter(e => e && e.first && !e.practice && !e.retry && e.mode !== 'learn' &&
+    e.task !== 'meaningCheck' && e.task !== 'audit30' &&
+    e.key && Number.isFinite(e.at) && [1, 2, 3, 4].includes(e.grade)).sort((a, b) => a.at - b.at);
+  const index = new Map(), ids = new Set(), rows = [];
+  let count = 0;
+  for (const e of sorted) {
+    if (e.id != null && ids.has(e.id)) continue;
+    ids.add(e.id);
+    const known = index.has(e.key);
+    if (!known) index.set(e.key, index.size);
+    const i = index.get(e.key);
+    const days = Number.isFinite(e.elapsed) && e.elapsed >= 0 ? e.elapsed : null;
+    if (known && days >= 1) count++;
+    rows.push({ i, days, g: e.mode === 'assisted' || e.hint ? 1 : e.grade });
+  }
+  const trainN = Math.floor(count * 0.8), n = count - trainN;
+  const report = { n, trainN, fsrs45: null, fsrs6: null, personal: null, weights: null };
+  if (!n) return report;
+
+  function replay(model, training = false) {
+    const s = new Float64Array(index.size), d = new Float64Array(index.size);
+    const old = model === FSRS;
+    let k = 0, loss = 0, pred = 0, actual = 0, brier = 0;
+    for (const { i, g, days } of rows) {
+      if (!s[i] || days == null) {
+        s[i] = model.initS(g);
+        d[i] = model.initD(g);
+        continue;
+      }
+      const r = model.R(old ? Math.max(days, 0.5) : days, s[i]);
+      if (days >= 1) {
+        if ((k++ < trainN) === training) {
+          const ok = +(g > 1), p = Math.max(1e-7, Math.min(1 - 1e-7, r));
+          loss -= ok ? Math.log(p) : Math.log1p(-p);
+          pred += p;
+          actual += ok;
+          brier += (p - ok) ** 2;
+        }
+        if (training && k === trainN) break;
+      }
+      s[i] = Math.max(old ? 0.1 : 0.001, model.nextS(d[i], s[i], r, g, days));
+      d[i] = model.nextD(d[i], g);
+    }
+    const size = training ? trainN : n;
+    return { loss: loss / size, pred: pred / size, actual: actual / size, brier: brier / size };
+  }
+  report.fsrs45 = replay(FSRS);
+  report.fsrs6 = replay(FSRS6);
+  if (trainN < 150) return report;
+
+  // Small offline fit. Coordinate search over initial stability scale, growth
+  // after recall and curve decay. The penalty shrinks all three toward defaults.
+  // Never use the newest fifth of predictions to choose the weights.
+  function candidate(z) {
+    const w = FSRS6.w.slice();
+    for (let i = 0; i < 4; i++) w[i] *= Math.exp(0.3 * z[0]);
+    w[8] += 0.2 * z[1];
+    w[20] += 0.03 * z[2];
+    const model = FSRS6.withWeights(w);
+    const cost = replay(model, true).loss * trainN + 0.5 * z.reduce((a, x) => a + x * x, 0);
+    return { z, model, cost };
+  }
+  let best = candidate([0, 0, 0]);
+  for (const step of [1, 0.5]) {
+    for (let i = 0; i < 3; i++) {
+      const center = best.z;
+      for (const sign of [-1, 1]) {
+        const z = center.slice();
+        z[i] += sign * step;
+        const trial = candidate(z);
+        if (trial.cost < best.cost) best = trial;
+      }
+    }
+  }
+  report.weights = best.model.w.slice();
+  report.personal = replay(best.model);
+  return report;
+}
+// ============ End scheduler comparison ============
+
+// One stop per milestone along the Tokaido and Sanyo lines. A card contributes
+// once at its best unaided interval, even after journal rotation or a break.
+const STATIONS = [
+  [1,'東京','Tokyo'], [5,'品川','Shinagawa'], [15,'新横浜','Shin-Yokohama'],
+  [30,'小田原','Odawara'], [50,'熱海','Atami'], [75,'三島','Mishima'],
+  [100,'静岡','Shizuoka'], [150,'浜松','Hamamatsu'], [200,'名古屋','Nagoya'],
+  [300,'京都','Kyoto'], [500,'新大阪','Shin-Osaka'], [700,'新神戸','Shin-Kobe'],
+  [1000,'岡山','Okayama'], [1500,'広島','Hiroshima'], [2000,'小倉','Kokura'], [3000,'博多','Hakata']
+];
 // ============ STORAGE ============
 // Same key as the previous app, so existing progress (keyed by kanji character) carries over.
 const STORAGE_KEY = 'kanji_srs_data';
+let savedCopy = null;
+// Review events stay separate from lifetime card totals. The journal is chronological in memory
+// and in manual backups. Compact rows on disk keep all 12,000 recent events within phone quotas.
+// New rows reuse the oldest slot once full, so only the active cloud page changes on most answers.
+const EVENT_LIMIT = 12000, EVENT_PAGE = 500;
+const EVENT_FLAGS = ['first', 'practice', 'repair', 'retry', 'hint', 'correct'];
+const eventDevice = Math.random().toString(36).slice(2, 11);
+let eventSerial = 0;
+function packEvent(e) {
+  const flags = EVENT_FLAGS.reduce((n, f, i) => n | (e[f] ? 1 << i : 0), 0);
+  return [e.id, e.key, e.day, e.at, e.skill, e.task, e.mode, e.grade, e.elapsed, e.pred, e.ms, e.rt, flags];
+}
+function unpackEvent(row) {
+  if (!Array.isArray(row)) return row;   // JSON backup
+  const [id, key, day, at, skill, task, mode, grade, elapsed, pred, ms, rt, flags] = row;
+  const e = { id, key, day, at, skill, task, mode, grade, elapsed, pred, ms, rt };
+  EVENT_FLAGS.forEach((f, i) => { e[f] = !!(flags & (1 << i)); });
+  return e;
+}
+function validReview(e) {
+  return !!e && typeof e.id === 'string' && !!e.id && typeof e.key === 'string' && !!e.key && Number.isFinite(e.at)
+    && /^\d{4}-\d{2}-\d{2}$/.test(e.day) && Number.isInteger(e.grade) && e.grade >= 0 && e.grade <= 4;
+}
+function mergeJournal(d, rows, start = 0) {
+  const byId = new Map();
+  for (const list of [d.events, rows]) if (Array.isArray(list)) for (const row of list) {
+    const e = unpackEvent(row);
+    if (validReview(e)) byId.set(e.id, e);
+  }
+  const events = Array.from(byId.values()).sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  const offset = Number.isSafeInteger(start) && start >= 0 ? start % EVENT_LIMIT : 0;
+  d.eventStart = (offset + Math.max(0, events.length - EVENT_LIMIT)) % EVENT_LIMIT;
+  d.events = events.slice(-EVENT_LIMIT);
+}
+function appendReviewEvent(e) {
+  const at = e.at ?? Date.now();
+  const item = { day: today(), elapsed: null, pred: null, rt: null, ms: 0, ...e, at,
+    id: e.id || at.toString(36) + '-' + eventDevice + '-' + (++eventSerial).toString(36).padStart(4, '0') };
+  const events = appData.events;
+  if (events.length && at < events[events.length - 1].at) mergeJournal(appData, [item], appData.eventStart);
+  else {
+    events.push(item);
+    if (events.length > EVENT_LIMIT) {
+      events.shift();
+      appData.eventStart = (appData.eventStart + 1) % EVENT_LIMIT;
+    }
+  }
+  return item;
+}
 function emptyData() {
-  return { version: 3, cards: {}, triaged: {}, newByDay: {}, history: {},
+  return { version: 3, cards: {}, night: nightLab ? NightState.blank() : {}, events: [], eventStart: 0, triaged: {}, newByDay: {}, history: {},
            stats: { totalReviews: 0, correctReviews: 0, streak: 0, lastReviewDate: null },
            lookSeen: {}, confusions: {}, sprintBest: 0, practice: {}, mocks: [], repaired: {}, historyOk: {}, calib: {}, calibK: null, timeLog: { review: [], learn: [] }, planDay: null, studySec: {}, hookSeen: {}, conj: {}, conjDay: null,
            settings: { examDate: '2026-12-06', newPerDay: 'auto', vocabPerDay: 'auto', grammarPerDay: 'auto', bufferDays: 14, retention: 0.9,
+                       nightFrom: '20:30', nightTo: '23:00', nightAuto: false, nightTopic: 'mix',
+                       shortRound: 5, weekGoal: 5, showJourney: true,
+                       intervalCap: 180, audioReviews: false, scheduler: '4.5',
                        minWeekday: 30, minWeekend: 60, budgetWeekday: '', budgetWeekend: '', examMode: false } };
 }
 function loadData() {
   let d = null;
-  try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) d = JSON.parse(raw); } catch (e) { d = null; }
+  try { savedCopy = localStorage.getItem(STORAGE_KEY); if (savedCopy) d = JSON.parse(savedCopy); } catch (e) { d = null; }
   const base = emptyData();
   if (!d || typeof d !== 'object') return base;
   for (const k of Object.keys(base)) if (d[k] === undefined) d[k] = base[k];
   d.settings = Object.assign(base.settings, d.settings || {});
   d.stats = Object.assign(base.stats, d.stats || {});
+  if (nightLab) d.night = NightState.merge(d.night);
+  mergeJournal(d, [], d.eventStart);
   // The old default of 25 words a day becomes the time-based plan, unless it was set by hand.
   if (!d.settingsAt && d.settings.vocabPerDay === '25') d.settings.vocabPerDay = 'auto';
   moveKeys(d);
@@ -461,11 +700,64 @@ function loadData() {
   return d;
 }
 let storageOk = true;
-function saveLocal() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); storageOk = true; }
-  catch (e) { storageOk = false; }
+// Always prefer saving the cards. Make room by expiring the oldest automatic copies, then
+// compact only the local journal if needed. The live journal can still be exported and synced.
+let journalShortened = false;
+function persistProgress(d) {
+  let events = d.events.map(packEvent);
+  let copies;
+  while (true) {
+    try {
+      const raw = JSON.stringify({ ...d, events });
+      localStorage.setItem(STORAGE_KEY, raw);
+      savedCopy = raw;
+      journalShortened = events.length < d.events.length;
+      storageOk = true;
+      return;
+    } catch (err) {
+      if (err.name !== 'QuotaExceededError') throw err;
+      copies ||= snapshots();
+      if (copies.length) {
+        copies.pop();
+        localStorage.setItem(SNAP_KEY, JSON.stringify(copies));
+      } else if (events.length) events = events.slice(Math.ceil(events.length / 2));
+      else throw err;
+    }
+  }
 }
-function saveData() { saveLocal(); scheduleSync(); }
+// A shortcut can open a new tab while a study tab is still active. Pick up
+// changes on return and again before writing, even if storage events lag.
+function readOtherTab() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (!raw || raw === savedCopy) return true;
+  const prior = JSON.parse(raw);
+  if (!prior?.cards) return true;
+  if (prior.replacedAt !== appData.replacedAt) {
+    // A deliberate restore or reset supersedes this tab's entire session.
+    clearTimeout(SYNC.timer);
+    SYNC.timer = null;
+    location.reload();
+    return false;
+  }
+  mergeRemote({ meta:prior, cards:prior.cards, events:prior.events, night:prior.night });
+  savedCopy = raw;
+  planCache = null;
+  return true;
+}
+addEventListener('storage', e => {
+  if (e.key !== STORAGE_KEY || !DECK.length) return;
+  try {
+    if (readOtherTab() && !session && !nightLab?.isOpen() && view === 'today') render();
+  } catch { storageOk = false; }
+});
+function saveLocal() {
+  try {
+    if (!readOtherTab()) return false;
+    persistProgress(appData);
+  } catch (e) { storageOk = false; }
+  return true;
+}
+function saveData() { if (saveLocal()) scheduleSync(); }
 
 // ============ CLOUD SYNC (Claude link only) ============
 // On the claude.ai link, progress is also saved to the viewer's private database, so it survives
@@ -476,8 +768,26 @@ const SYNC = { db: null, uid: null, state: 'local', at: null, pushed: {}, timer:
 const SHARDS = 4;
 function shardOf(key) { let h = 0; for (const ch of key) h = (h * 31 + ch.codePointAt(0)) | 0; return Math.abs(h) % SHARDS; }
 const r3 = x => Math.round((x || 0) * 1000) / 1000;
-function packCard(c) { return [r3(c.stability), r3(c.difficulty), c.reps || 0, c.lapses || 0, c.lastReview || '', c.due || '', c.triaged ? 1 : 0]; }
-function unpackCard(a) { const c = { stability: a[0], difficulty: a[1], reps: a[2], lapses: a[3], lastReview: a[4] || null, due: a[5] || null }; if (a[6]) c.triaged = true; return c; }
+// Keep slots 0–6 readable by older clients. Optional fields travel with the
+// card on the same merge rule as its repetition count.
+function packCard(c) {
+  const a = [r3(c.stability), r3(c.difficulty), c.reps || 0, c.lapses || 0, c.lastReview || '', c.due || '', c.triaged ? 1 : 0];
+  if (c.verified != null || c.wordTurn || c.focus || c.recovered || c.contextSeen || c.stamp)
+    a.push(c.verified == null ? -1 : +c.verified, c.wordTurn || 0, c.focus || '', c.focusWord || '', c.recovered || 0, +!!c.contextSeen, c.stamp || 0);
+  return a;
+}
+function unpackCard(a) {
+  const c = { stability: a[0], difficulty: a[1], reps: a[2], lapses: a[3], lastReview: a[4] || null, due: a[5] || null };
+  if (a[6]) c.triaged = true;
+  if (a[7] === 0 || a[7] === 1) c.verified = !!a[7];
+  if (a[8]) c.wordTurn = a[8];
+  if (a[9]) c.focus = a[9];
+  if (a[10]) c.focusWord = a[10];
+  if (a[11]) c.recovered = a[11];
+  if (a[12]) c.contextSeen = true;
+  if (a[13]) c.stamp = a[13];
+  return c;
+}
 function syncBodies() {
   const shards = [...Array(SHARDS)].map(() => ({}));
   for (const [k, c] of Object.entries(appData.cards)) shards[shardOf(k)][k] = packCard(c);
@@ -486,10 +796,24 @@ function syncBodies() {
     triaged: d.triaged, lastBackup: d.lastBackup || null, hideHomeTip: !!d.hideHomeTip,
     planStart: d.planStart || null, timing: d.timing || null,
     lookSeen: d.lookSeen || {}, confusions: d.confusions || {}, sprintBest: d.sprintBest || 0,
-    practice: d.practice || {}, mocks: d.mocks || [], historyOk: d.historyOk || {}, calib: d.calib || {}, calibK: d.calibK || null,
+    repaired: d.repaired || {}, practice: d.practice || {}, mocks: d.mocks || [], historyOk: d.historyOk || {}, calib: d.calib || {}, calibK: d.calibK || null,
     timeLog: d.timeLog || null, planDay: d.planDay || null, studySec: d.studySec || {}, hookSeen: d.hookSeen || {},
     conj: d.conj || {}, conjDay: d.conjDay || null } };
   shards.forEach((cards, i) => { bodies['cards' + i] = { cards }; });
+  if (d.night && Object.values(d.night).some(group => group && Object.keys(group).length)) {
+    bodies.evening = { records: JSON.stringify(d.night) };
+    bodies.meta.hasEvening = true;
+  }
+  if (d.events.length) {
+    const pages = {};
+    d.events.forEach((e, i) => {
+      const page = Math.floor(((d.eventStart + i) % EVENT_LIMIT) / EVENT_PAGE);
+      (pages[page] ||= []).push(packEvent(e));
+    });
+    bodies.meta.journal = { start: d.eventStart, pages: Object.keys(pages).map(Number) };
+    // A JSON string avoids nested database arrays. Each page stores at most 500 short rows.
+    for (const [page, rows] of Object.entries(pages)) bodies['events' + page] = { rows: JSON.stringify(rows) };
+  }
   return bodies;
 }
 function scheduleSync() {
@@ -504,12 +828,16 @@ function flushNow() { if (SYNC.db && SYNC.timer) { clearTimeout(SYNC.timer); SYN
 addEventListener('pagehide', flushNow);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
 async function flushSync() {
-  if (!SYNC.db) return;
+  if (!SYNC.db || SYNC.journalBlocked) return;
   if (SYNC.busy) { SYNC.again = true; return; }
   SYNC.busy = true;
   try {
+    if (storageOk && !readOtherTab()) return;
     const bodies = syncBodies();
-    for (const [name, body] of Object.entries(bodies)) {
+    // Upload the index only after the pages it lists.
+    const { meta, ...pages } = bodies;
+    for (const [name, body] of Object.entries({ ...pages, meta })) {
+      if (SYNC.journalBlocked) return;
       const str = JSON.stringify(body);
       if (SYNC.pushed[name] === str) continue;
       await SYNC.db.doc(`data/users/${SYNC.uid}/${name}`).set(body);   // one write at a time per document
@@ -532,8 +860,14 @@ function newerCard(a, b) {
 }
 function mergeRemote(remote) {
   const d = appData;
-  for (const [k, c] of Object.entries(remote.cards)) if (!d.cards[k] || newerCard(c, d.cards[k])) d.cards[k] = c;
+  for (const [k, c] of Object.entries(remote.cards)) {
+    const stamp = Math.max(c.stamp || 0, d.cards[k]?.stamp || 0);
+    if (!d.cards[k] || newerCard(c, d.cards[k])) d.cards[k] = c;
+    if (stamp) d.cards[k].stamp = stamp;
+  }
   const m = remote.meta;
+  if (remote.night) d.night = nightLab ? NightState.merge(d.night, remote.night) : remote.night;
+  if (remote.events?.length) mergeJournal(d, remote.events, m?.journal?.start ?? d.eventStart);
   if (!m) return;
   for (const [day, n] of Object.entries(m.history || {})) d.history[day] = Math.max(d.history[day] || 0, n);
   for (const [day, n] of Object.entries(m.newByDay || {})) d.newByDay[day] = Math.max(d.newByDay[day] || 0, n);
@@ -541,6 +875,7 @@ function mergeRemote(remote) {
   for (const [day, x] of Object.entries(m.calib || {})) if (!d.calib[day] || x.n > d.calib[day].n) d.calib[day] = JSON.parse(JSON.stringify(x));
   if (m.calibK && (!d.calibK || m.calibK.date > d.calibK.date)) d.calibK = JSON.parse(JSON.stringify(m.calibK));
   for (const [k, v] of Object.entries(m.triaged || {})) if (!d.triaged[k]) d.triaged[k] = v;
+  for (const [k, day] of Object.entries(m.repaired || {})) if ((d.repaired[k] || '') < day) d.repaired[k] = day;
   const rs = m.stats || {};
   d.stats.totalReviews = Math.max(d.stats.totalReviews || 0, rs.totalReviews || 0);
   d.stats.correctReviews = Math.max(d.stats.correctReviews || 0, rs.correctReviews || 0);
@@ -578,6 +913,43 @@ async function pullRemote() {
     if (names[i] === 'meta') remote.meta = body;
     else for (const [k, a] of Object.entries(body.cards || {})) remote.cards[k] = unpackCard(a);
   });
+  const journal = remote.meta?.journal;
+  if (journal || remote.meta?.hasEvening) {
+    try {
+      if (remote.meta?.hasEvening) {
+        const snap = await SYNC.db.doc(`data/users/${SYNC.uid}/evening`).get();
+        const body = snap.exists && snap.data(), data = JSON.parse(body.records);
+        if (!data?.days || typeof data.days !== 'object' || Array.isArray(data.days)) throw Error('Missing evening practice');
+        remote.night = data;
+        SYNC.pushed.evening = JSON.stringify(body);
+      }
+      const indexed = journal || { pages: [] };
+      if (!Array.isArray(indexed.pages) || !indexed.pages.every(i => Number.isInteger(i) && i >= 0 && i < EVENT_LIMIT / EVENT_PAGE))
+        throw Error('Invalid review history index');
+      const pages = [...new Set(indexed.pages)];
+      const logs = await Promise.all(pages.map(i => SYNC.db.doc(`data/users/${SYNC.uid}/events${i}`).get()));
+      const cached = {};
+      remote.events = logs.flatMap((snap, i) => {
+        if (!snap.exists) throw Error('Missing review history');
+        const body = snap.data(), rows = JSON.parse(body.rows);
+        if (!Array.isArray(rows) || !rows.every(r => Array.isArray(r) && r.length === 13 && validReview(unpackEvent(r))))
+          throw Error('Invalid review history');
+        cached['events' + pages[i]] = JSON.stringify(body);
+        return rows;
+      });
+      Object.assign(SYNC.pushed, cached);
+    } catch (error) {
+      // Keep verified progress locally. Never replace an unread journal.
+      SYNC.journalBlocked = true;
+      SYNC.state = 'pullfail';
+      mergeRemote(remote);
+      planCache = null;
+      saveLocal();
+      updateSyncBadge();
+      throw error;
+    }
+  }
+  SYNC.journalBlocked = false;
   if (planDayUnsynced) { const m = remote.meta && remote.meta.planDay; appData.planDay = m && m.date === today() ? Object.assign({}, m) : null; planDayUnsynced = false; }
   mergeRemote(remote);
   SYNC.pulled = true;
@@ -606,6 +978,7 @@ async function initSync() {
     SYNC.waiting = false;
     takeSnapshot();   // a device with no local progress still gets today's copy, from the cloud
     afterPull();
+    nightLab?.ready();
     await flushSync();
     if (!SYNC.listening) {
       SYNC.listening = true;
@@ -620,13 +993,14 @@ async function initSync() {
     SYNC.waiting = false; updateSyncBadge();
     if (!$('modal').hidden && $('modal').dataset.gate) gateModal();
     if (!session) render();
+    nightLab?.ready();
   }
 }
 // Lessons queued before your progress loaded, for cards you turn out to have already: dropped from the session.
 function dropKnownLessons(s) {
   if (!s) return 0;
   const n = s.queue.length;
-  s.queue = s.queue.filter((it, i) => i < s.i || !['learn', 'triage'].includes(it.mode) || !it.x || !appData.cards[keyOf(it.type, it.x)]);
+  s.queue = s.queue.filter((it, i) => i < s.i || it.repair || !['learn', 'triage'].includes(it.mode) || !it.x || !appData.cards[keyOf(it.type, it.x)]);
   return n - s.queue.length;
 }
 function afterPull() {
@@ -653,6 +1027,8 @@ function gateModal() {
   m.hidden = false;
 }
 function syncText() {
+  if (!storageOk) return 'Device storage unavailable. Download a backup from More.';
+  if (SYNC.journalBlocked) return 'Cards loaded. Sync paused because some study history is missing. Reload to retry.';
   if (SYNC.state === 'synced') return `Saved to your Claude account${SYNC.at ? ' · ' + SYNC.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}`;
   if (SYNC.state === 'syncing') return 'Syncing with your Claude account…';
   if (SYNC.state === 'error') return 'Could not reach your Claude account. Progress is safe on this device and will sync on the next answer.';
@@ -660,7 +1036,7 @@ function syncText() {
   if (SYNC.state === 'full') return 'Your Claude storage for this app is full. Download a backup from More.';
   return 'Saved on this device only. Open the Claude link to sync across devices.';
 }
-function updateSyncBadge() { const el = document.getElementById('sync-line'); if (el) { el.textContent = syncText(); el.dataset.state = SYNC.state; } }
+function updateSyncBadge() { const el = document.getElementById('sync-line'); if (el) { el.textContent = view === 'today' && routeLab ? routeLab.syncMessage() : syncText(); el.dataset.state = SYNC.state; } }
 let appData = loadData();
 
 // ============ SAFETY SNAPSHOTS ============
@@ -672,7 +1048,9 @@ function takeSnapshot() {
   if (!Object.keys(appData.cards).length) return;
   let list = snapshots();
   if (list.some(x => x.date === today())) return;
-  list = [{ date: today(), cards: Object.keys(appData.cards).length, data: appData }, ...list].slice(0, 3);
+  // Event history is independent of the scheduler snapshots. Do not duplicate it three times.
+  const { events, eventStart, ...progress } = appData;
+  list = [{ date: today(), cards: Object.keys(appData.cards).length, data: progress }, ...list].slice(0, 3);
   while (list.length) {
     try { localStorage.setItem(SNAP_KEY, JSON.stringify(list)); return; } catch (e) { list.pop(); }
   }
@@ -680,7 +1058,147 @@ function takeSnapshot() {
 takeSnapshot();
 
 // ============ SCHEDULING ============
-function maxInterval() { return 45; }
+// ============ Learning evidence ============
+// Old progress has no attempt log. Keep previously earned unlocks when at
+// least two successes survive in the aggregate. New checks have explicit evidence.
+function learnedKanji(c) {
+  return !!c && (c.triaged || (c.verified ?? ((c.reps || 0) - (c.lapses || 0) >= 2)));
+}
+function needsRepair(c) {
+  return !!c && c.lapses >= LEECH_LAPSES && (c.recovered || 0) < 2;
+}
+function activeModel() {
+  const st = appData.settings;
+  if (st.scheduler === '6') return FSRS6;
+  if (st.scheduler !== 'personal' || !st.weights) return FSRS;
+  if (activeModel.profile !== st.weights) {
+    activeModel.profile = st.weights;
+    activeModel.model = FSRS6.withWeights(st.weights);
+  }
+  return activeModel.model;
+}
+function modelRecall(c, elapsed) {
+  const m = activeModel();
+  return m.R(Math.max(m === FSRS ? 0.5 : 0, elapsed), Math.max(m === FSRS ? 0.1 : 0.001, c.stability || 0.1));
+}
+function taskSkill(it) {
+  if (it.skill) return it.skill;
+  if (it.type === 'vocab' && ['sentence', 'audit30'].includes(it.task) && vform(it.x) !== 'kanji') return 'meaning';
+  if (it.type === 'grammar' || it.type === 'conj') return 'grammar';
+  if (it.type === 'part') return 'meaning';
+  if (it.type === 'listen') return 'listening';
+  return ({ which: 'visual', spell: 'spelling', meaning: 'meaning', meaningOnly: 'meaning',
+    hear: 'listening', ctx: 'usage', para: 'usage', usage: 'usage' })[it.task] || 'reading';
+}
+const hasChoices = it => !!(it.opts || it.f || it.order);
+const responseTime = () => Math.min(90000, Math.max(0, Date.now() - (session.shownAt || Date.now())));
+function noteResponse(it) { if (it.rt == null) it.rt = responseTime(); }
+// The time of the reveal measures retrieval. Reading feedback is also study time.
+// Pausing in another app must not turn into a long retrieval.
+document.addEventListener('visibilitychange', () => {
+  if (!session) return;
+  if (document.hidden) session.hiddenAt = Date.now();
+  else if (session.hiddenAt) { session.shownAt += Date.now() - session.hiddenAt; delete session.hiddenAt; }
+});
+function recordAttempt(it, grade, key, extra = {}) {
+  const c = appData.cards[key], lesson = grade === 0;
+  const elapsed = c && c.reps && c.lastReview ? Math.max(0, daysBetween(c.lastReview, today())) : null;
+  const practice = !!(it.again || it.practiceOnly || it.drill || it.lookCheck || it.sprint || it.type === 'listen');
+  const assisted = !!it.hinted;
+  const e = {
+    key, task: it.fallbackFrom || it.task || it.type, skill: lesson ? 'study' : taskSkill(it),
+    mode: lesson ? 'learn' : assisted && (!hasChoices(it) || it.fallback) ? 'assisted' : hasChoices(it) ? 'choice' : 'recall',
+    grade, correct: grade > 1 && !assisted, elapsed, pred: !practice && elapsed >= 1 ? modelRecall(c, elapsed) : null,
+    first: !lesson && !practice, practice, retry: !!it.again, repair: !!(it.repair || it.cueLevel),
+    hint: assisted, ms: responseTime(), rt: lesson ? null : (it.rt ?? responseTime()), ...extra
+  };
+  appendReviewEvent(e);
+  return e;
+}
+
+// One time cost and one FSRS update, even when reading and meaning are
+// independently scored. A partial answer reschedules the failed skill.
+function recordAnswer(it, g, key) {
+  const both = it.type === 'vocab' && vform(it.x) === 'kanji' && ['read', 'sentence', 'audit30'].includes(it.task) && !it.hinted;
+  const skill = it.partial === 'reading' ? 'meaning' : taskSkill(it);
+  const e = recordAttempt(it, g, key, { skill, ...it.audit && { first: true } });
+  if (both && e.first && !e.practice) {
+    const pass = g > 1 || !!it.partial;
+    recordAttempt(it, pass ? 3 : 1, key, { task: 'meaningCheck', skill: skill === 'meaning' ? 'reading' : 'meaning',
+      ms: 0, rt: null, pred: null, first: false, practice: true });
+  }
+  return e;
+}
+
+// Cache per-word evidence and per-skill calibration separately. Practice
+// observations can guide listening selection but never train FSRS.
+let skillCache;
+function skillEvidence() {
+  const events = appData.events, last = events[events.length - 1], t = today();
+  if (skillCache && skillCache.events === events && skillCache.last === last && skillCache.t === t) return skillCache;
+  const words = new Map(), groups = new Map(), from = addDays(t, -27);
+  for (const e of events) {
+    if (!e.grade || e.retry || e.repair || e.day > t) continue;
+    if (e.key.startsWith('v:') && (e.first || e.task === 'meaningCheck' || e.skill === 'listening')) {
+      const w = words.get(e.key) || {};
+      // Keep recognition separate from unaided reading.
+      if (e.mode !== 'choice' && ['reading','meaning','listening'].includes(e.skill)) {
+        const s = w[e.skill] ||= { ok: 0, n: 0 };
+        s.ok = s.ok * .75 + Number(e.correct); s.n = s.n * .75 + 1;
+      }
+      words.set(e.key, w);
+    }
+    if (e.day < from || !e.first || e.practice || !(e.elapsed >= 1) || !Number.isFinite(e.pred)) continue;
+    const group = e.skill + (e.mode === 'choice' ? '/choice' : '/recall');
+    const b = groups.get(group) || { n: 0, ok: 0, pr: 0 };
+    b.n++; b.ok += Number(e.correct); b.pr += e.pred;
+    groups.set(group, b);
+  }
+  return skillCache = { events, last, t, words, groups };
+}
+function skillFactor(event) {
+  const base = calibFactor();
+  if (!event) return base;
+  const x = skillEvidence().groups.get(event.skill + (event.mode === 'choice' ? '/choice' : '/recall'));
+  if (!x || x.n < 30 || !x.pr || x.pr >= x.n) return base;
+  // Shrink toward the pooled estimate when the group is small.
+  const ratio = Math.log(x.pr / x.n) / Math.log((x.ok + .5) / (x.n + 1));
+  return (base * 60 + x.n * Math.min(1.15, Math.max(.8, ratio))) / (60 + x.n);
+}
+function weakTask(v, reps) {
+  const w = skillEvidence().words.get('v:' + v.w) || {};
+  const tasks = { meaning: vform(v) === 'kanji' ? 'meaningOnly' : 'meaning' };
+  if (vform(v) === 'kanji') tasks.reading = 'readOnly';
+  if (canHear(v)) tasks.listening = 'hear';
+  const score = k => w[k] ? (w[k].ok + 1) / (w[k].n + 1) : .75;
+  const lowest = Object.keys(tasks).sort((a, b) => score(a) - score(b))[0];
+  if (score(lowest) < .75) return tasks[lowest];
+  if (canHear(v) && (!w.listening || reps % 8 === 6)) return 'hear';
+  return null;
+}
+function canHear(v) {
+  return appData.settings.audioReviews && ('speechSynthesis' in window || (REC && REC[sayText(v.w, v.r)]));
+}
+function rememberResult(c, it, e) {
+  awardRecall(c, it, e);
+  if (it.type === 'kanji' && it.word && !it.retest) c.wordTurn = (c.wordTurn || 0) + 1;
+  if (it.task === 'sentence') c.contextSeen = true;
+  if (!e.correct) {
+    c.recovered = 0;
+    c.focus = it.partial === 'reading' ? 'meaningOnly' : it.partial === 'meaning' ? 'readOnly'
+      : it.task === 'readmc' ? 'readOnly' : it.task || 'bare';
+    if (it.word) c.focusWord = it.word.w;
+    else delete c.focusWord;
+  } else if (e.elapsed >= 1 && !e.hint) {
+    if (!it.audioSkipped && !(c.focus === 'hear' && it.task !== 'hear')) { delete c.focus; delete c.focusWord; }
+    if (e.mode === 'recall' || it.type === 'grammar') c.recovered = Math.min(2, (c.recovered || 0) + 1);
+  }
+}
+function maxInterval() {
+  const limit = Number(appData.settings.intervalCap);
+  return !session?.path && daysToExam() <= 14 ? 45 : [45, 90, 180].includes(limit) ? limit : 180;
+}
+
 // A card's next review is never pulled ahead of the exam: it is due when its recall drops to your target (90%), so on
 // exam day it is still above that. (Until Dec 2026 every card due after the exam came back in the exam's last week:
 // 1,600 cards landed in one week, on top of anything missed. unpileExamWeek undoes that.)
@@ -725,27 +1243,37 @@ function spreadExamPile(d) {
   }
   return n;
 }
-function schedule(key, grade) {
+function schedule(key, grade, it, event) {
+  const model = activeModel();
   const t = today();
   let c = appData.cards[key];
   const ret = retention();
+  const ready = learnedKanji(c);
+  const elapsed = c?.reps ? Math.max(0, daysBetween(c.lastReview || t, t)) : 0;
   // The quiz right after the lesson only tests short-term memory, so "Easy" there counts as "Good".
   const justLearned = c && !c.reps;
   if (justLearned && grade === 4) grade = 3;
   if (!c || !c.reps) {   // new, or learned but not yet quizzed
-    c = { stability: FSRS.initS(grade), difficulty: FSRS.initD(grade), reps: 1, lapses: grade === 1 ? 1 : 0, lastReview: t };
+    c = { stability: model.initS(grade), difficulty: model.initD(grade), reps: 1, lapses: grade === 1 ? 1 : 0, lastReview: t };
   } else {
-    const elapsed = Math.max(0, daysBetween(c.lastReview || t, t));
-    const r = FSRS.R(Math.max(elapsed, 0.5), Math.max(c.stability || 0.5, 0.1));
+    const r = modelRecall(c, elapsed);
     // A real review (the card was last seen on an earlier day): record what the model predicted and what happened.
     if (elapsed >= 1) { const x = appData.calib[t] = appData.calib[t] || { n: 0, ok: 0, pr: 0 }; x.n++; x.pr += r; if (grade > 1) x.ok++; }
-    c.stability = Math.max(0.1, FSRS.nextS(c.difficulty || 5, c.stability || 0.5, r, grade));
-    c.difficulty = FSRS.nextD(c.difficulty || 5, grade);
+    c.stability = Math.max(model === FSRS ? 0.1 : 0.001, model.nextS(c.difficulty || 5, c.stability || 0.5, r, grade, elapsed));
+    c.difficulty = model.nextD(c.difficulty || 5, grade);
     c.reps = (c.reps || 0) + 1;
     if (grade === 1) c.lapses = (c.lapses || 0) + 1;
     c.lastReview = t;
   }
-  let days = Math.min(maxInterval(), Math.max(1, Math.round(FSRS.interval(c.stability, ret) * calibFactor())));
+  if (BY_KANJI[key]) c.verified = !!ready ||
+    (elapsed >= 1 && grade > 1 && event?.mode === 'recall' && !it?.word && !event.hint);
+  if (it && event) {
+    const wasRecovering = needsRepair(c);
+    rememberResult(c, it, event);
+    if (nightLab && wasRecovering) NightState.recordRecovery(c, it, event);
+  }
+  let days = Math.min(maxInterval(), Math.max(1, Math.round(model.interval(c.stability, ret) * skillFactor(event))));
+  if (grade === 1 || (BY_KANJI[key] && !learnedKanji(c))) days = 1;
   // New cards always come back tomorrow (unless "Easy"): the first overnight check is where most forgetting happens.
   if (c.reps === 1 && grade < 4) days = Math.min(days, 1);
   c.due = dueAfter(key, t, days);
@@ -809,15 +1337,14 @@ function moveKeys(d) {
   }
 }
 // A kanji's own word (赤 for 赤, 続く for 続: the word its card teaches, field ki) is the same thing you learned on the
-// kanji card. Once that kanji is learned (2 reviews, or marked known), the word gets a card from it: a check within the
-// week instead of a lesson from zero, also when you sorted the word as "Not yet". Missing the check puts it into normal
-// learning. A word that already has a card is never touched. Runs after your account copy has loaded.
+// kanji card. After a delayed pass or explicit triage, give the related word a
+// check within a week. Never replace a review or overrule an explicit “Not yet”.
 function linkOwnWords(d) {
   if (!VOCAB.length) return 0;
   let n = 0;
   for (const v of VOCAB) {
     const ch = v.ki || ((v.k || []).length === 1 && v.w === v.k[0] ? v.k[0] : null), kc = ch && d.cards[ch], key = 'v:' + v.w;
-    if (!kc || d.cards[key] || !(kc.triaged || (kc.reps || 0) >= 2)) continue;
+    if (!learnedKanji(kc) || d.cards[key] || d.triaged?.[key] === 'unknown') continue;
     const t = today();
     d.cards[key] = { stability: 10, difficulty: 3, reps: 1, lapses: 0, lastReview: t, due: addDays(t, knownGap(key)), triaged: true };
     n++;
@@ -842,8 +1369,8 @@ function logReview(passed) {
 }
 // Days in a row with study (reviews or time), counted from your history, which every device merges: a counter that
 // each device bumped on its own fell back to 1 when a device with an older copy studied (30 shown after 43 days).
+const studied = d => appData.history[d] > 0 || appData.studySec?.[d] > 0 || !!appData.night?.days?.[d]?.start;
 function streakDays() {
-  const studied = d => (appData.history[d] || 0) > 0 || ((appData.studySec || {})[d] || 0) > 0;
   let d = today(), n = 0;
   if (!studied(d)) d = addDays(d, -1);   // today not started yet: the streak still stands
   while (studied(d)) { n++; d = addDays(d, -1); }
@@ -861,10 +1388,10 @@ function statusKey(key) {
 function status(k) { return statusKey(k.kanji); }
 function recall(c) {
   // Estimated chance you still remember this card today (FSRS retrievability).
-  return FSRS.R(Math.max(0.5, daysBetween(c.lastReview || today(), today())), Math.max(0.1, c.stability || 0.1));
+  return modelRecall(c, daysBetween(c.lastReview || today(), today()));
 }
 // A word unlocks once every kanji in it has passed its next-day check (or was marked as already known).
-function kanjiReady(ch) { const c = appData.cards[ch]; return !!c && (c.triaged || (c.reps || 0) >= 2); }
+function kanjiReady(ch) { return learnedKanji(appData.cards[ch]); }
 // Words wait until you've learned their N3 kanji ("k"). That includes words with a kanji above N3 (賃貸 waits for
 // 貸 "lend"): they're studied by sound, but the kanji you can know carries the meaning, and without it they kept
 // slipping. Kana-only words and words whose kanji are all above N3 have none to wait for.
@@ -1119,7 +1646,7 @@ function newQueueOf(type, extra) {
   }
   // Words built from kanji you've learned go first: they also reinforce those kanji.
   // Basic words from a kanji's card are assumed known when you marked that kanji as already known.
-  if (type === 'vocab') pool = pool.filter(v => v.src !== 'card' || !v.k.length || !v.k.every(ch => (appData.cards[ch] || {}).triaged));
+  if (type === 'vocab') pool = pool.filter(v => appData.triaged['v:' + v.w] === 'unknown' || v.src !== 'card' || !v.k.length || !v.k.every(ch => (appData.cards[ch] || {}).triaged));
   if (type === 'vocab') {
     pool.sort((a, b) => (a.p || 9999) - (b.p || 9999));
     const core = pool.filter(coreWord);
@@ -1295,7 +1822,7 @@ function finishNewBy() { const a = addDays(appData.settings.examDate, -bufferDay
 // The review-only stretch: from the day new cards stop (bufferDays before the exam) to the exam.
 function finalWeek() { return daysToExam() <= bufferDays(); }
 // Aim higher in the last two weeks, when every remembered card is worth points.
-function retention() { const base = appData.settings.retention || 0.9; return daysToExam() <= 14 ? Math.max(base, 0.95) : base; }
+function retention() { const base = appData.settings.retention || 0.9; return !session?.path && daysToExam() <= 14 ? Math.max(base, 0.95) : base; }
 // Kana prompts are sized to the word so they stay on one line on a phone.
 function kanaSize(t) { return `font-size:${Math.max(26, Math.min(56, Math.floor(270 / t.length)))}px`; }
 
@@ -1624,7 +2151,10 @@ function showKanjiPop(btn) {
   // On a word prompt the hint sits under the word, so it never covers the answer options.
   const front = btn.closest('.word-front');
   if (front) {
-    if (session && !session.revealed) session.queue[session.i].hinted = true;
+    if (session && !session.revealed) {
+      const it = session.queue[session.i];
+      noteResponse(it); it.hinted = true; saveSession();
+    }
     let hint = front.nextElementSibling;
     if (!hint || !hint.classList.contains('kt-hint')) { hint = document.createElement('div'); hint.className = 'kt-hint'; front.after(hint); }
     hint.innerHTML = html;
@@ -1768,7 +2298,7 @@ function vocabBackHtml(v, mode) {
         : `You'll see this word in kanji once you've studied <span lang="ja">${esc(todo.join('、'))}</span>.`}${mine.length ? ` In your deck: ${mine.map(ch => `<span lang="ja">${esc(ch)}</span> (${esc(BY_KANJI[ch].keyword)}) ${appData.cards[ch] ? '<span class="ok">✓ studied</span>' : '<span class="muted">not studied yet</span>'}`).join(' · ')}. Tap ${mine.length > 1 ? 'them' : 'it'} for the story.` : ''}</p>`;
     })() : ''}
     ${v.mn ? `<div><div class="section-label">Memory hook</div>${img}<div class="story">${hook.html}</div>${v.nc ? `<div class="g-contrast"><span class="tag">DON'T CONFUSE</span> <span lang="ja">${kanjiLinks(v.nc.other)}</span> · <span lang="ja">${esc(v.nc.note)}</span></div>` : ''}</div>` : ''}
-    ${(EXAMPLES[v.w] || []).length ? `<div><div class="section-label">In context</div><div class="examples">${EXAMPLES[v.w].map(([ja, en, , here]) => `
+    ${shownExamples(v).length ? `<div><div class="section-label">In context</div><div class="examples">${shownExamples(v).map(([ja, en, , here]) => `
       <div class="ex"><div class="ja" lang="ja">${glossHtml(ja)} ${sayBtn(ja)}</div><div class="en">${esc(en)}</div>${here ? `<div class="sense"><span lang="ja">${esc(vform(v) === 'kanji' ? v.w : v.r)}</span> here: ${esc(here)}</div>` : ''}</div>`).join('')}</div></div>` : ''}
     ${v.k.length ? `<div><div class="section-label">${f === 'kanji' ? 'Built from' : 'Contains'}</div><div class="parts">${v.k.map(ch => { const k = BY_KANJI[ch];
       // The reading this word uses; the sound-story character only when the word uses that sound.
@@ -1805,10 +2335,15 @@ function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false'));
   const app = $('app');
   if (!DECK.length) return;
-  if (view === 'today') app.innerHTML = todayHtml();
+  const simple = !!routeLab && view === 'today';
+  $('tabs').hidden = simple;
+  app.classList.toggle('rail-wrap', simple);
+  if (view === 'today') app.innerHTML = simple ? routeLab.home() : todayHtml();
+  if (view === 'planner') app.innerHTML = todayHtml();
   if (view === 'deck') { app.innerHTML = deckHtml(); renderDeckGrid(); }
   if (view === 'stats') app.innerHTML = statsHtml();
   if (view === 'more') app.innerHTML = moreHtml();
+  if (journalShortened) app.insertAdjacentHTML('afterbegin', '<div class="notice">Storage is low. Only recent events fit on this device. Download progress from More to keep a copy.</div>');
 }
 
 // What the Study button holds today (startStudy('all') runs exactly these).
@@ -1819,6 +2354,97 @@ function studyCounts() {
   c.total = c.cards + c.drillN + c.lessonN + c.pairN + c.hookN + c.practiceN + c.partN;
   return c;
 }
+function awardRecall(c, it, e) {
+  if (!e.first || !e.correct || e.practice || e.retry || e.hint || e.mode !== 'recall' || !(e.elapsed >= 1)) return;
+  const word = it.type === 'vocab' && ['read', 'sentence', 'meaning'].includes(it.task);
+  if (!word && !(it.type === 'kanji' && !it.word && !it.opts)) return;
+  const level = e.elapsed >= 30 ? 30 : e.elapsed >= 7 ? 7 : 1;
+  // A familiar card can still be the longest successful recall in this round.
+  if (session?.kind === 'study' && it.x) {
+    const log = session.recallWins ||= { fresh: 0, best: 0 };
+    if (!c.stamp) log.fresh++;
+    if (e.elapsed > log.best) {
+      log.best = e.elapsed;
+      log.example = word ? it.x.w : it.x.kanji;
+    }
+  }
+  if (nightLab) NightState.recordStop(c);
+  c.stamp = Math.max(c.stamp || 0, level);
+}
+function journey() {
+  const t = today(), st = appData.settings;
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
+  const active = days.map(studied);
+  const count = active.filter(Boolean).length, goal = [3,4,5,6,7].includes(st.weekGoal) ? st.weekGoal : 5;
+  const marks = Object.values(appData.cards).filter(c => c.stamp);
+  const n = marks.length;
+  const earned = STATIONS.filter(s => s[0] <= n), next = STATIONS[earned.length];
+  return { count, active, goal, n, earned, next, week: marks.filter(c => c.stamp >= 7).length,
+    month: marks.filter(c => c.stamp >= 30).length, returning: !active[6] && !active[5] && !!Object.keys(appData.history).length };
+}
+const roundSize = () => [3,5,10].includes(appData.settings.shortRound) ? appData.settings.shortRound : 5;
+function stationSeal(stop, earned) {
+  return `<div class="seal${earned ? ' stamped' : ''}" aria-hidden="true"><span lang="ja">${stop[1]}</span><small>◆ ${stop[0]} ◆</small></div>`;
+}
+function journeyHtml(rows) {
+  if (!appData.settings.showJourney) return '';
+  const { count, goal, active, earned, n, next, week, month, returning } = journey();
+  const last = earned.at(-1), left = last?.[0] || 0;
+  const available = rows.reduce((n, r) => n + r.due + r.nNew, 0) + dueToday('part').length;
+  const size = Math.min(roundSize(), available);
+  return `<section class="journey panel" aria-label="Station stamps">
+    <div class="trip-head">
+      <b>${returning ? 'Welcome back' : count >= goal ? 'Weekly goal met' : 'Last 7 days'} · ${count}/${goal} days</b>
+      <div class="trip-week" aria-label="${count} active days in the last seven">${active.map(on => `<i class="${on ? 'active' : ''}"></i>`).join('')}</div>
+    </div>
+    <div class="trip-head">${stationSeal(last || next, !!last)}
+      <div class="trip-next">
+        <b>${next ? `Next stop · ${next[2]}` : 'Route complete · Hakata'}</b>
+        <div class="trip-track"><i style="width:${next ? 100 * (n - left) / (next[0] - left) : 100}%"></i></div>
+        <span class="muted">${n ? `${n}${next ? ' / ' + next[0] : ''} cards recalled after a day or more` : 'Recall one card unaided on a later day'}</span>
+      </div>
+    </div>
+    ${!parked && size ? `<button class="btn" id="quick-round"><b>Short round · ${size} card${size === 1 ? '' : 's'}</b><span aria-hidden="true">→</span></button>` : ''}
+    <details><summary>Station stamps · ${earned.length}/${STATIONS.length}</summary>
+      <p>Each distinct word or bare kanji counts once, on a correct first try without choices or hints after at least one day. A break never takes your stamps away.</p>
+      <b>${week} recalled after 7+ days · ${month} after 30+ days</b>
+      <div class="stop-list">${STATIONS.map(s => `<div>${stationSeal(s, n >= s[0])}${s[2]}<br>${s[0]}${s[0] <= n ? ' ✓' : ''}</div>`).join('')}</div>
+    </details>
+  </section>`;
+}
+function roundResult() {
+  if (!appData.settings.showJourney || session.kind !== 'study') return '';
+  const { count, goal, earned, n } = journey(), win = session.recallWins;
+  const newStops = earned.filter(s => s[0] > n - (win?.fresh || 0));
+  return `<div class="trip-result">
+    ${newStops.map(s => `${stationSeal(s, true)}<b>${s[2]} stamp earned</b>`).join('')}
+    ${nightLab && session.souvenir ? `<h3>A word won back</h3>${nightLab.souvenir(session.souvenir)}` : ''}
+    ${win ? `<p>You recalled <b lang="ja">${esc(win.example)}</b> after ${win.best} day${win.best === 1 ? '' : 's'} without help.</p>` : ''}
+    <p>${count} active day${count === 1 ? '' : 's'} in the last 7 · ${count >= goal ? 'Weekly goal met ✓' : `Goal ${goal}`}</p>
+  </div>`;
+}
+function journeySettings() {
+  const select = (id, n, options) => `<select id="set-${id}">${options.map(i => `<option value="${i}" ${n === i ? 'selected' : ''}>${i}</option>`).join('')}</select>`;
+  return `<div class="panel stack">
+    <h3>Study routine</h3>
+    <label class="row-wrap"><input id="set-journey" type="checkbox" ${appData.settings.showJourney ? 'checked' : ''}> Show short rounds and station stamps</label>
+    <div class="field"><label for="set-round">Cards per short round</label>${select('round', roundSize(), [3,5,10])}</div>
+    <div class="field"><label for="set-week">Active days in the last 7</label>${select('week', journey().goal, [3,4,5,6,7])}</div>
+    <div class="plan-line">Any study day counts, even if you miss a card. Try a short round after a daily routine, like your morning coffee.</div>
+  </div>`;
+}
+function startQuickRound() {
+  if (parked || progressGate()) return;
+  const n = roundSize();
+  const due = [...TYPES, 'part'].flatMap(type => dueToday(type).map(x =>
+    ({ type, x, r: recall(appData.cards[keyOf(type, x)]) }))).sort((a, b) => a.r - b.r);
+  const items = due.slice(0, n).map(({ type, x }) => quizItem(type, x));
+  const fresh = items.length < n ? interleave(TYPES.map(type =>
+    newQueueOf(type).slice(0, n).map(x => ({ type, x, mode: 'learn' })))).slice(0, n - items.length) : [];
+  runQueue(items, fresh, 'all', [], n);
+}
+
+
 function todayHtml() {
   const days = daysBetween(today(), appData.settings.examDate);
   const triageLeft = unseen().filter(k => !appData.triaged[k.kanji]).length;
@@ -1880,6 +2506,8 @@ function todayHtml() {
   </div>
   <div class="stack">
     ${parked ? `<button class="btn primary" id="go-resume"><span class="label"><b>Resume where you left off</b><small class="muted">Back to the same card</small></span><span class="count num">${parked.queue.length - parked.i}</span></button>` : ''}
+    ${!routeLab && nightLab ? nightLab.home() : ''}
+    ${journeyHtml(rows)}
     ${triageFirst ? triageBtn('btn primary', 'Start here: mark kanji you already know', 'One quick pass through the kanji. Each one you know is skipped, and its words unlock.') : ''}
     ${!triageFirst && wordsToSort().length ? `<button class="btn primary" id="go-wtriage"><span class="label"><b>Sort ${wordsToSort().length} words you may already know</b><small class="muted">N5 and N4 words (もちろん, 卵), words from a real N3 test (出張, 姿勢) and loanwords that mean something else (マフラー: scarf). Tap Know it or Not yet, about a second each: only the ones you don't know become cards, so your new words each day are N3 words.</small></span><span class="count num">${wordsToSort().length}</span></button>` : ''}
     ${!triageFirst && grammarToSort().length ? `<button class="btn${wordsToSort().length ? '' : ' primary'}" id="go-gtriage"><span class="label"><b>Sort ${grammarToSort().length} N4 grammar points you may already know</b><small class="muted">てしまう, ておく, 受身, 使役, ば／たら… The N3 test builds on them. Know it or Not yet: only the ones you don't know become cards, and they come before new N3 grammar.</small></span><span class="count num">${grammarToSort().length}</span></button>` : ''}
@@ -1933,14 +2561,19 @@ function todayHtml() {
 const LEECH_LAPSES = 3;
 function leechKeys(n = 10) {
   const t = today();
-  return Object.entries(appData.cards).filter(([k, c]) => !/^[pc]:/.test(k) && (c.lapses || 0) >= LEECH_LAPSES && appData.repaired[k] !== t)
+  return Object.entries(appData.cards).filter(([k, c]) => !/^[pc]:/.test(k) && needsRepair(c) &&
+    appData.repaired[k] !== t && (!appData.repaired[k] || appData.repaired[k] < c.lastReview))
     .map(([k]) => k).sort((a, b) => (appData.cards[b].lapses - appData.cards[a].lapses) || (recall(appData.cards[a]) - recall(appData.cards[b]))).slice(0, n);
 }
 const typeOfKey = k => k.startsWith('v:') ? 'vocab' : k.startsWith('g:') ? 'grammar' : 'kanji';
 function startRepair() {
   const xs = leechKeys().map(k => ({ type: typeOfKey(k), x: lookup(typeOfKey(k), k) })).filter(a => a.x);
   const learn = xs.map(a => ({ type: a.type, x: a.x, mode: 'learn', repair: true }));
-  const check = xs.map(a => Object.assign(quizItem(a.type, a.x), { practiceOnly: true }));
+  const check = xs.map(({ type, x }) => {
+    const c = appData.cards[keyOf(type, x)];
+    const it = type === 'grammar' ? quizItem(type, x) : focusQuiz(type, x, c.focus || 'read', c.focusWord);
+    return { ...it, practiceOnly: true, repair: true, cueLevel: c.recovered ? 1 : 2 };
+  });
   const queue = [];
   learn.forEach((l, i) => { queue.push(l); if (i >= 2) queue.push(check[i - 2]); });
   queue.push(...check.slice(Math.max(0, learn.length - 2)));
@@ -2034,6 +2667,152 @@ function renderDeckGrid() {
     '<p class="muted">No grammar matches that search.</p>';
 }
 
+// ============ RETENTION STATS ============
+// A word's age since its lesson and the gap since its last review answer different questions.
+// Use only logged observations. No synthetic reviews for old backups or "already known" cards.
+function retentionSummary(events, asOf = today()) {
+  const bucket = () => ({ n: 0, ok: 0, pred: 0, predN: 0, predOk: 0, times: [] });
+  const recall = bucket(), choice = bucket(), gaps = [bucket(), bucket(), bucket()];
+  const skills = Object.create(null), words = new Map(), cohort = { eligible: 0, tested: 0, ok: 0, ms: 0 };
+  let repairMs = 0;
+  const since = addDays(asOf, -29), cutoff = addDays(asOf, -30);
+  // Sync can interleave events from two devices. Never reorder the stored log.
+  for (const e of events.slice().sort((a, b) => a.at - b.at)) {
+    if (!e.key || !e.day || e.day > asOf) continue;
+    const ms = Math.max(0, e.ms || 0), assisted = e.mode === 'assisted' || e.hint;
+    const ok = !assisted && (e.correct ?? e.grade > 1) ? 1 : 0;
+    const scheduled = e.first && !e.practice && !e.retry && e.grade > 0 && e.elapsed >= 1;
+    const free = e.mode === 'recall' || e.mode === 'assisted';
+    if (String(e.key).startsWith('v:')) {
+      if (e.mode === 'learn' && !e.repair && !e.practice && !words.has(e.key) && e.day <= cutoff) {
+        words.set(e.key, { start: addDays(e.day, 30), end: addDays(e.day, 37), ms: 0 });
+        cohort.eligible++;
+      }
+      const w = words.get(e.key);
+      if (w && !w.tested && e.day <= w.end) {
+        w.ms += ms;
+        const audit = e.task === 'audit30' && e.first && !e.retry && e.grade > 0;
+        const complete = ['read', 'meaning', 'sentence'].includes(e.task);
+        if (e.day >= w.start && free && ((scheduled && complete) || audit)) {
+          w.tested = true;
+          cohort.tested++;
+          cohort.ok += ok;
+          cohort.ms += w.ms;
+        }
+      }
+    }
+    if (e.day < since) continue;
+    if (e.repair) repairMs += ms;
+    const meaning = e.task === 'meaningCheck' && !e.retry && e.grade > 0 && e.elapsed >= 1;
+    if (!scheduled && !meaning) continue;
+    const mode = free ? 'recall' : 'choice';
+    const skill = skills[e.skill] ||= { recall: bucket(), choice: bucket() };
+    const add = b => { b.n++; b.ok += ok; };
+    add(skill[mode]);
+    if (!scheduled) continue;   // a second score on one answer never counts as a second review
+    const b = free ? recall : choice;
+    add(b);
+    if (Number.isFinite(e.pred)) { b.pred += e.pred; b.predOk += ok; b.predN++; }
+    if (ok && e.rt > 0) b.times.push(e.rt);
+    if (!free) continue;
+    if (e.elapsed === 1) add(gaps[0]);
+    if (e.elapsed >= 6 && e.elapsed <= 8) add(gaps[1]);
+    if (e.elapsed >= 27 && e.elapsed <= 33) add(gaps[2]);
+  }
+  const pending = [...words].filter(([, w]) => !w.tested && asOf <= w.end).map(([key]) => key);
+  return { cohort, recall, choice, gaps, skills, repairMs, pending };
+}
+
+function retentionStatsHtml() {
+  const { cohort: c, recall, choice, gaps, skills, repairMs } = retentionSummary(appData.events || []);
+  const rate = b => b.n ? Math.round(100 * b.ok / b.n) + '%' : '—';
+  const score = b => b.n ? `${rate(b)} <small class="muted">(${b.ok}/${b.n})</small>` : '—';
+  const median = xs => {
+    if (!xs.length) return '—';
+    xs.sort((a, b) => a - b);
+    const i = Math.floor(xs.length / 2);
+    return ((xs[i] + xs[xs.length - i - 1]) / 2000).toFixed(1) + 's';
+  };
+  const calibrated = b => b.predN ? `${Math.round(100 * b.predOk / b.predN)}% / ${Math.round(100 * b.pred / b.predN)}%` : '—';
+  const labels = { reading: 'Reading', meaning: 'Meaning', listening: 'Listening', visual: 'Look-alikes',
+    spelling: 'Spelling', usage: 'Usage', grammar: 'Grammar' };
+  const row = (name, a, b) => `<tr><th scope="row" style="text-align:left;font-weight:500">${name}</th><td>${a}</td><td>${b}</td></tr>`;
+  return `<section class="panel stack num" style="gap:10px">
+    <div>
+      <div class="section-label">Word recall after 30 days</div>
+      <div><b class="tk-v" style="color:var(--ai)">${c.ms ? (3600000 * c.ok / c.ms).toFixed(1) : '—'}</b> words per study hour</div>
+      <div class="plan-line">${c.tested ? `${c.ok} recalled · ${c.tested} of ${c.eligible} eligible words tested · ${(c.ms / 60000).toFixed(1)} min`
+        : c.eligible ? `No recorded checks · ${c.eligible} eligible` : 'Available 30 days after a logged word lesson.'}</div>
+    </div>
+    <details class="more-ways">
+      <summary>How the rate works</summary>
+      <div class="plan-line">Each word counts once, at its first recall check 30–37 days after the lesson. For kanji words, the reading and meaning must both be recalled. The rate includes only tested words and all their logged study time through that check, including retries and repairs. Limited coverage can skew the rate. Older words without a logged lesson stay out.</div>
+    </details>
+    <div>
+      <div class="section-label">Unaided recall by review gap</div>
+      <div class="tk-row">${gaps.map((g, i) => `<div class="tk"><span class="tk-n">${['1 day', '6–8 days', '27–33 days'][i]}</span>
+        <b class="tk-v">${rate(g)}</b><span class="tk-s">${g.n ? g.ok + ' of ' + g.n : 'No checks'}</span></div>`).join('')}</div>
+    </div>
+    <div class="plan-line">All decks · last 30 days. First scheduled answers after a day or more. Using a hint during recall counts as a miss. Repair time ${(repairMs / 60000).toFixed(1)} min.</div>
+    ${recall.n + choice.n ? `<table style="width:100%;font-size:13px;text-align:right;border-spacing:0 4px;overflow-wrap:anywhere">
+      <thead><tr><th scope="col" style="text-align:left">Skill</th><th scope="col">Recall</th><th scope="col">Choice</th></tr></thead>
+      <tbody>${row('All skills', score(recall), score(choice))}
+      ${Object.entries(labels).filter(([k]) => skills[k]).map(([k, name]) => row(name, score(skills[k].recall), score(skills[k].choice))).join('')}
+      ${row('Median time', median(recall.times), median(choice.times))}
+      ${row('Actual / predicted', calibrated(recall), calibrated(choice))}</tbody>
+    </table><div class="plan-line">Median time uses correct answers. Predictions are compared with the same scored reviews. A separate meaning score counts only in its skill row.</div>` : ''}
+  </section>`;
+}
+
+function eventsCsv() {
+  const fields = ['id', 'day', 'at', 'key', 'skill', 'task', 'mode', 'grade', 'correct', 'first', 'elapsed',
+    'pred', 'ms', 'rt', 'practice', 'repair', 'retry', 'hint'];
+  // Preserve Japanese text and keep imported strings from becoming spreadsheet formulas.
+  const cell = x => csvCell(typeof x === 'string' && /^\s*[=+@-]/.test(x) ? "'" + x : x);
+  return '\ufeff' + [fields.join(','), ...(appData.events || []).map(e => fields.map(k => cell(e[k])).join(','))].join('\n');
+}
+
+// Replays run only on request. Opting into another model changes future
+// updates, never existing due dates, card IDs or total reviews.
+let comparison = null;
+function schedulerSettings() {
+  const st = appData.settings, v = st.scheduler;
+  const option = (id, name) => `<option value="${id}" ${v === id ? 'selected' : ''}>${name}</option>`;
+  return `<div class="panel stack">
+    <h3>Review scheduling</h3>
+    <div class="field"><label for="set-scheduler">Memory model</label>
+      <select id="set-scheduler">${option('4.5', 'FSRS 4.5') + option('6', 'FSRS 6') +
+        (st.weights ? option('personal', 'Personal FSRS 6') : '')}</select></div>
+    <div class="field"><label for="set-cap">Longest normal review interval</label>
+      <select id="set-cap">${[45, 90, 180].map(n => `<option value="${n}" ${Number(st.intervalCap) === n ? 'selected' : ''}>${n} days</option>`).join('')}</select></div>
+    <div class="plan-line">Applies as you review cards. Existing dates stay in place. The last 14 days before the exam use a 45-day limit and a recall target of at least 95%.</div>
+    <label class="row-wrap"><input id="set-audio" type="checkbox" ${st.audioReviews ? 'checked' : ''}> Include listening in word reviews</label>
+    <div class="plan-line">One schedule per word. Your recent answers guide which skill comes next. Listening is optional.</div>
+    <button class="small-btn" id="compare-models">Compare models on my reviews</button>
+    <div id="model-report" aria-live="polite" class="plan-line">Uses the latest 20% of eligible delayed answers for testing. Personal fitting needs 150 earlier answers. All calculations run on this device.</div>
+  </div>`;
+}
+function showComparison() {
+  const r = comparison = compareSchedulers(appData.events);
+  const el = $('model-report');
+  if (!r.n) {
+    el.textContent = 'Keep reviewing. Each card needs a logged first answer and another review on a later day.';
+    return;
+  }
+  const row = (name, result) => result ? `<tr><td>${name}</td><td>${result.loss.toFixed(3)}</td><td>${Math.round(result.pred * 100)}%</td></tr>` : '';
+  el.innerHTML = `<b>${r.trainN} earlier answers · ${r.n} test answers</b>
+    <table class="num" style="width:100%;text-align:left"><thead><tr><th>Model</th><th>Log loss</th><th>Predicted</th></tr></thead>
+    <tbody>${row('FSRS 4.5', r.fsrs45)}${row('FSRS 6', r.fsrs6)}${row('Personal 6', r.personal)}</tbody></table>
+    <p>Actual recall was ${Math.round(100 * r.fsrs6.actual)}%. Lower log loss means closer predictions. Small samples are uncertain. This comparison cannot measure time saved.</p>
+    ${r.weights ? '<button class="small-btn" id="apply-personal">Use this personal FSRS 6 fit</button>' :
+      `Personal fitting needs ${150 - r.trainN} more training answers.`}`;
+}
+
+function auditButton() {
+  const n = Math.min(10, auditWords().length);
+  if (!n) return '';
+  return `<button id="audit-30" class="btn"><span class="label"><b>Check 30-day recall</b><small class="muted">Words from 30–37 days ago. Leaves review dates alone.</small></span><span class="count">${n}</span></button>`;
+}
 function statsHtml() {
   const s = appData.stats;
   const acc = s.totalReviews ? Math.round(s.correctReviews / s.totalReviews * 100) : 0;
@@ -2050,15 +2829,20 @@ function statsHtml() {
     const d = addDays(start, i), n = appData.history[d] || 0;
     heat.push(`<i class="l${n === 0 ? 0 : n < 10 ? 1 : n < 30 ? 2 : n < 60 ? 3 : 4}" title="${d}: ${n} reviews"></i>`);
   }
-  const leeches = DECK.filter(k => (appData.cards[k.kanji] || {}).lapses >= 3)
+  const repairs = leechKeys().length;
+  const leeches = DECK.filter(k => needsRepair(appData.cards[k.kanji]))
     .sort((a, b) => appData.cards[b.kanji].lapses - appData.cards[a.kanji].lapses);
   // Words shown the way you studied them: kana for words learned by sound (ちんたい), the kanji under it.
-  const missedWords = VOCAB.filter(v => (appData.cards['v:' + v.w] || {}).lapses >= 3)
+  const missedWords = VOCAB.filter(v => needsRepair(appData.cards['v:' + v.w]))
     .sort((a, b) => appData.cards['v:' + b.w].lapses - appData.cards['v:' + a.w].lapses);
   const started = type => deckOf(type).length - unseenOf(type).length;
   return `
   <div class="stack">
     <h2>Stats</h2>
+    ${nightLab && typeof nightInsightsHtml === 'function' ? nightInsightsHtml() : ''}
+    ${retentionStatsHtml()}
+    ${auditButton()}
+    ${repairs && !parked ? `<button id="go-repair" class="btn"><span class="label"><b>Practise difficult cards</b><small class="muted">Revisit a story, then recall it with less help. Review dates stay the same.</small></span><span class="count">${repairs}</span></button>` : ''}
     <div class="kpis">
       <div class="kpi"><div class="v num">${streakDays()}</div><div class="l">day streak</div></div>
       <div class="kpi"><div class="v num">${acc}%</div><div class="l">answered correctly</div></div>
@@ -2076,15 +2860,15 @@ function statsHtml() {
       <div class="heat">${heat.join('')}</div>
     </div>
     <div class="panel">
-      <div class="section-label">Kanji leeches · failed 3+ times</div>
+      <div class="section-label">Kanji in recovery</div>
       ${leeches.length ? `<div class="leech-list">${leeches.map(k => `<button class="leech" data-k="${esc(k.kanji)}" lang="ja" aria-label="${esc(k.keyword)}">${esc(k.kanji)}</button>`).join('')}</div>
         <p class="muted" style="font-size:13px;margin:8px 0 0">These are the best candidates for a new story or picture.</p>`
       : '<p class="muted" style="margin:0;font-size:13px">None yet. Kanji you keep failing will collect here.</p>'}
     </div>
     <div class="panel">
-      <div class="section-label">Words missed 3+ times</div>
+      <div class="section-label">Words in recovery</div>
       ${missedWords.length ? `<div class="missed-words">${missedWords.map(v => `<div><b lang="ja">${esc(vform(v) === 'kanji' ? v.w : v.r)}</b>${vform(v) === 'mixed' ? ` <small class="muted" lang="ja">(${esc(v.w)})</small>` : vform(v) === 'kanji' ? ` <small class="muted" lang="ja">${esc(v.r)}</small>` : ''} <span class="muted">· ${esc(v.m.split(/[;,]/)[0])} · missed ${appData.cards['v:' + v.w].lapses}×</span></div>`).join('')}</div>
-        <p class="muted" style="font-size:13px;margin:8px 0 0">The bonus on Today repairs these for you: story and picture first, then a check.</p>`
+        <p class="muted" style="font-size:13px;margin:8px 0 0">Review the story in Today’s bonus. Two successful delayed recalls retire a word from this list.</p>`
       : '<p class="muted" style="margin:0;font-size:13px">None yet.</p>'}
     </div>
   </div>`;
@@ -2094,8 +2878,12 @@ function moreHtml() {
   const st = appData.settings;
   return `
   <div class="stack">
+    ${routeLab ? `<h2>More</h2>
+      ${nightLab.home()}
+      <button class="btn" id="path-planner"><span class="label"><b>Exam planner &amp; drills</b>
+        <small>Full sessions, short rounds and practice tests</small></span><span aria-hidden="true">→</span></button>` : ''}
+    <details class="rail-settings"><summary>Exam settings</summary><div class="stack">
     ${EXAM.qr.length ? mockFormHtml(false) : ''}
-    <h2>Settings</h2>
     <div class="panel stack">
       <div class="field"><label for="set-exam">Exam date</label><input type="date" id="set-exam" value="${esc(st.examDate)}"></div>
       <div class="field"><label for="set-newby">Finish new cards by</label>
@@ -2120,14 +2908,21 @@ function moreHtml() {
         <div class="row-wrap"><input type="number" id="set-buffer" min="0" max="30" value="${bufferDays()}" style="width:110px">
         <span class="muted" style="font-size:13px">Now ${esc(finishNewBy())}. The days after are for review, practice tests and busy days.</span></div></div>
     </div>
+    </div></details>
+    ${nightLab ? `<details class="rail-settings"><summary>Evening shortcuts</summary>${nightLab.settings()}</details>` : ''}
+    <details class="rail-settings"><summary>Review settings</summary>
+      ${journeySettings()}
+      ${schedulerSettings()}
+    </details>
     <div class="panel stack">
       <div><h3>Your data</h3><p class="muted" style="margin:4px 0 0;font-size:13px" id="sync-line">${esc(syncText())}</p></div>
       <div class="row-wrap">
         <button class="small-btn" id="dl-json">Download progress (.json)</button>
         <button class="small-btn" id="dl-csv">Download stats per card (.csv)</button>
+        <button class="small-btn" id="dl-events">Review events (.csv)</button>
         <button class="small-btn" id="dl-days">Download daily history (.csv)</button>
       </div>
-      <p class="muted" style="margin:0;font-size:12px">The .json file is a full backup you can restore below. The .csv files open in Excel or Google Sheets.</p>
+      <p class="muted" style="margin:0;font-size:12px">The latest ${EVENT_LIMIT.toLocaleString()} events are kept. The .json file is a full backup you can restore below. The .csv files open in Excel or Google Sheets.</p>
       <div id="dl-msg" class="muted" style="font-size:13px" aria-live="polite"></div>
     </div>
     <div class="panel stack">
@@ -2255,7 +3050,7 @@ function noteConfusion(a, b, n) {
   appData.confusions[key] = { due: addDays(today(), 1), ok: 0, n };
   if (n >= 2 && !appData.cards['p:' + key]) {
     const t = today();
-    appData.cards['p:' + key] = { stability: FSRS.initS(1), difficulty: FSRS.initD(1), reps: 1, lapses: 1, lastReview: t, due: addDays(t, 1) };
+    appData.cards['p:' + key] = { stability: activeModel().initS(1), difficulty: activeModel().initD(1), reps: 1, lapses: 1, lastReview: t, due: addDays(t, 1) };
   }
 }
 function pairItem(key, extra) {
@@ -2357,11 +3152,26 @@ function practiceItems(extra) {
 }
 // Listening: the exam-length dialogues and talks ("hard": real N3 length, fillers, changed plans) come first.
 const hardFirst = list => [...list.filter(x => x.hard), ...list.filter(x => !x.hard)];
-// Reading kinds taken in turn (short, medium, long, info, short, ...), so long texts come up from the start.
+// Reading texts come as a ladder: short notes and notices first, then medium passages, then the exam's long texts
+// (about 500 characters, four questions). A harder kind opens once the last answers on the one below it are mostly
+// right (5 or more done, 70% right among the latest 8), so a long text isn't handed to you before medium ones work.
+// Within what is open, the kinds take turns. "Extra exam practice" follows the same ladder.
+const READ_LADDER = [['short', 'info'], ['medium'], ['long']];
+function readKindsOpen() {
+  const kindOf = Object.fromEntries(EXAM.read.map(x => [x.id, x.kind])), open = [];
+  for (const kinds of READ_LADDER) {
+    open.push(...kinds);
+    const rs = Object.entries(appData.practice).filter(([id]) => kinds.includes(kindOf[id])).sort((a, b) => (a[1].d || '') < (b[1].d || '') ? 1 : -1).slice(0, 8);
+    if (rs.length < 5 || rs.filter(([, r]) => r.ok).length / rs.length < 0.7) break;
+  }
+  return open;
+}
 function mixKinds(list) {
+  const open = readKindsOpen();
   const by = {}; for (const x of list) (by[x.kind] = by[x.kind] || []).push(x);
-  const lanes = ['short', 'medium', 'long', 'info'].map(k => by[k] || []).concat(Object.keys(by).filter(k => !READ_PACE[k]).map(k => by[k]));
-  const out = []; for (let i = 0; out.length < list.length; i++) for (const l of lanes) if (l[i]) out.push(l[i]);
+  const lanes = ['short', 'medium', 'long', 'info'].filter(k => open.includes(k)).map(k => by[k] || []).concat(Object.keys(by).filter(k => !READ_PACE[k]).map(k => by[k]));
+  const n = lanes.reduce((a, l) => a + l.length, 0);
+  const out = []; for (let i = 0; out.length < n; i++) for (const l of lanes) if (l[i]) out.push(l[i]);
   return out;
 }
 // Accuracy over the last 20 items of a section, or null with fewer than 5.
@@ -2432,13 +3242,13 @@ function trackerHtml(marks) {
   const cls = (v, good, ok) => v == null ? '' : v >= good ? 'ok' : v >= ok ? '' : 'behind';
   // Vocabulary & grammar: share of the cards started (kanji, top words, grammar), or the last mock score.
   const have = st.kanji.have + st.vocab.have + st.grammar.have, all = st.kanji.total + st.vocab.total + st.grammar.total;
-  const studied = Math.round(have / Math.max(1, all) * 100);
+  const coverage = Math.round(have / Math.max(1, all) * 100);
   const tile = (name, big, bigCls, sub) => `<div class="tk"><span class="tk-n">${name}</span><b class="tk-v num ${bigCls}">${big}</b><span class="tk-s">${sub}</span></div>`;
   const pa = k => practiceAccuracy(k);
   const sec = (k, mk) => m ? tile(k === 'read' ? 'Reading' : 'Listening', `${mk}/60`, cls(mk, 30, 19), 'last practice test')
     : tile(k === 'read' ? 'Reading' : 'Listening', pa(k) == null ? '–' : pa(k) + '%', cls(pa(k), 70, 55), pa(k) == null ? 'needs 5 practice items' : 'practice, last 20');
   // This week, in one line.
-  const days = [...Array(7)].map((_, i) => addDays(t, i - 6)), studiedDays = days.filter(d => appData.history[d]).length;
+  const days = [...Array(7)].map((_, i) => addDays(t, i - 6)), studiedDays = days.filter(studied).length;
   const c = calibStats(), revAcc = c.n >= 20 ? Math.round(c.act * 100) : appData.stats.totalReviews ? Math.round(appData.stats.correctReviews / appData.stats.totalReviews * 100) : null;
   const pTarget = days.reduce((a, d) => { const q = practiceQuota(d); return a + q.listen + q.read; }, 0), pDone = practiceThisWeek();
   const k = appData.calibK;
@@ -2450,18 +3260,18 @@ function trackerHtml(marks) {
   return `<div class="panel stack tracker">
     <div class="section-label">How you're doing · pass = 95/180 and 19/60 in each section</div>
     <div class="tk-row">
-      ${m ? tile('Vocab & grammar', `${m.lk}/60`, cls(m.lk, 30, 19), 'last practice test') : tile('Vocab & grammar', studied + '%', '', `studied: ${st.kanji.have} kanji · ${st.vocab.have} words · ${st.grammar.have} grammar`)}
+      ${m ? tile('Vocab & grammar', `${m.lk}/60`, cls(m.lk, 30, 19), 'last practice test') : tile('Vocab & grammar', coverage + '%', '', `studied: ${st.kanji.have} kanji · ${st.vocab.have} words · ${st.grammar.have} grammar`)}
       ${sec('read', m && m.rd)}${sec('listen', m && m.ls)}
     </div>
     <div class="tk-week"><span class="muted">This week</span>
-      <span class="${cls(studiedDays, 6, 4)} num">${studiedDays}/7 days</span>
+      <span class="${cls(studiedDays, appData.settings.weekGoal, appData.settings.weekGoal - 2)} num">${studiedDays}/7 days</span>
       <span class="${cls(revAcc, 88, 80)} num">${revAcc == null ? '–' : revAcc + '%'} remembered${k && k.k !== 1 ? ` <small class="muted">(spacing ${k.k < 1 ? '−' : '+'}${Math.round(Math.abs(1 - k.k) * 100)}%)</small>` : ''}</span>
       <span class="${cls(pDone, pTarget, pTarget * 0.6)} num">${pDone}/${pTarget} practice</span></div>
     ${(() => {   // most-missed cards, written the way you studied them (ちんたい, not 賃貸)
       const shown = key => { if (key.startsWith('g:')) { const g = BY_GID[key.slice(2)]; return g ? g.pattern : null; }
         if (!key.startsWith('v:')) return BY_KANJI[key] ? key : null;
         const v = BY_WORD[key.slice(2)]; return v ? (vform(v) === 'kanji' ? v.w : v.r) : null; };
-      const ms = Object.entries(appData.cards).filter(([k, c]) => !/^[pc]:/.test(k) && (c.lapses || 0) >= LEECH_LAPSES)
+      const ms = Object.entries(appData.cards).filter(([k, c]) => !/^[pc]:/.test(k) && needsRepair(c))
         .sort((a, b) => b[1].lapses - a[1].lapses).map(([k]) => shown(k)).filter(Boolean);
       return ms.length ? `<div class="tk-week"><span class="muted">Most missed</span><span lang="ja">${ms.slice(0, 5).map(esc).join('、')}${ms.length > 5 ? ` <span class="muted">+${ms.length - 5}</span>` : ''}</span></div>` : '';
     })()}
@@ -3008,25 +3818,94 @@ function mockEndHtml() {
 // Queue items: {type, x, mode: 'learn' | 'quiz' | 'triage', again, word, task}
 let session = null;
 
-function quizItem(type, x) {
-  if (type === 'part') return { type, x, mode: 'quiz' };
-  const c = appData.cards[keyOf(type, x)];
-  const reps = c ? c.reps || 0 : 0;
+// Reserve one distinct sentence from the backs of new word cards. Use the
+// deck's aligned token, so 仕事 never tests an unrelated substring or sound.
+function transferExample(v) {
+  const list = EXAMPLES[v.w] || [];
+  if (list.length < 2) return null;
+  // Stable across learning and review, even as other words become familiar.
+  for (const row of list.slice(1).reverse()) {
+    const [ja, , gl] = row;
+    if (ja === list[0][0]) continue;
+    const span = (gl || []).find(([st, len, r, lemma]) =>
+      lemma === v.w && ja.slice(st, st + len) === v.w && kata2hira(r || '') === kata2hira(v.r));
+    if (span) return { ja, st: span[0], len: span[1] };
+  }
+  return null;
+}
+function shownExamples(v) {
+  const list = EXAMPLES[v.w] || [];
+  if (appData.cards['v:' + v.w]?.contextSeen) return list;
+  const held = transferExample(v);
+  return held ? list.filter(row => row[0] !== held.ja) : list;
+}
+function sentencePrompt(v, target) {
+  const { ja, st, len } = target;
+  return `<div class="g-q" lang="ja">${esc(ja.slice(0, st))}<u>${esc(vform(v) === 'kanji' ? ja.slice(st, st + len) : v.r)}</u>${esc(ja.slice(st + len))}</div>
+    <div class="prompt">${vform(v) === 'kanji' ? 'Read the underlined word and say what it means here.' : 'What does the underlined word mean here?'}</div>`;
+}
+function focusQuiz(type, x, task, word) {
+  const it = { type, x, mode: 'quiz', retest: true };
   if (type === 'kanji') {
-    // Every third check (from the second) of a kanji with a started look-alike: pick it among its look-alikes.
-    if (reps >= 2 && reps % 3 === 2 && peersOf(x.kanji).some(c => (appData.cards[c] || {}).reps >= 1)) return whichItem(x);
-    // Mature kanji alternate between the bare kanji and a real exam word, because N3 tests readings of words.
-    // Only words whose other kanji you've started: a word with an unknown kanji (首都 before 都) tests guessing,
-    // and a miss would count against this kanji. Kanji above N3 count as unknown.
-    const words = (x.vocab || []).filter(v => v.w.length > 1 && [...v.w].every(ch => !isKanji(ch) || ch === '々' || ch === x.kanji || appData.cards[ch]));
-    const useWord = reps >= 2 && words.length && reps % 2 === 0;
-    const word = useWord ? words[reps % words.length] : null;
-    const traps = word ? readingTraps(word.r, word.w) : null;
-    return { type, x, mode: 'quiz', word, task: traps ? 'readmc' : null, opts: traps ? shuffle([word.r, ...traps]) : null, answerText: word ? word.r : null };
+    if (task === 'which') return whichItem(x, { retest: true });
+    const match = (x.vocab || []).find(v => v.w === word);
+    return match ? { ...it, word: match, task: 'readOnly' } : it;
   }
   if (type === 'vocab') {
-    // Alternate exam tasks: 漢字読み (read the kanji word) and 表記 (pick the right kanji spelling).
-    // Kanji words rotate three exam tasks: pick the reading (traps on long vowels, っ, ゛), pick the spelling, say it.
+    if (task === 'spell' && x.d?.length === 3) return { ...it, task, opts: shuffle([x.w, ...x.d]), answerText: x.w };
+    if (['ctx', 'usage', 'para'].includes(task)) {
+      const pool = EXAM.vocab[x.w]?.[task], q = Array.isArray(pool) ? pool[0] : pool;
+      if (q) return { ...it, task, q, opts: q.options, answerText: q.options[q.answer] };
+    }
+    if (task === 'sentence') {
+      const target = transferExample(x);
+      if (target) return { ...it, task, target };
+    }
+    if (task === 'hear' && canHear(x)) return { ...it, task };
+    return { ...it, task: vform(x) !== 'kanji' ? 'meaning' :
+      task === 'meaningOnly' || task === 'hear' ? 'meaningOnly' : ['readOnly','readmc'].includes(task) ? 'readOnly' : 'read' };
+  }
+  if (type === 'grammar') return grammarQuiz(x, task === 'order' && x.order ? 'order' : 'fill');
+  return it;
+}
+function retryItem(it) {
+  const task = it.partial === 'reading' ? 'meaningOnly' : it.partial === 'meaning' ? 'readOnly' : it.task;
+  const q = focusQuiz(it.type, it.x, task, it.word?.w);
+  if (it.q) Object.assign(q, { task: it.task, q: it.q, opts: it.q.options, answerText: it.answerText });
+  if (it.f && it.task === 'fill') q.f = it.f;
+  return { ...q, again: true, practiceOnly: !!it.practiceOnly, repair: !!it.repair,
+    cueLevel: Math.max(0, (it.cueLevel || 0) - 1) };
+}
+function quizItem(type, x) {
+  const c = appData.cards[keyOf(type, x)], reps = c?.reps || 0;
+  if (type === 'vocab' && reps === 1 && c.focus === 'readOnly')
+    return { type, x, mode: 'quiz', task: vform(x) === 'kanji' ? 'read' : 'meaning' };
+  if (c?.focus && (c.focus !== 'hear' || canHear(x))) return focusQuiz(type, x, c.focus, c.focusWord);
+  if (type === 'part') return { type, x, mode: 'quiz' };
+  if (type === 'kanji') {
+    // Newly learned kanji must pass a later bare check before rotating.
+    if (reps < 2 || !learnedKanji(c)) return { type, x, mode: 'quiz' };
+    if (reps % 3 === 2 && peersOf(x.kanji).some(ch => appData.cards[ch]?.reps)) return whichItem(x);
+    const words = (x.vocab || []).filter(v => v.w.length > 1 && [...v.w].every(ch =>
+      !isKanji(ch) || ch === '々' || ch === x.kanji || appData.cards[ch]));
+    // Only a completed word prompt advances this cursor. Previewing a queue,
+    // other question types and retries never consume a word.
+    const word = words.length && reps % 2 === 0 ? words[(c.wordTurn || 0) % words.length] : null;
+    const traps = word && readingTraps(word.r, word.w);
+    return { type, x, mode: 'quiz', word, task: traps ? 'readmc' : null, opts: traps ? shuffle([word.r, ...traps]) : null, answerText: word?.r };
+  }
+  if (type === 'vocab') {
+    const item = task => ({ type, x, mode: 'quiz', task });
+    // First overnight check and recovery checks must be independent.
+    if (reps === 1 || needsRepair(c)) return item(vform(x) === 'kanji' ? 'read' : 'meaning');
+    if (reps >= 2 && !c.contextSeen) {
+      const target = transferExample(x);
+      if (target && unknownWords(target.ja, x.w) <= 2) return { ...item('sentence'), target };
+    }
+    if (reps >= 2 && reps % 2 === 0) {
+      const task = weakTask(x, reps);
+      if (task) return item(task);
+    }
     // From the second review, every fourth check uses one of the exam's other word questions when there is one:
     // 文脈規定 (which word fits the sentence), 言い換え (closest meaning), 用法 (which sentence uses it right).
     // Only questions you can mostly read: at most 2 words you haven't studied (a few unknowns are fine, you guess
@@ -3050,6 +3929,10 @@ function quizItem(type, x) {
   }
   // Grammar: mostly fill-in-the-blank, every third review a ★ sentence-ordering task.
   const task = reps % 3 === 2 && x.order ? 'order' : 'fill';
+  return grammarQuiz(x, task);
+}
+function grammarQuiz(x, task) {
+  const type = 'grammar';
   const f = x.fill[Math.floor(Math.random() * x.fill.length)];
   const order = task === 'order' ? { picked: [], pool: shuffle(x.order.chunks.map((c, i) => ({ c, i }))) } : null;
   return { type, x, mode: 'quiz', task, f, order };
@@ -3131,8 +4014,9 @@ function pendingParts(limit = 3) {
     .slice(0, limit).map(x => ({ type: 'part', x, mode: 'learn' }));
 }
 const duePartItems = () => dueToday('part').map(x => quizItem('part', x));
-function runQueue(items, fresh, type, tail) {
+function runQueue(items, fresh, type, tail, small = 0) {
   fresh = withParts(fresh);
+  if (small) fresh = fresh.slice(0, small - items.length);
   warmPacks(fresh.slice(0, 12).map(f => f.type === 'vocab' ? (f.x.ki && BY_KANJI[f.x.ki] ? f.x.ki : f.x.img && f.x.id) : f.type === 'grammar' ? f.x.img && keyOf(f.type, f.x) : keyOf(f.type, f.x)).filter(Boolean));
   // Interleave: a new card after every 3 reviews keeps sessions from front-loading all the hard work.
   const queue = [];
@@ -3149,7 +4033,7 @@ function runQueue(items, fresh, type, tail) {
     if (q >= 0 && q < at) { queue.splice(at, 1); queue.splice(q, 0, h); }
   }
   if (!queue.length) return;
-  session = { queue, i: 0, revealed: false, done: 0, kind: 'study', type };
+  session = { queue, i: 0, revealed: false, done: 0, kind: 'study', type, small, lessonLimit: fresh.length };
   openSheet();
 }
 // Final-stretch session: the cards you're most likely to forget, whatever their due date.
@@ -3163,9 +4047,9 @@ function startWeak() {
 // Listening drill: hear a word or sentence you've studied, recall the meaning. Practice only; it doesn't change scheduling.
 function listenPool() {
   const pool = [];
-  for (const v of VOCAB) if (appData.cards['v:' + v.w]) pool.push({ say: sayText(v.w, v.r), show: vform(v) === 'kanji' ? v.w : v.r, sub: v.r, meaning: v.m });
-  for (const k of DECK) if (appData.cards[k.kanji]) for (const v of k.vocab || []) pool.push({ say: sayText(v.w, v.r), show: v.w, sub: v.r, meaning: v.m });
-  for (const g of GRAMMAR) if (appData.cards['g:' + g.id]) for (const e of g.examples) pool.push({ say: e.ja, show: e.ja, sub: '', meaning: e.en, sentence: true });
+  for (const v of VOCAB) if (appData.cards['v:' + v.w]) pool.push({ key: 'v:' + v.w, say: sayText(v.w, v.r), show: vform(v) === 'kanji' ? v.w : v.r, sub: v.r, meaning: v.m });
+  for (const k of DECK) if (appData.cards[k.kanji]) for (const v of k.vocab || []) pool.push({ key: 'v:' + v.w, say: sayText(v.w, v.r), show: v.w, sub: v.r, meaning: v.m });
+  for (const g of GRAMMAR) if (appData.cards['g:' + g.id]) for (const e of g.examples) pool.push({ key: 'g:' + g.id, say: e.ja, show: e.ja, sub: '', meaning: e.en, sentence: true });
   const seen = new Set();
   return pool.filter(p => !seen.has(p.say) && seen.add(p.say));
 }
@@ -3219,18 +4103,19 @@ function startTriage() {
 // back to Today never loses your place. Cards are stored by key and looked up again on resume, so a
 // resumed session shows the updated content. Sessions from an earlier day are dropped: the new day's plan replaces them.
 const SESSION_KEY = 'kanji_srs_session';
-let parked = null;   // a session you stepped out of; Today offers to resume it
+let parked = null, waitingForExam = false;
 function lookup(type, key) {
   return type === 'kanji' ? BY_KANJI[key] : type === 'vocab' ? BY_WORD[key.slice(2)] : type === 'part' ? BY_PART[key.slice(2)] : BY_GID[key.slice(2)];
 }
 function packItem(it) {
-  if (it.type === 'listen' || it.type === 'mock' || it.type === 'conj') return it;
+  if (it.type === 'outing' || it.type === 'listen' || it.type === 'mock' || it.type === 'conj') return it;
   if (it.type === 'exam') return Object.assign({}, it, { x: it.x.id });
   const o = Object.assign({}, it, { x: keyOf(it.type, it.x) });
   if (it.f) o.f = it.x.fill.indexOf(it.f);
   return o;
 }
 function unpackItem(o) {
+  if (o.type === 'outing') return routeLab?.getQuestion(o) ? o : null;
   if (o.type === 'listen' || o.type === 'mock') return o;
   if (o.type === 'conj' && o.x.use) return USE_BY[o.x.use] && BY_WORD[o.x.w] ? o : null;
   if (o.type === 'conj') return o.x.term ? (TERM_BY[o.x.term] ? o : null) : BY_WORD[o.x.w] && conjugate(BY_WORD[o.x.w]) ? o : null;
@@ -3238,7 +4123,7 @@ function unpackItem(o) {
   const x = lookup(o.type, o.x);
   if (!x) return null;   // the card was removed in an update
   const it = Object.assign({}, o, { x });
-  if (o.type === 'grammar' && o.mode === 'quiz') {
+  if (o.type === 'grammar' && o.mode === 'quiz' && o.task !== 'pattern') {
     it.f = x.fill[o.f] || x.fill[0];
     const chunks = x.order ? x.order.chunks : [];
     const fresh = () => ({ picked: [], pool: shuffle(chunks.map((c, i) => ({ c, i }))) });
@@ -3247,34 +4132,52 @@ function unpackItem(o) {
   }
   return it;
 }
+function packSession(s) {
+  const out = {...s, queue:s.queue.map(packItem), history:(s.history || []).slice(-30).map(packItem)};
+  if (s.held) out.held = packSession(s.held);
+  return out;
+}
 function saveSession() {
   try {
-    const s = session || parked;
+    const s = session?.held && session.i >= session.queue.length ? session.held : session || parked;
     if (!s || s.i >= s.queue.length || s.kind === 'sprint') return localStorage.removeItem(SESSION_KEY);
-    const out = Object.assign({}, s, { queue: s.queue.map(packItem), history: (s.history || []).slice(-30).map(packItem) });
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ day: today(), parked: !session, s: out }));
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ day: today(), parked: s !== session, s: packSession(s) }));
   } catch (e) { /* storage full or blocked: resuming is a convenience */ }
 }
-function restoreSession() {
+function unpackSession(s) {
+  // Preserve the position even if an obsolete card has left the deck.
+  const queue = s.queue.map(unpackItem);
+  if (!queue[s.i]) s.revealed = false;
+  s.i = queue.slice(0,s.i).filter(Boolean).length;
+  s.queue = queue.filter(Boolean);
+  s.history = (s.history || []).map(unpackItem).filter(Boolean);
+  if (s.held) s.held = unpackSession(s.held);
+  return s.i < s.queue.length ? s : null;
+}
+function restoreSession(forcePark = false, examReady = false) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return; }
   if (!saved || saved.day !== today() || !saved.s) return;
-  const s = saved.s;
-  // Keep the place: count dropped cards before the current one so the index still points at the same card.
-  const cur = s.queue[s.i];
-  s.queue = s.queue.map(unpackItem);
-  s.i = cur ? s.queue.slice(0, s.i).filter(Boolean).length : s.i;
-  s.queue = s.queue.filter(Boolean);
-  s.history = (s.history || []).map(unpackItem).filter(Boolean);
-  if (cur && !s.queue[s.i]) s.revealed = false;
-  if (s.i >= s.queue.length) return;
-  if (saved.parked || SYNC.waiting) { parked = s; render(); }
+  if (saved.s.path && !routeLab) return;
+  if (!examReady && [saved.s,saved.s.held].some(s=>s && (s.kind === 'mock' ||
+      [...s.queue, ...(s.history || [])].some(item => item.type === 'exam')))) {
+    waitingForExam = true;
+    return;
+  }
+  const s = unpackSession(saved.s);
+  if (!s) return;
+  if (forcePark || saved.parked || SYNC.waiting) {
+    parked = s;
+    if (s.kind === 'mock') s.pausedAt ||= Date.now();
+    if (forcePark) saveSession();
+    render();
+  }
   else { session = s; openSheet(); }
 }
 function resumeSession() { if (parked) { session = parked; parked = null; openSheet(); } }
 function openSheet() {
   if (session && session.kind !== 'mock' && progressGate()) { parked = session; session = null; render(); return; }
-  if (parked !== session) parked = null; session.shownAt = Date.now();
+  if (parked !== session) parked = null; delete session.hiddenAt; session.shownAt = Date.now();
   if (session.kind === 'mock') {
     if (session.pausedAt) { const away = Date.now() - session.pausedAt; for (const k of Object.keys(session.secEnds)) session.secEnds[k] += away; delete session.pausedAt; }
     mockClock();
@@ -3283,9 +4186,9 @@ function closeSheet() {
   try { speechSynthesis.cancel(); } catch (e) { /* no audio */ }
   // Stepping out mid-session parks it, so Today can pick it up exactly where you left off.
   if (session && session.kind === 'mock') { session.pausedAt = Date.now(); stopAudio(); }   // the clock stops while you're away
-  parked = session && session.i < session.queue.length && session.kind !== 'sprint' ? session : null;
+  parked = session && session.i < session.queue.length && session.kind !== 'sprint' ? session : session?.held || null;
   session = null; saveSession(); $('sheet').hidden = true; $('answer-bar').hidden = true; document.body.style.overflow = '';
-  // Kanji that reached their 2nd review in this session hand their own word its card (after the account copy loaded).
+  // Kanji that passed their delayed check in this session hand their own word its card (after the account copy loaded).
   if ((SYNC.pulled || !window.claude) && linkOwnWords(appData)) { planCache = null; saveData(); }
   render();
 }
@@ -3312,7 +4215,7 @@ function sheetFrame(tags, inner) {
 function gradeBar(it) {
   if (it.hinted) return continueBar(it);
   const c = appData.cards[keyOf(it.type, it.x)];
-  const preview = g => !c ? (g === 1 ? 'today' : g < 4 ? 'tomorrow' : Math.min(maxInterval(), FSRS.interval(FSRS.initS(g), retention())) + 'd') : '';
+  const preview = g => !c ? (g === 1 ? 'today' : g < 4 ? 'tomorrow' : Math.min(maxInterval(), activeModel().interval(activeModel().initS(g), retention())) + 'd') : '';
   return `<div class="row">
     <button class="ans again" data-g="1">Again<small>${it.again ? 'still no' : 'forgot'}</small></button>
     <button class="ans hard" data-g="2">Hard<small>${preview(2) || 'slow'}</small></button>
@@ -3344,6 +4247,11 @@ function partsFirst() {
   const keys = new Set(ahead.map(f => keyOf(f.type, f.x)));
   session.queue = session.queue.filter((f, j) => j <= session.i || f.mode !== 'learn' || !keys.has(keyOf(f.type, f.x)));
   session.queue.splice(session.i, 0, ...ahead);
+  // Prerequisites take the place of later new cards in a short round.
+  if (session.small) {
+    let lessons = 0;
+    session.queue = session.queue.filter(q => q.mode !== 'learn' || ++lessons <= session.lessonLimit);
+  }
 }
 function renderSession() {
   partsFirst();
@@ -3365,8 +4273,10 @@ function showError(e) {
 window.addEventListener('error', e => showError(e.error || e.message));
 function drawSession() {
   if (!session) return;
+  if (session.path && routeLab) routeLab.refresh();
   saveSession();
-  if (session.i >= session.queue.length) return renderSessionEnd();
+  if (session.i >= session.queue.length) { $('sheet').scrollTop = 0; return renderSessionEnd(); }
+  if (session.path && routeLab) return routeLab.draw(session.queue[session.i]);
   if (session.paused) return renderRoundBreak();
   const it = session.queue[session.i];
   const tags = [];
@@ -3374,7 +4284,12 @@ function drawSession() {
   if (it.mode === 'learn' && !it.repair) tags.push('<span class="tag new">NEW</span>');
   if (it.again) tags.push('<span class="tag relearn">AGAIN</span>');
   let inner, bar;
-  if (it.type === 'kanji') ({ inner, bar } = kanjiScreen(it, tags));
+  const prompt = studyPrompt(it);
+  if (prompt) {
+    tags.push(`<span class="tag">${it.audit ? '30 DAYS' : it.target ? 'IN CONTEXT' : taskSkill(it).toUpperCase()}</span>`);
+    ({ inner, bar } = prompt);
+  }
+  else if (it.type === 'kanji') ({ inner, bar } = kanjiScreen(it, tags));
   else if (it.type === 'part') ({ inner, bar } = partScreen(it, tags));
   else if (it.type === 'vocab') ({ inner, bar } = vocabScreen(it, tags));
   else if (it.type === 'listen') ({ inner, bar } = listenScreen(it, tags));
@@ -3387,12 +4302,13 @@ function drawSession() {
     bar = '<div class="row one"><button class="ans next" id="a-repair">Read the story again · got it</button></div>';
   }
   if (it.practiceOnly) tags.push('<span class="tag">CHECK · SCHEDULE UNCHANGED</span>');
-  // Leech: a card missed 4+ times needs a better hook, not more repetition.
+  // Keep the recovery goal visible without resetting the lifetime lapse count.
   const lc = it.type !== 'listen' && it.type !== 'exam' && it.type !== 'mock' && it.type !== 'conj' && it.mode !== 'look' && !it.sprint && appData.cards[keyOf(it.type, it.x)];
-  if (lc && (lc.lapses || 0) >= 4) {
-    tags.push('<span class="tag relearn">LEECH</span>');
-    if (inner.back) inner.back = `<div class="notice">Missed ${lc.lapses} times. Repetition isn't working here: rewrite the story in your own words, make it stranger, or link it to something from your own life.</div>` + inner.back;
+  if (needsRepair(lc)) {
+    tags.push('<span class="tag relearn">RECOVERY</span>');
+    if (inner.back) inner.back = `<div class="notice">Missed ${lc.lapses} times. ${lc.recovered || 0} of 2 successful delayed checks toward recovery.</div>` + inner.back;
   }
+  if (it.cueLevel) inner.front += cueHtml(it);
   $('sheet').innerHTML = sheetFrame(tags, inner);
   $('sheet').scrollTop = 0;
   $('answer-bar').innerHTML = bar;
@@ -3555,6 +4471,81 @@ function optionNotes(q, chosen) {
   return rows.length ? `<div class="wrongs${q.wrong ? ' opt-notes' : ''}">${rows.join('')}</div>` : '';
 }
 
+// Stepwise choices in ordinary study. An optional rescue during an
+// independent recall is recorded as assisted even if the choice is right.
+function hideChoices(it) {
+  return !session.revealed && !it.optionsOpen && !it.sprint && !it.drill && !it.lookCheck &&
+    ['readmc', 'spell'].includes(it.task);
+}
+function studyPrompt(it) {
+  if (hideChoices(it)) {
+    const v = it.word || it.x;
+    const spelling = it.task === 'spell';
+    return { inner: { front: `<div class="word-front" lang="ja">${esc(spelling ? v.r : v.w)}</div>
+      ${spelling ? `<div class="prompt">${esc(v.m)}</div>` : ''}
+      <div class="prompt">${spelling ? 'Picture the spelling' : 'Say the reading'} before you check the choices.</div>` },
+      bar: '<div class="row one"><button id="show-choices" class="ans next">Show choices</button></div>' };
+  }
+  if (it.type !== 'vocab' || it.mode !== 'quiz' || !['read','readOnly','meaningOnly','sentence','hear','audit30'].includes(it.task)) return null;
+  const v = it.x, heard = it.task === 'hear', meaning = it.task === 'meaningOnly' || vform(v) !== 'kanji';
+  const prompt = meaning ? 'Say the meaning.' : it.task === 'readOnly' ? 'Say the reading.' : 'Say the reading and meaning.';
+  let front = '';
+  if (!session.revealed) {
+    if (heard) {
+      const audio = sayText(v.w, v.r);
+      if (!it.played) { it.played = true; speak(audio); }
+      front = `<button class="big-play" data-say="${esc(audio)}" aria-label="Play word again">▶</button>
+        <div class="prompt">What does the word mean?</div><button class="small-btn" id="skip-sound">Can’t listen now</button>`;
+    } else if (it.target) front = sentencePrompt(v, it.target);
+    else front = `<div class="word-front" lang="ja">${vform(v) === 'kanji' ? kanjiTapHtml(v.w) : esc(v.r)}</div><div class="prompt">${prompt}</div>`;
+    if (!meaning && !heard && !it.audit && !it.target && !it.hinted && readingTraps(v.r, v.w))
+      front += '<button class="small-btn" id="show-choices">Show choices · counts as a miss</button>';
+  } else {
+    if (it.target) {
+      const row = (EXAMPLES[v.w] || []).find(([ja]) => ja === it.target.ja);
+      front = `<div class="g-q" lang="ja">${esc(it.target.ja)}</div><div class="prompt">${esc(row?.[1] || '')}</div>`;
+    }
+    if (!it.spoken) { it.spoken = true; speak(sayText(v.w, v.r)); }
+  }
+  const partial = session.revealed && !it.hinted && !meaning && !heard && it.task !== 'readOnly' && !it.audit;
+  return { inner: { front, back: session.revealed ? vocabBackHtml(v) : '' },
+    bar: !session.revealed ? '<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>' :
+      (partial ? '<div class="row two partial"><button class="small-btn" id="only-reading">Only knew reading</button><button class="small-btn" id="only-meaning">Only knew meaning</button></div>' : '') + gradeBar(it) };
+}
+function openChoices() {
+  const it = session.queue[session.i];
+  if (session.revealed) return;
+  if (it.task !== 'readmc' && it.task !== 'spell') {
+    const traps = readingTraps(it.x.r, it.x.w);
+    if (!traps) return;
+    noteResponse(it);
+    Object.assign(it, { fallbackFrom: it.task, task: 'readmc', hinted: true, fallback: true, answerText: it.x.r, opts: shuffle([it.x.r, ...traps]) });
+  }
+  it.optionsOpen = true;
+  renderSession();
+}
+function cueHtml(it) {
+  if (!it.cueLevel || session.revealed) return '';
+  const x = it.x;
+  if (!it.cueShown) return '<button class="small-btn" id="fade-cue">Need a hint?</button>';
+  const v = it.word || x, meaning = ['meaningOnly', 'meaning', 'hear'].includes(it.task);
+  const first = meaning ? v.m?.split(/[ ,;]/)[0]?.slice(0, 1) :
+    (v.r || x.vocab?.[0]?.r || x.pattern || x.keyword || '').slice(0, 1);
+  const image = x.image || x.img || BY_KANJI[x.ki]?.image;
+  const pic = image && it.cueLevel > 1 ? `<img class="card-img small" src="${esc(image)}" data-kanji="${esc(x.ki || x.id || x.kanji)}" alt="Memory cue" onerror="imgFallback(this)">` : '';
+  return `<div class="kt-hint">${pic || esc(first) + '…'}<small>Practice with a hint</small></div>`;
+}
+function auditWords() {
+  const t = today(), checked = new Set(appData.events.filter(e => e.day === t).map(e => e.key));
+  return retentionSummary(appData.events, t).pending.filter(k => !checked.has(k) && appData.cards[k] && BY_WORD[k.slice(2)]);
+}
+function startAudit() {
+  const queue = shuffle(auditWords()).slice(0, 10).map(key => ({
+    type: 'vocab', x: BY_WORD[key.slice(2)], task: 'audit30', mode: 'quiz', practiceOnly: true, audit: true
+  }));
+  if (queue.length) { session = { queue, i: 0, revealed: false, done: 0, kind: 'study', type: 'vocab' }; openSheet(); }
+}
+
 function vocabScreen(it, tags) {
   const v = it.x;
   tags.push('<span class="tag">WORD</span>');
@@ -3706,12 +4697,15 @@ function grammarScreen(it, tags) {
 
 function answerChoice(i) {
   const it = session.queue[session.i];
-  if (session.revealed) return;
+  if (session.revealed || hideChoices(it) || !Number.isInteger(i) || i < 0 || i >= (it.opts || it.f?.choices || []).length) return;
+  noteResponse(it);
   it.chosen = i;
   it.correct = !it.hinted && (it.answerText != null ? it.opts[i] === it.answerText : i === it.f.answer);
   if (it.task === 'which' && !it.correct) { noteConfusion(it.answerText, it.opts[i]); saveData(); }
   session.revealed = true;
   if (it.sprint) {
+    recordAttempt(it, it.correct ? 3 : 1, it.x.kanji);
+    saveData();
     if (it.correct) session.score++;
     renderSession();
     // A right answer moves on at once; a wrong one stays a moment so you can see the difference.
@@ -3726,6 +4720,7 @@ function pickChunk(j) {
   const slot = [0, 1, 2, 3].find(i => !st.picked[i]);
   st.picked[slot] = p;
   if (st.picked.filter(Boolean).length === 4) {
+    noteResponse(it);
     it.correct = !it.hinted && st.picked.every((x, i) => x.i === i);
     session.revealed = true;
   }
@@ -3751,6 +4746,7 @@ function remainingToday() {
   return TYPES.map(t => ({ t, n: dueToday(t).length + newQueueOf(t).length })).filter(x => x.n);
 }
 function renderSessionEnd() {
+  if (session.path && routeLab) return routeLab.finish();
   const triage = session.kind === 'triage';
   if (session.kind === 'mock') {
     clearInterval(startMock.timer);
@@ -3777,25 +4773,39 @@ function renderSessionEnd() {
     return;
   }
   $('sheet').innerHTML = `<div class="sheet-inner"><div class="card" style="text-align:center;padding:32px 18px">
-    <div class="cell" style="margin:0 auto"><span class="k" lang="ja">${triage ? '済' : '終'}</span></div>
-    <h2 style="margin-top:14px">${triage ? 'Triage done' : 'Session done'}</h2>
+    ${session.small ? '<div class="eyebrow" lang="ja">おつかれさま</div>' : `<div class="cell" style="margin:0 auto"><span class="k" lang="ja">${triage ? '済' : '終'}</span></div>`}
+    <h2 style="margin-top:14px">${triage ? 'Triage done' : session.small ? 'Short round complete' : 'Session done'}</h2>
     <p class="muted">${triage && (session.queue[0] || {}).type === 'vocab' ? `Words sorted. The ones you know come back for a quick check within the week; ${session.queue.filter(q => !appData.cards['v:' + q.x.w]).length} to learn join your daily plan.` : triage ? `Unseen kanji left to learn: ${unseen().length}. The daily plan now uses that number.`
-      : `${session.done} cards answered. ${remainingToday().length ? 'Still to do today: ' + remainingToday().map(x => `${TYPE_LABEL[x.t]} ${x.n}`).join(' · ') + '.' : "That's everything for today."}`}</p>
+      : session.small ? (storageOk ? 'You can stop here. Your progress is saved.' : 'Device storage is full. Download a backup from More.') : `${session.done} cards answered. ${remainingToday().length ? 'Still to do today: ' + remainingToday().map(x => `${TYPE_LABEL[x.t]} ${x.n}`).join(' · ') + '.' : "That's everything for today."}`}</p>
+    ${roundResult()}
   </div></div>`;
   $('answer-bar').innerHTML = `<div class="row one"><button class="ans next" id="s-finish">Back to today</button></div>`;
 }
 
 function grade(g) {
+  if (session.path && routeLab && !routeLab.refresh()) return renderSession();
   const it = session.queue[session.i];
+  if (session.path && (!it || it.type === 'outing' || !session.revealed)) return;
+  const key = it.pairCard || keyOf(it.type, it.x);
+  if (it.hinted || it.partial) g = 1;
+  if (g === 4 && appData.cards[key]?.reps === 0 && !it.again) g = 3;
+  // A skipped listening retest must not raise stability. When audio is
+  // disabled, normal study resumes but keeps the pending listening task.
+  if (it.audioSkipped && appData.cards[key]?.focus === 'hear' && !it.again && !it.practiceOnly) {
+    appData.cards[key].due = addDays(today(), 1);
+    it.practiceOnly = true;
+  }
+  const event = recordAnswer(it, g, key);
   if (it.drill) { drillResult(it); saveData(); session.done++; return next(); }   // practice: no card is rescheduled
-  if (it.lookCheck) { session.done++; return next(); }   // the quick check after a look-alike lesson: practice only
+  if (it.lookCheck) { saveData(); session.done++; return next(); }   // the quick check after a look-alike lesson: practice only
   if (it.practiceOnly) {   // a repair check: practice only, so an early "Good" doesn't push the card's review away
     session.done++;
-    if (g === 1) insertLater(Object.assign(quizItem(it.type, it.x), { practiceOnly: true, again: true }), 4);
+    if (g === 1 && !it.audit && (!session.small || !it.again)) insertLater(retryItem(it), 4);
+    saveData();
     return next();
   }
   if (it.pairCard) {   // a look-alike pair card: its own schedule, not the kanji's
-    if (!it.again) { schedule(it.pairCard, g); logReview(g > 1); }
+    if (!it.again) { schedule(it.pairCard, g, it, event); logReview(g > 1); }
     session.done++;
     if (g === 1) { const again = pairItem(it.pairCard.slice(2), { again: true }); if (again) insertLater(again, 4); }
     saveData();
@@ -3804,11 +4814,12 @@ function grade(g) {
   noteTime('review', session.shownAt);
   if (!it.again) {
     // First answer for this card in this session counts for scheduling.
-    schedule(keyOf(it.type, it.x), g);
+    schedule(key, g, it, event);
     logReview(g > 1);
   }
   session.done++;
-  if (g === 1) insertLater(Object.assign(quizItem(it.type, it.x), { again: true }), 4);
+  if (session.path && routeLab) routeLab.afterGrade(g);
+  else if (g === 1 && (!session.small || !it.again)) insertLater(retryItem(it), 4);
   saveData();
   next();
 }
@@ -3817,6 +4828,7 @@ function next() {
   const it = session.queue[session.i];
   if (it && it.mode !== 'triage') (session.history = session.history || []).push(it);
   noteStudy(session.shownAt);
+  if (session.i + 1 === session.queue.length) saveData();
   session.i++; session.revealed = false; session.shownAt = Date.now();
   // Long sessions come in rounds of 50: a natural place to stop, or a nudge to keep going.
   if (session.kind === 'study' && session.done && session.done % ROUND === 0 && session.done !== session.lastPause && session.i < session.queue.length) {
@@ -3881,6 +4893,7 @@ document.addEventListener('click', e => {
   if (t.dataset.mix) { const [a, b] = t.dataset.mix.split('|'); noteConfusion(a, b, 2); saveData(); t.outerHTML = '<small class="muted">Pair card ✓ · from tomorrow</small>'; return; }
   if (t.dataset.openK) { $('gl-pop').hidden = true; return showDetail(t.dataset.openK); }
   if (t.dataset.hist !== undefined) return showHistory(+t.dataset.hist);
+  if (t.dataset.outing !== undefined) return routeLab.answer(+t.dataset.outing);
   if (t.id === 's-prev') return showHistory((session.history || []).length - 1);
   const id = t.id;
   if (t.closest('#tabs')) { view = t.dataset.view; confirmingReset = false; render(); window.scrollTo(0, 0); return; }
@@ -3906,12 +4919,18 @@ document.addEventListener('click', e => {
     case 'go-triage': return startTriage();
     case 'go-wtriage': return startWordTriage();
     case 'go-gtriage': return startGrammarTriage();
+    case 'path-more': case 'path-planner':
+      view = id === 'path-more' ? 'more' : 'planner';
+      confirmingReset = false; render(); window.scrollTo(0,0); return;
+    case 'study-now': return routeLab.start();
+    case 'quick-round': return startQuickRound();
     case 'go-all': {
       if (studyCounts().total) return startStudy('all');
       const b = bonusPick(); if (b) b.run(); return;   // plan done: catch up, or the best use of spare minutes
     }
     case 'a-repair': {
       const it = session.queue[session.i];
+      recordAttempt(it, 0, keyOf(it.type, it.x), { practice: true });
       appData.repaired[keyOf(it.type, it.x)] = today(); saveData();
       return next();
     }
@@ -3919,14 +4938,41 @@ document.addEventListener('click', e => {
     case 'go-weak': return startWeak();
     case 'go-listen': return startListen();
     case 'go-conj': return startConj();
-    case 'l-yes': session.heard++; session.done++; return next();
-    case 'l-no': session.done++; return next();
+    case 'l-yes': case 'l-no': {
+      const it = session.queue[session.i], ok = id === 'l-yes';
+      if (it.x.key) recordAttempt(it, ok ? 3 : 1, it.x.key);
+      if (ok) session.heard++;
+      session.done++; saveData(); return next();
+    }
     case 'quick-backup': return quickBackup();
     case 'hide-home-tip': appData.hideHomeTip = true; saveData(); return render();
     case 's-close': case 's-finish': return closeSheet();
     case 'go-resume': return resumeSession();
-    case 'a-reveal': session.revealed = true; return renderSession();
-    case 'r-more': session.paused = false; return renderSession();
+    case 'a-reveal': noteResponse(session.queue[session.i]); session.revealed = true; return renderSession();
+    case 'show-choices': return openChoices();
+    case 'only-reading': case 'only-meaning':
+      session.queue[session.i].partial = id.slice(5); return grade(1);
+    case 'skip-sound': {
+      const it = session.queue[session.i]; stopAudio();
+      it.audioSkipped = true;
+      it.task = vform(it.x) === 'kanji' ? 'meaningOnly' : 'meaning';
+      session.shownAt = Date.now(); return renderSession();
+    }
+    case 'fade-cue': {
+      const it = session.queue[session.i]; noteResponse(it);
+      it.hinted = true; it.cueShown = true; return renderSession();
+    }
+    case 'audit-30': return startAudit();
+    case 'go-repair': return startRepair();
+    case 'compare-models': return showComparison();
+    case 'apply-personal':
+      if (comparison?.weights) {
+        Object.assign(appData.settings, { scheduler: 'personal', weights: comparison.weights.slice() });
+        appData.settingsAt = Date.now(); saveData(); render();
+      }
+      return;
+    case 'dl-events': return downloadFile(`n3-events-${today()}.csv`, eventsCsv());
+    case 'r-more': session.shownAt = Date.now(); session.paused = false; return renderSession();
     case 'g-tr': {   // the translation before answering gives the meaning away: it counts as a miss, like a hint
       const it = session.queue[session.i];
       it.showTr = true; if (!session.revealed) it.hinted = true;
@@ -3958,9 +5004,11 @@ document.addEventListener('click', e => {
     case 'go-practice': { const ps = practiceItems(); return ps.length ? runQueue(ps, [], 'all') : runQueue(practiceItems(true), [], 'all'); }
     case 'mock-save': return saveMock();
     case 'a-learned': {
+      if (session.path && routeLab && !routeLab.refresh()) return renderSession();
+      if (session.path) NightState.current().intro = 1;
       const it = session.queue[session.i];
       // Learning the second kanji of a look-alike group: the side-by-side lesson comes right after.
-      if (it.type === 'kanji') for (const g of groupsOf(it.x.kanji))
+      if (!session.small && it.type === 'kanji') for (const g of groupsOf(it.x.kanji))
         if (!appData.lookSeen[g.id] && g.kanji.filter(c => c === it.x.kanji || started(c)).length >= 2 && !session.queue.some(q => q.group === g.id))
           session.queue.splice(session.i + 1, 0, { type: 'kanji', x: it.x, mode: 'look', group: g.id });
       noteTime('learn', session.shownAt);
@@ -3971,12 +5019,18 @@ document.addEventListener('click', e => {
       // Saved as learned straight away (due today), so closing the app before its quiz doesn't lose it.
       const key = keyOf(it.type, it.x);
       const had = (appData.cards[key] || {}).reps;
+      if (!had) recordAttempt(it, 0, key);
       if (!appData.cards[key]) appData.cards[key] = { stability: 0, difficulty: 0, reps: 0, lapses: 0, lastReview: today(), due: today() };
       saveData();
-      if (!had) insertLater(quizItem(it.type, it.x), 3);
+      if (!had) {
+        if (session.path && routeLab) insertLater(routeLab.practiceCard(it.type, it.x), 0);
+        else insertLater(quizItem(it.type, it.x), 3);
+      }
       return next();
     }
     case 'a-known': {
+      if (session.path && routeLab && !routeLab.refresh()) return renderSession();
+      if (session.path) NightState.current().intro = 1;
       const it = session.queue[session.i];
       markKnown(keyOf(it.type, it.x));
       saveData();
@@ -3986,14 +5040,23 @@ document.addEventListener('click', e => {
     case 't-no': return triageAnswer(false);
     case 't-peek': session.revealed = true; return renderSession();
     case 't-undo': return triageUndo();
-    case 'modal-close': $('modal').hidden = true; delete $('modal').dataset.gate; return;
+    case 'modal-close':
+      if ($('modal').dataset.gate) nightLab?.cancelPending();
+      $('modal').hidden = true; delete $('modal').dataset.gate; return;
     case 'sync-retry': gateModal(); return initSync();
-    case 'sync-anyway': SYNC.anyway = true; $('modal').hidden = true; delete $('modal').dataset.gate; return render();
+    case 'sync-anyway': SYNC.anyway = true; $('modal').hidden = true; delete $('modal').dataset.gate; render(); return nightLab?.ready();
     case 'b-copy': return copyBackup();
     case 'b-restore': return restore($('backup').value);
     case 'r-ask': confirmingReset = true; return render();
     case 'r-no': confirmingReset = false; return render();
-    case 'r-yes': appData = emptyData(); appData.settingsAt = Date.now(); saveData(); confirmingReset = false; view = 'today'; return render();
+    case 'r-yes':
+      try {
+        const blank = emptyData();
+        blank.settingsAt = Date.now();
+        replaceProgress(blank);
+        appData = blank;
+      } catch { storageOk = false; return render(); }
+      scheduleSync(); confirmingReset = false; view = 'today'; return render();
     case 'dl-json': return downloadFile(`n3-progress-${today()}.json`, JSON.stringify(appData, null, 1));
     case 'dl-csv': return downloadFile(`n3-stats-${today()}.csv`, statsCsv());
     case 'dl-days': return downloadFile(`n3-daily-${today()}.csv`, dailyCsv());
@@ -4003,7 +5066,7 @@ document.addEventListener('click', e => {
 let touch0 = null;
 document.addEventListener('touchstart', e => { if (session && e.touches.length === 1) touch0 = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
 document.addEventListener('touchend', e => {
-  if (!touch0 || !session) return;
+  if (!touch0 || !session || session.path) return;
   const t = e.changedTouches[0], dx = t.clientX - touch0.x, dy = t.clientY - touch0.y;
   touch0 = null;
   if (dx > 80 && Math.abs(dy) < 50) {
@@ -4021,6 +5084,18 @@ document.addEventListener('change', e => {
   const st = appData.settings;
   if (/^set-/.test(e.target.id)) appData.settingsAt = Date.now();
   const num = v => String(Math.max(0, parseInt(v, 10) || 0));
+  if (e.target.id === 'set-round') { st.shortRound = Number(e.target.value); saveData(); render(); }
+  if (e.target.id === 'set-week') { st.weekGoal = Number(e.target.value); saveData(); render(); }
+  if (e.target.id === 'set-journey') { st.showJourney = e.target.checked; saveData(); render(); }
+  if (e.target.id === 'set-scheduler') { st.scheduler = e.target.value; saveData(); render(); }
+  if (e.target.id === 'set-cap') { st.intervalCap = Number(e.target.value); saveData(); render(); }
+  if (e.target.id === 'set-audio') {
+    st.audioReviews = e.target.checked;
+    if (st.audioReviews) for (const c of Object.values(appData.cards)) {
+      if (c.focus === 'hear' && c.due > today()) c.due = addDays(today(), 1);
+    }
+    saveData(); render();
+  }
   if (e.target.id === 'set-exam' && e.target.value) { st.examDate = e.target.value; saveData(); }
   if (e.target.id === 'set-newby') { st.newBy = e.target.value || ''; saveData(); render(); }
   if (e.target.id === 'set-new') { const v = e.target.value.trim(); st.newPerDay = v === '' ? 'auto' : num(v); saveData(); render(); }
@@ -4037,19 +5112,35 @@ document.addEventListener('change', e => {
   if (e.target.id === 'b-file' && e.target.files[0]) { const r = new FileReader(); r.onload = () => restore(r.result); r.readAsText(e.target.files[0]); }
 });
 document.addEventListener('keydown', e => {
-  if (!session || e.target.matches('input, textarea')) return;
+  if (!session || e.target.matches?.('input, textarea, select') || !$('modal').hidden) return;
+  if (session.path && e.target.matches?.('button,summary') && ['Enter',' '].includes(e.key)) return;
   if (session.paused) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); session.paused = false; renderSession(); } return; }
   const it = session.queue[session.i];
   if (!it) { if (e.key === 'Enter' || e.key === ' ') closeSheet(); return; }
   if (e.key === 'Escape') return closeSheet();
+  if (session.path && routeLab) {
+    if (e.repeat) return;
+    if (it.type === 'outing') {
+      if (/^[123]$/.test(e.key)) routeLab.answer(+e.key - 1);
+      return;
+    }
+    if (it.mode === 'learn') return;
+    if (!session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); $('a-reveal').click(); }
+    else if (session.revealed && ['1','3'].includes(e.key)) grade(+e.key);
+    return;
+  }
+  if (hideChoices(it)) {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); openChoices(); }
+    return;
+  }
   const choice = it.mode === 'quiz' && ['spell', 'fill', 'readmc', 'which', 'ctx', 'para', 'usage'].includes(it.task);
-  if (it.mode === 'listen') { if (!session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); session.revealed = true; renderSession(); } else if (session.revealed && (e.key === '1' || e.key === '2')) $(e.key === '1' ? 'l-no' : 'l-yes').click(); return; }
+  if (it.mode === 'listen') { if (!session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); noteResponse(it); session.revealed = true; renderSession(); } else if (session.revealed && (e.key === '1' || e.key === '2')) $(e.key === '1' ? 'l-no' : 'l-yes').click(); return; }
   if (it.mode === 'learn' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); ($('a-learned') || $('a-repair')).click(); }
   else if (it.mode === 'triage') { if (e.key === 'ArrowRight' || e.key === 'k') triageAnswer(true); if (e.key === 'ArrowLeft' || e.key === 'n') triageAnswer(false); }
   else if (choice && !session.revealed && '1234'.includes(e.key)) answerChoice(+e.key - 1);
   else if ((choice || it.task === 'order') && session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); grade(it.correct ? 3 : 1); }
-  else if (!choice && it.task !== 'order' && !session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); session.revealed = true; renderSession(); }
-  else if (!choice && it.task !== 'order' && session.revealed && '1234'.includes(e.key)) grade(+e.key);
+  else if (!choice && it.task !== 'order' && !session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); noteResponse(it); session.revealed = true; renderSession(); }
+  else if (!choice && it.task !== 'order' && session.revealed && '1234'.includes(e.key) && (it.hinted || $('answer-bar').querySelector('[data-g]'))) grade(+e.key);
 });
 
 // ============ DOWNLOADS ============
@@ -4112,8 +5203,12 @@ function restore(txt) {
   const msg = $('b-msg');
   try {
     const d = JSON.parse(txt);
-    if (!d || typeof d.cards !== 'object') throw new Error('no cards');
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(d));
+    if (!d?.cards || typeof d.cards !== 'object' || Array.isArray(d.cards)) throw new Error('no cards');
+    // Legacy backups and automatic snapshots do not contain an event journal.
+    if (!Array.isArray(d.events)) { d.events = appData.events; d.eventStart = appData.eventStart; }
+    if (!d.night) d.night = appData.night;
+    mergeJournal(d, [], d.eventStart);
+    replaceProgress(d);
     appData = loadData();
     appData.settingsAt = Date.now();
     scheduleSync();
@@ -4121,6 +5216,14 @@ function restore(txt) {
   } catch (e) {
     msg.textContent = 'That text is not a backup from this app. Copy the whole backup, starting with { and ending with }.';
   }
+}
+
+function replaceProgress(d) {
+  d.replacedAt = Date.now();
+  persistProgress(d);
+  parked = null;
+  try { localStorage.removeItem(SESSION_KEY); } catch { /* progress has already been saved */ }
+  planCache = null;
 }
 
 // ============ BOOT ============
@@ -4141,8 +5244,10 @@ Promise.all([getJson('kanji.json'), getJson('vocab.json', true), getJson('gramma
   for (const g of GRAMMAR) Object.assign(GL, g.gl || {});
   if (!window.claude) { rollExamDate(appData); linkOwnWords(appData); spreadExamPile(appData); unpileExamWeek(appData); saveLocal(); }   // no account (GitHub Pages): this device's copy is all there is
   render();
+  const forcePark = nightLab?.boot();
   initSync();        // first, so a session restored below waits for your progress
-  restoreSession();
+  restoreSession(forcePark);
+  nightLab?.ready();
   getJson('speech/index.json', true).then(x => { if (x && !Array.isArray(x)) REC = x; });
   // Exam practice (listening, reading, extra word questions) loads in the background.
   getJson('exam.json', true).then(ex => {
@@ -4155,6 +5260,12 @@ Promise.all([getJson('kanji.json'), getJson('vocab.json', true), getJson('gramma
       for (const x of [...(q.ctx || []), ...[].concat(q.para || [], q.usage || [])]) Object.assign(GL, x.gl || {});
     planCache = null;
     if (!session) render();
+  }).finally(() => {
+    if (!waitingForExam) return;
+    waitingForExam = false;
+    if (!session && !parked && (EXAM.qr.length || EXAM.read.length || EXAM.mocks?.length || EXAM.dlg.length))
+      restoreSession(forcePark || nightLab?.isOpen(), true);
+    nightLab?.ready();
   });
   // Look-alike groups and their stroke drawings load in the background too.
   getJson('lookalikes.json', true).then(gs => {

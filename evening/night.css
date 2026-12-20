@@ -1,0 +1,125 @@
+/* An evening platform in indigo and amber. Keep the practice surface dark
+   independently of the daytime study theme. */
+.eve-home { border:1px solid #334877; background:linear-gradient(125deg,#192840,#304779); border-radius:17px; overflow:hidden; color:#f7f7ff; }
+.eve-home button { border:0; color:inherit; background:none; min-height:44px; }
+.eve-home button:focus-visible, #night-dialog :focus-visible { outline:3px solid #f5c780; outline-offset:-3px; }
+.eve-home button:hover { background:#ffffff0d; }
+.eve-home button:active { background:#ffffff1e; }
+.eve-launch { width:100%; display:flex; align-items:center; justify-content:space-between; text-align:left; padding:8px 16px 0; }
+.eve-launch b { font-size:19px; display:block; }
+.eve-launch small { color:#d5e4f7; font-size:12px; }
+.eve-launch svg { flex:none; max-width:28%; align-self:flex-end; }
+.eve-links { display:grid; grid-template-columns:1fr 1.35fr 1fr; border-top:1px solid #ffffff2e; background:#0c193244; }
+.eve-links button { font-weight:600; font-size:13px; padding:6px 3px; }
+.eve-links button+button { border-left:1px solid #ffffff2e; }
+#night-settings p { margin:0; }
+.eve-hours { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.eve-hours label { display:grid; gap:5px; min-width:0; font-size:14px; font-weight:600; }
+.eve-hours input { min-width:0; width:100%; min-height:44px; }
+.eve-option { display:flex; gap:9px; align-items:center; }
+.eve-option input { flex:none; width:19px; height:19px; }
+#night-settings details p { margin-block:10px; }
+#night-settings .field { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#night-settings input[type=time], #night-settings select, #night-minutes input, #night-minutes select {
+  font:inherit; font-size:16px; border-radius:9px; padding:7px; max-width:100%; border:1px solid var(--line); color:var(--ink); background:var(--surface);
+}
+#night-settings details a { color:var(--ai); }
+#night-copy:empty { display:none; }
+#night-copy input { display:block; width:100%; font-size:16px; }
+#night-minutes { display:flex; flex-wrap:wrap; gap:8px; font-size:13px; align-items:end; margin-top:10px; }
+#night-minutes label { display:grid; gap:4px; }
+#night-minutes input { width:75px; }
+#night-minutes small { width:100%; color:var(--muted); font-size:12px; }
+body.in-night { overflow:hidden; }
+#night-dialog {
+  --moon:#f4d6a1; --tint:#bac9e3; --edge:#405472; --deep:#15243e;
+  color-scheme:dark; color:#f4f7ff; border:0; padding:0; margin:0;
+  position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+  background:radial-gradient(ellipse at 85% 0%, #21345a, transparent 63%),#0b162a;
+  overflow-y:auto; overscroll-behavior:contain; font-size:16px;
+}
+#night-dialog::backdrop { background:#0b162a; }
+#night-dialog button { background:#223554; color:inherit; border:1px solid var(--edge); padding:11px 15px; border-radius:13px; font-weight:600; min-height:46px; }
+#night-dialog button:hover:not(:disabled) { border-color:#afc5e8; }
+#night-dialog button:active:not(:disabled) { background:#374f75; color:white; }
+#night-dialog select, #night-dialog textarea { border:1px solid var(--edge); border-radius:10px; font:inherit; color:inherit; background:#13203a; padding:9px; max-width:100%; }
+#night-dialog select { font-size:14px; }
+#night-dialog summary { cursor:pointer; color:var(--moon); }
+.eve-shell { display:grid; gap:18px; max-width:510px; padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px)); margin:auto; }
+.eve-shell > * { min-width:0; }
+.eve-top,.eve-progress,.eve-top>div,.eve-progress>div,.eve-row { display:flex; align-items:center; gap:10px; }
+.eve-top,.eve-progress { justify-content:space-between; }
+.eve-top { font-weight:700; font-size:17px; }
+.eve-orb { width:24px; height:24px; background:var(--moon); border-radius:50%; box-shadow:0 0 20px #f6c87142; }
+#night-dialog .eve-top button { background:transparent; color:var(--tint); padding-block:7px; font-size:14px; }
+.eve-progress { font-size:14px; color:var(--tint); flex-wrap:wrap; }
+.eve-progress>div { gap:5px; flex:1; }
+.eve-progress i { border-radius:6px; background:#3d5070; height:5px; flex:1; }
+.eve-progress i.now { background:var(--moon); }
+.eve-progress i.past { background:#84dbc6; }
+.eve-sheet { background:var(--deep); padding:21px; border:1px solid #374968; border-radius:20px; box-shadow:0 14px 32px #070d1d35;
+  display:flex; flex-direction:column; gap:15px; overflow-wrap:anywhere; }
+.eve-sheet h2,.eve-sheet h3 { font-size:19px; line-height:1.38; outline:none!important; }
+.eve-sheet h3 { font-size:17px; }
+.eve-sheet p,.eve-previous { margin:0; color:var(--tint); font-size:15px; line-height:1.65; }
+.eve-previous p { margin:12px 0 3px; }
+.eve-label { color:var(--moon); text-transform:uppercase; letter-spacing:.11em; font-size:12px; font-weight:700; }
+.eve-ja { font:700 24px/1.7 var(--font-kanji); text-wrap:pretty; }
+.eve-ja.eve-big { text-align:center; font-size:clamp(30px,12vw,55px); padding-block:12px; }
+.eve-choices { display:grid; gap:10px; }
+#night-dialog .eve-choices button { display:flex; gap:11px; align-items:center; text-align:left; font-size:16px; padding:13px; }
+#night-dialog .eve-choices span { display:grid; place-items:center; background:#ffffff12; color:#c9d9f1; width:24px; height:24px; flex:none; border-radius:50%; font:600 12px var(--font-body); }
+#night-dialog .eve-choices.eve-jp button { font-size:21px; }
+#night-dialog .eve-choices button:disabled { opacity:.65; }
+#night-dialog .eve-choices button.right { background:#143f3d; color:#c9ffee; border-color:#69cab2; opacity:1; }
+#night-dialog .eve-choices button.wrong { background:#4a2c38; color:#ffdcd6; border-color:#dc918b; opacity:1; }
+#eve-feedback:empty { display:none; }
+.eve-check { display:grid; gap:7px; line-height:1.65; font-size:15px; color:#e5edfb; }
+.eve-check>b { color:#99e2ce; }
+.eve-term { padding-top:9px; border-top:1px solid var(--edge); }
+.eve-term span { display:block; color:var(--moon); font-weight:600; }
+.eve-actions { display:grid; gap:10px; }
+.eve-actions>span, #eve-saved { color:var(--tint); font-size:13px; text-align:center; }
+#night-dialog .eve-main { background:var(--moon); color:#18233c; border-color:var(--moon); }
+.eve-row button { flex:1; }
+.eve-end>svg { margin:auto; width:130px; height:auto; }
+.eve-end .eve-label, .eve-end h2 { text-align:center; }
+.eve-art { border-radius:13px; overflow:hidden; }
+.eve-art svg { display:block; width:100%; height:auto; }
+.eve-sound { display:grid; gap:10px; }
+#night-dialog .eve-sound button:first-child { padding:24px; font-size:20px; color:var(--moon); }
+.eve-journal .eve-art { margin:-12px -12px 0; }
+.eve-terms { display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:13px; color:var(--tint); }
+.eve-terms div { padding:10px; background:#0c1932; border-radius:10px; }
+.eve-terms b { display:block; color:var(--moon); font-size:16px; }
+.eve-diary { padding-left:14px; border-left:2px solid #7789ac; }
+.eve-diary b { font:600 19px/1.7 var(--font-kanji); }
+.eve-diary details,.eve-diary p { margin-top:5px; font-size:14px; }
+#night-dialog #eve-note { min-height:74px; width:100%; }
+.eve-route { display:grid; grid-template-columns:repeat(auto-fit,minmax(87px,1fr)); gap:8px; }
+#night-dialog .eve-route button { padding:8px 3px; font-size:12px; display:grid; gap:4px; justify-items:center; }
+#night-dialog .eve-route b { font:700 18px var(--font-kanji); }
+#night-dialog .eve-route [aria-pressed=true] { border-color:var(--moon); color:var(--moon); }
+#night-dialog .eve-route [disabled] { color:#b6c3d5; background:none; cursor:default; }
+.eve-souvenir { margin:10px auto; font-size:14px; }
+.eve-souvenir figcaption { margin-top:8px; }
+.eve-souvenir b { font-size:20px; }
+@media(max-width:380px) {
+  .eve-shell { gap:12px; padding-inline:10px; }
+  .eve-sheet { padding:15px; gap:12px; }
+  .eve-ja { font-size:21px; }
+  .eve-progress { gap:6px; }
+  #night-dialog .eve-choices button { padding:10px; font-size:15px; }
+  #night-dialog .eve-choices.eve-jp button { font-size:18px; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .eve-sheet { animation:eve-in .18s ease-out; }
+  @keyframes eve-in { from { opacity:.5; transform:translateY(5px); } }
+}
+
+.eve-badges { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.eve-badges div { display:grid; justify-items:center; align-content:start; gap:5px; text-align:center; font-size:13px; padding:12px 6px; border-radius:12px; background:#101d37; color:var(--tint); }
+.eve-badges b { border:2px solid; border-radius:50%; font:700 24px/39px var(--font-kanji); width:43px; }
+.eve-badges .won { color:var(--moon); background:#283854; }
+.eve-badges small { color:var(--tint); font-size:12px; }
+.eve-badges ~ details details { margin:10px 0; }
