@@ -1,14 +1,34 @@
 # N3 Kanji Sprint
 
-A spaced-repetition app for JLPT N3 with three decks:
+A spaced-repetition app for JLPT N3. The current decks contain 636 kanji, 135 component cards, 3,982 words and 159 grammar points.
 
-- **漢字 Kanji:** the 619 N5–N3 kanji, with Heisig-style stories and reading hooks.
-- **語彙 Words:** 2,989 words: the words shown on each kanji card (they unlock right after their kanji) plus 2,096 of the 2,140 N3 words. 947 use kanji from the deck and unlock once you've learned those kanji. 911 use kanji above N3 and 238 are written only in kana; these are studied by sound and meaning, the way the exam prints them.
-- **文法 Grammar:** 114 N3 grammar points, quizzed in the exam's own formats.
+**Try this branch locally.** From the repository root run `python3 -m http.server 8000`, then visit [localhost](http://localhost:8000/). Use a fresh browser profile to try the app with an empty history. To try your existing cards, export a JSON backup in More and restore a copy in the local profile. The published links below run their own versions.
 
 **Use it here (syncs progress to your Claude account):** https://claude.ai/artifact/4zcASpfem692NjoQduRPuD
 
 **Public copy (saves in the browser only):** https://lczanna.github.io/kanji_mnemonic/
+
+## A short study routine
+
+1. Open **Today → Short round** after an everyday cue, such as your first coffee. By default you get five cards. Reviews with the lowest estimated recall come first, followed by new lessons if there is room. A lesson includes a quiz. Each miss gets at most one extra try in a short round, then you can stop.
+2. **Try before revealing.** Say the answer, then reveal it and grade yourself. Reading and spelling choices start folded. Asking for choices during a free recall question, tapping a kanji hint or revealing a grammar translation counts as a miss. For a partially remembered word, mark which half you knew. The next check targets the missing skill.
+3. **Collect station stamps.** Tokyo unlocks after your first unassisted recall of a word or bare kanji on a later day. A card counts once towards the route, with further recognition for successful gaps of 7 and 30 days. Choices, repeats and practice drills earn no stamps. Time off keeps your collection intact.
+4. In **More → Study routine**, choose 3, 5 or 10 cards and a goal of 3–7 active days in the last seven. The default goal is five days. One review counts even on a difficult day. You can hide short rounds and stamps. The full Study plan stays available.
+5. Open **Stats** for difficult cards. Repair practice revisits the story, offers progressively smaller hints and leaves the due date alone. Two successful delayed checks retire a card from recovery. Lifetime misses stay in its history.
+
+## How to evaluate progress
+
+- **Stats** separates first delayed answers from recognition and repeats. Compare results for reading, meaning, listening and other skills. The 1-day, 6–8-day and 27–33-day groups measure time since the previous scheduled answer.
+- **Word recall after 30 days** measures time since the lesson. It counts a word once at its first full recall check on days 30–37. An optional spot check fills gaps without changing due dates. The rate divides successful words by the study time logged for tested words through that check. Check how many eligible words were tested before interpreting the result. The rate can be biased when coverage is low.
+- **More → Review scheduling** keeps FSRS 4.5 as the default and offers FSRS 6, a 45/90/180-day interval limit (default 180) and optional listening. Switching affects future answers. Existing review dates stay in place. One word keeps one schedule across skills.
+- **Compare models on my reviews** replays the same answers locally. Each card needs an initial logged grade before its later answers can be scored. The most recent 20% of eligible delayed answers are held out. With 150 earlier answers the app also fits three parameters controlling initial strength, growth and decay. Lower log loss means better predictions on that sample. Personal settings require explicit selection. Only studying over time can tell you whether the change improves learning speed.
+- The journal keeps up to **12,000 recent events**. Old card summaries cannot reconstruct which skills you recalled. New reports fill in as you study. Very heavy use or low device storage can shorten coverage. **More** exports the journal as CSV and includes it in full JSON backups. Daily snapshots focus on card progress and retain the current journal when restored. The Claude version uses private account documents for sync. Other versions use local browser storage.
+
+## Research behind the design
+
+[Spaced practice in second-language learning](https://doi.org/10.1111/lang.12479) supports separating practice across days. [Stepwise multiple choice](https://doi.org/10.1037/edu0000810) informed the hidden options. [Diminishing cues](https://doi.org/10.1007/s10936-026-10275-4) informed recovery practice. That study used English–Chinese pairs, so the effect on Japanese still needs testing.
+
+[Duolingo’s streak experiment](https://blog.duolingo.com/improving-the-streak/) measured return visits. [Research on interrupted streaks](https://www.insead.edu/faculty-research/publications/journal-articles/or-track-how-broken-streaks-affect-consumer) informed the flexible weekly target. A [gamification meta-analysis](https://doi.org/10.1007/s11423-023-10337-7) found a small average increase in intrinsic motivation. A [2026 vocabulary study](https://doi.org/10.1016/j.actpsy.2026.107416) found the extra engagement from badges and rankings faded. A [study of compulsive scrolling](https://doi.org/10.1145/3772318.3791716) explored how autoplay affects engagement. Short rounds have an explicit end. The route, thresholds and defaults are design choices to evaluate against actual return days and later recall.
 
 ## Build your own with Claude
 
@@ -35,15 +55,14 @@ Progress isn't in the repo: a copy starts from zero, with its own progress in yo
 - **Sound cast:** every on'yomi is played by one recurring character (ショウ = Showman, カン = Kangaroo). Voiced readings are that character's "muddy cousin": mud stands for ゛. The full list is in the app under More → Sound cast.
 - **Studying:**
   - New cards are learned, quizzed again a few cards later, then checked the next day.
-  - Reviews come in order of the lowest recall chance first (FSRS-4.5).
-  - Mature cards alternate between the bare kanji and exam-style word reading (e.g. read 学習).
-  - No interval runs past exam week.
+  - Review priority follows estimated recall. Bare kanji checks and exam-style word questions rotate through eligible examples.
+  - During the last 14 days the interval limit is 45 days and the target is at least 95%. Reviews keep their natural dates instead of accumulating in exam week.
 - **Triage:** one quick pass marks kanji you already know, so the daily plan only counts what's left.
-- **Words:** reviews alternate between 漢字読み (read the word aloud) and 表記 (pick the correct kanji spelling from same-sound look-alikes). Kana-only and above-N3 words are quizzed as 意味 (hear or see the kana, recall the meaning), with the kanji spelling shown on the back. Readings were checked against JMdict.
+- **Words** unlock as their component kanji pass a delayed check or are marked known. A word explicitly marked “Not yet” keeps its lesson. When a suitable example exists, the app reserves it for a later question in context. Words studied by sound are tested on meaning. Words studied in kanji can be tested on both reading and meaning.
 - **Grammar:** each point has a meaning, formation, nuance note and examples. Quizzes alternate between fill-in-the-blank （　） and ★ sentence ordering. The sentences were written for this deck and have not had a native-speaker review; report anything that sounds off.
 - **Audio:** ▶ buttons use the phone's built-in Japanese voice.
 - **Daily plan in minutes:** set your study time for weekdays and weekends (More → Settings; default 30 and 60). Each day, reviews come first and the remaining time is filled with new cards: grammar, then kanji, then words (always at least 30% of the room once words are unlocked). Weekends get proportionally more. The plan recalculates daily from what's left, learns your real speed per card, and Today shows whether each deck is ahead of or behind schedule.
-- **Memory hooks for words:** the 217 most useful words that you learn by sound (kanji above N3, or kana only) have a keyword-method hook: compounds reuse the sound cast (結婚 = Ketchup bottle + Conductor), native words an English sound-alike (準備 = June bees), and words built from N5 parts show how (どこか = どこ + か).
+- **Memory hooks for words:** many words that you learn by sound (kanji above N3, or kana only) have a keyword-method hook: compounds reuse the sound cast (結婚 = Ketchup bottle + Conductor), native words an English sound-alike (準備 = June bees), and words built from N5 parts show how (どこか = どこ + か).
 - **Most useful words first:** words are ranked by how often they appear in everyday Japanese; the top 1,200 are scheduled automatically, the rest only once those are all started. "Learn 5 more" adds a mix of kanji, words and grammar on top of the plan.
 - **Rounds:** long sessions pause every 50 answers so you can stop at a natural point.
 - **Exam plan:**
@@ -82,7 +101,9 @@ Progress isn't in the repo: a copy starts from zero, with its own progress in yo
 | `images/lookalikes/` | One picture per look-alike group (`tools/gen_images.py --groups`) |
 | `optimize_images.py` | Resizes generated images to 480×320 JPEG |
 
-Run locally: `python3 -m http.server`, then open http://localhost:8000. Opening `index.html` straight from disk won't load the deck.
+## Running the tests
+
+Run `node tests/regression.mjs` from the repository root with Node.js, Playwright, Chromium and Python 3 installed. The suite runs the scheduler checks from `tests/scheduler.cjs` and drives the real app with synthetic learner data and a simulated Claude account. Set `CHROMIUM_PATH` to override the browser executable. Install the optional Python package `wordfreq` to include the English memory-hook check.
 
 ## Sources
 
