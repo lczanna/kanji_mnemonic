@@ -3152,11 +3152,26 @@ function practiceItems(extra) {
 }
 // Listening: the exam-length dialogues and talks ("hard": real N3 length, fillers, changed plans) come first.
 const hardFirst = list => [...list.filter(x => x.hard), ...list.filter(x => !x.hard)];
-// Reading kinds taken in turn (short, medium, long, info, short, ...), so long texts come up from the start.
+// Reading texts come as a ladder: short notes and notices first, then medium passages, then the exam's long texts
+// (about 500 characters, four questions). A harder kind opens once the last answers on the one below it are mostly
+// right (5 or more done, 70% right among the latest 8), so a long text isn't handed to you before medium ones work.
+// Within what is open, the kinds take turns. "Extra exam practice" follows the same ladder.
+const READ_LADDER = [['short', 'info'], ['medium'], ['long']];
+function readKindsOpen() {
+  const kindOf = Object.fromEntries(EXAM.read.map(x => [x.id, x.kind])), open = [];
+  for (const kinds of READ_LADDER) {
+    open.push(...kinds);
+    const rs = Object.entries(appData.practice).filter(([id]) => kinds.includes(kindOf[id])).sort((a, b) => (a[1].d || '') < (b[1].d || '') ? 1 : -1).slice(0, 8);
+    if (rs.length < 5 || rs.filter(([, r]) => r.ok).length / rs.length < 0.7) break;
+  }
+  return open;
+}
 function mixKinds(list) {
+  const open = readKindsOpen();
   const by = {}; for (const x of list) (by[x.kind] = by[x.kind] || []).push(x);
-  const lanes = ['short', 'medium', 'long', 'info'].map(k => by[k] || []).concat(Object.keys(by).filter(k => !READ_PACE[k]).map(k => by[k]));
-  const out = []; for (let i = 0; out.length < list.length; i++) for (const l of lanes) if (l[i]) out.push(l[i]);
+  const lanes = ['short', 'medium', 'long', 'info'].filter(k => open.includes(k)).map(k => by[k] || []).concat(Object.keys(by).filter(k => !READ_PACE[k]).map(k => by[k]));
+  const n = lanes.reduce((a, l) => a + l.length, 0);
+  const out = []; for (let i = 0; out.length < n; i++) for (const l of lanes) if (l[i]) out.push(l[i]);
   return out;
 }
 // Accuracy over the last 20 items of a section, or null with fewer than 5.

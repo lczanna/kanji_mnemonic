@@ -33,6 +33,8 @@ const RailPath = (() => {
         <button id="${paused?'go-resume':'study-now'}" class="rail-cta">Study now <span aria-hidden="true">→</span></button>
         ${parked && !paused ? '<button class="rail-one" id="go-resume">Resume previous session</button>' :
           '<button class="rail-one" data-evening="night"><span aria-hidden="true">☾</span> Just one question</button>'}
+        ${paused ? '' : typeof grammarToSort === 'function' && grammarToSort().length ? `<button class="rail-one" id="go-gtriage">Sort ${grammarToSort().length} N4 grammar points you may know</button>`
+          : typeof wordsToSort === 'function' && wordsToSort().length ? `<button class="rail-one" id="go-wtriage">Sort ${wordsToSort().length} words you may know</button>` : ''}
       </div>
       <small id="sync-line" role="status">${syncMessage()}</small>
     </section>`;
@@ -87,23 +89,35 @@ const RailPath = (() => {
     }
     return NIGHT_SCENES.find(s=>s.id === it.id);
   }
-  function choose(pool,goal) {
+  function choose(pool,goal,slots = limit) {
     const picked = [];
     const take = row => {
-      if (!row || picked.includes(row) || picked.length >= limit) return;
+      if (!row || picked.includes(row) || picked.length >= slots) return;
       picked.push(row);
     };
-    // Open and close with something more familiar. Protect a slot for
-    // the oldest material, even when it no longer ranks as an easy win.
+    // Open with something familiar, for momentum. The rest are the cards
+    // closest to being forgotten: with a backlog, the easy ones can wait
+    // and these can't. (The pool is sorted most familiar first.)
     const easy = () => pool.find(r=>!picked.includes(r) && !needsRepair(r.c)) || pool.find(r=>!picked.includes(r));
-    const oldest = pool.slice().sort((a,b)=>a.c.due.localeCompare(b.c.due) || a.p-b.p);
     take(easy());
     const linked = pool.find(r=>r.key === 'v:'+goal?.word);
-    if (linked && !picked.includes(linked)) take(linked);
-    else take(pool.slice(Math.floor(pool.length/2)).find(r=>!picked.includes(r)));
-    take(oldest.find(r=>!picked.includes(r)));
-    while (picked.length < Math.min(pool.length,limit)) take(easy());
+    if (linked) take(linked);
+    for (let i = pool.length-1; i >= 0 && picked.length < slots; i--) take(pool[i]);
     return picked.map(r=>practiceCard(r.type,r.x));
+  }
+  // One new card in a trip, so a backlog of reviews never stops new
+  // learning: from the day's second trip, every other trip (the trips
+  // between get a verb-form question). Grammar, words and kanji take turns,
+  // each in its usual order (N4 grammar you sorted as "Not yet" first).
+  function lesson(serial) {
+    const limits = {kanji:'newPerDay',vocab:'vocabPerDay',grammar:'grammarPerDay'};
+    const order = [['grammar','vocab','kanji'],['vocab','kanji','grammar'],['kanji','vocab','grammar']][(serial>>1) % 3];
+    for (const type of order) {
+      if (Number(appData.settings[limits[type]]) === 0) continue;
+      const x = newQueueOf(type,1)[0];
+      if (x) return withParts([{type,x,mode:'learn'}])[0];
+    }
+    return null;
   }
   function start() {
     if (session || parked?.path || progressGate()) return;
@@ -116,7 +130,11 @@ const RailPath = (() => {
     const final = {type:'outing',mode:'play',...ending(pool)};
     const q = getQuestion(final);
     final.order = shuffle(q.choices.map((_,i)=>i));
-    const queue = choose(pool,q);
+    // The day's first trip is four reviews. Later trips swap the last review for one new card or a verb-form question, in turn.
+    const serial = trip(), later = !!appData.night.days[today()]?.trip;
+    const extra = !later || !pool.length ? null : serial % 2 ? lesson(serial) : (typeof conjItems === 'function' && conjItems(1)[0]) || null;
+    const queue = choose(pool,q,extra ? limit-1 : limit);
+    if (extra) queue.push(extra);
     if (!queue.length && !parked && !appData.night.days[today()]?.intro &&
         !Object.entries(appData.newByDay).some(([key,n])=>key.startsWith(today()) && n>0)) {
       // A fresh learner can still start. Introduce at most one lesson in
@@ -138,7 +156,7 @@ const RailPath = (() => {
     try { if (!readOtherTab()) return false; } catch { storageOk = false; }
     const {queue,i} = session, t = today();
     session.queue = queue.filter((item,j)=>{
-      if (j<i || item.type==='outing') return true;
+      if (j<i || item.type==='outing' || item.type==='conj') return true;
       const c = appData.cards[keyOf(item.type,item.x)];
       return item.mode==='learn' ? !c : c && c.due <= t && (!c.reps || c.lastReview !== t);
     });
@@ -167,6 +185,7 @@ const RailPath = (() => {
   }
   function draw(it) {
     if (it.type === 'outing') return drawScene(it);
+    if (it.type === 'conj') { const tags = [], {inner,bar} = conjScreen(it,tags); return frame(`<div class="rail-drill">${tags.join('')}${inner.front}</div>`,bar); }
     const {x,type} = it;
     if (it.mode === 'learn') {
       return frame(`<div class="eyebrow">One new card</div>${backFor(it)}`,learnBar);

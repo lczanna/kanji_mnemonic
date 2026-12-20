@@ -258,7 +258,7 @@ await test('exam conditions: no tap meanings until answered, long texts come up 
       after: /class="gl"/.test(after), firstKinds: mixKinds(EXAM.read).slice(0, 4).map(r => r.kind).join(' '), def: emptyData().settings.examMode };
   });
   yes(r.longs >= 8, 'long texts: ' + r.longs); eq(r.open, true, 'taps normally'); eq(r.strict, false, 'no taps under exam conditions');
-  eq(r.after, true, 'taps after answering'); eq(r.firstKinds, 'short medium long info', 'kinds in turn'); eq(r.def, false, 'off by default');
+  eq(r.after, true, 'taps after answering'); eq(r.firstKinds, 'short info short info', 'a beginner starts on the short kinds (the ladder)'); eq(r.def, false, 'off by default');
 });
 
 await test('underlined phrases ①②③ in reading texts: underlined with and without tap meanings, the number itself not', async () => {
@@ -272,7 +272,7 @@ await test('underlined phrases ①②③ in reading texts: underlined with and w
     d.innerHTML = x.text.split('\n').map(l => underHtml(l, underRanges(l, x.under))).join('');
     const plain = [...d.querySelectorAll('.ul')].map(e => e.textContent).join('');
     const want = x.under.join('');
-    return { tapped: tapped.replace(/[\u3040-\u309f]*(?=)/g, '') && tapped.includes(x.under[0].slice(-2)), plainOk: plain === want, circled: /[①②③]/.test(tapped + plain), first: EXAM.read.filter(r => r.kind === 'medium').length && mixKinds(hardFirst(EXAM.read)).find(r => r.kind === 'medium').hard };
+    return { tapped: tapped.replace(/[\u3040-\u309f]*(?=)/g, '') && tapped.includes(x.under[0].slice(-2)), plainOk: plain === want, circled: /[①②③]/.test(tapped + plain), first: EXAM.read.filter(r => r.kind === 'medium').length && hardFirst(EXAM.read).find(r => r.kind === 'medium').hard };
   });
   yes(r.tapped, 'underlined with tap meanings'); yes(r.plainOk, 'underlined without tap meanings');
   eq(r.circled, false, 'the circled number is not underlined'); eq(r.first, true, 'the exam-style texts come first');
@@ -1445,6 +1445,37 @@ await test('cancelling while sync is pending does not start a surprise round', a
   eq(p.errors.join(), '', 'page errors');
 });
 
+await test('Study now with a backlog: one easy card then the most-forgotten, and later trips add a new card or a verb-form question', async () => {
+  const cards = {};
+  const ws = vocab.filter(v => !v.vc && v.w.length > 1).slice(0, 40).map(v => 'v:' + v.w);
+  ws.forEach((k, i) => { cards[k] = { stability: 2 + i, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(20), due: daysAgo(5) }; });
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => { const rec = it => recall(appData.cards[keyOf(it.type, it.x)]);
+    const all = Object.values(appData.cards).map(recall).sort((a, b) => a - b);
+    $('study-now').click(); const q1 = session.queue.slice(); const first = { n: q1.length, types: q1.map(it => it.type + ':' + it.mode).join(), easy: rec(q1[0]) >= all[all.length - 2], hard: q1.slice(1, 4).filter(it => rec(it) <= all[4]).length };
+    session = null; appData.night.days[today()] = Object.assign(appData.night.days[today()] || {}, { trip: 1 });
+    $('study-now').click(); const second = session.queue.map(it => it.type === 'conj' ? 'conj' : it.mode).join(); session = null;
+    appData.night.days[today()].trip = 2;
+    $('study-now').click(); const third = session.queue.map(it => it.type === 'conj' ? 'conj' : it.mode).join(); session = null;
+    return { first, second, third, cards: Object.keys(appData.cards).length }; });
+  eq(r.first.types, 'vocab:quiz,vocab:quiz,vocab:quiz,vocab:quiz,outing:play', 'first trip of the day: four reviews and a game');
+  eq(r.first.easy, true, 'opens with a familiar card'); yes(r.first.hard >= 2, 'the rest are the most-forgotten: ' + r.first.hard);
+  eq(r.second, 'quiz,quiz,quiz,learn,play', 'second trip brings one new card'); eq(r.third, 'quiz,quiz,quiz,conj,play', 'the next one a verb-form question');
+  eq(r.cards, 40, 'nothing changed until answered');
+});
+
+await test('reading practice is a ladder: long texts wait until medium passages mostly go right', async () => {
+  const exam = JSON.parse(fs.readFileSync(ROOT + 'exam.json', 'utf8')), ids = k => exam.read.filter(x => x.kind === k).map(x => x.id);
+  const practice = {}; ids('short').slice(0, 6).forEach(id => { practice[id] = { d: daysAgo(3), ok: true }; });
+  ids('medium').slice(0, 5).forEach((id, i) => { practice[id] = { d: daysAgo(2), ok: i < 3 }; });
+  const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {}, practice });
+  const r = await p.evaluate(() => { const a = readKindsOpen().join(), k1 = [...new Set(mixKinds(EXAM.read).map(x => x.kind))].sort().join();
+    for (const [id, x] of Object.entries(appData.practice)) x.ok = true;
+    return { a, k1, b: readKindsOpen().join() }; });
+  eq(r.a, 'short,info,medium', 'medium at 60%: long stays closed'); eq(r.k1, 'info,medium,short', 'no long text offered');
+  eq(r.b, 'short,info,medium,long', 'opens once medium goes well');
+});
+
 await test('Today offers one short path, one ungraded question and More on a small phone', async () => {
   const p = await page({cloud:false});
   await p.setViewportSize({width:320,height:568});
@@ -1454,7 +1485,7 @@ await test('Today offers one short path, one ungraded question and More on a sma
       /exam|overdue|catch up|waiting|streak|days left/i.test($('app').innerText),
       document.documentElement.scrollWidth, $('study-now').getBoundingClientRect().bottom <= innerHeight];
   });
-  eq(r.join(),'3,true,true,false,320,true','simple landing page');
+  eq(r.join(),'4,true,true,false,320,true','simple landing page (Study now, one question, More, and one sort link while there is something to sort)');
   await p.click('[data-evening="night"]');
   await p.click('[data-pick="0"]');
   await p.click('#night-close');
