@@ -109,7 +109,7 @@
 .rally-pin, .rally-row { cursor:pointer; }
 .rally-pin::after { content:''; position:absolute; inset:-9px; }
 #rally-detail { position:absolute; left:8px; right:8px; bottom:54px; z-index:3; }
-.rally-card { position:relative; display:flex; gap:12px; align-items:flex-start; background:var(--card, #fff); color:var(--ink); border-radius:14px; padding:12px 14px; box-shadow:0 6px 24px rgba(0,0,0,.45); text-align:left; }
+.rally-card { position:relative; display:flex; gap:12px; align-items:flex-start; background:var(--surface); color:var(--ink); border-radius:14px; padding:12px 14px; box-shadow:0 6px 24px rgba(0,0,0,.45); text-align:left; }
 .rally-card .rally-stamp { width:92px; height:92px; } .rally-card h3 { margin:0 0 4px; font-size:19px; } .rally-card p { margin:4px 0; font-size:14px; }
 .rally-card small { color:var(--muted); text-transform:uppercase; letter-spacing:.6px; font-size:11px; }
 .rally-card > div { flex:1; min-width:0; }

@@ -268,7 +268,7 @@ const RailPath = (() => {
       `<div class="eyebrow">${({image:'Picture quiz',sign:'In transit',office:'At work',nursery:'Nursery note',daily:'Around town',kanji:'Inside a kanji',own:'Your words in a sentence'})[q.kind]}</div>`;
     frame(`${head}${q.art ? `<div class="eve-art">${q.art}</div>` : `<p class="rail-ja" lang="ja">${q.tap ? glossHtml(q.ja) : jaHtml(q.ja)}</p>`}
       <h2>${esc(q.ask)}</h2>
-      <div class="rail-choices">${it.order.map((idx,i)=>`<button data-outing="${i}" ${q.jp?'lang="ja"':''}>${esc(q.choices[idx])}</button>`).join('')}</div>`,'');
+      <div class="rail-choices">${it.order.map((idx,i)=>`<button data-outing="${i}" ${q.jp?'lang="ja"':''}>${Evening.choiceHtml(q,q.choices[idx])}</button>`).join('')}</div>`,'');
   }
   function answer(i) {
     const it = session?.queue[session.i];
