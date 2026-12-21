@@ -54,7 +54,7 @@ const Rally = (() => {
       <span class="rail-track"><i style="width:${pct}%"></i></span></button>`;
   }
   function won(list) {
-    return list.map(s => `<div class="rally-won">${img(s, 'thunk')}<h2><span lang="ja">${esc(s.jp)}</span> ${esc(s.en)} stamp earned</h2><p class="rally-post" lang="ja">${esc(s.ja)}</p><p class="muted">${esc(s.note)}</p></div>`).join('');
+    return list.map(s => `<div class="rally-won">${img(s, 'thunk')}<h2><span lang="ja">${esc(s.jp)}</span> ${esc(s.en)} stamp earned</h2><p class="rally-post" lang="ja">${jaHtml(s.ja)}</p><p class="muted">${esc(s.note)}</p></div>`).join('');
   }
   // One place: the stamp, what it is for, how far along you are, and its postcard line (kept sealed until earned).
   function detail(id) {
@@ -67,7 +67,7 @@ const Rally = (() => {
       ${img(s, got ? 'thunk' : '')}
       <div><small>${tier}</small><h3><span lang="ja">${esc(s.jp)}</span> ${esc(s.en)}</h3>
       ${got ? `<p><b>Earned ${esc(appData.rally[s.id])}</b> for ${s.need.toLocaleString()} ${esc(s.what)}.</p>
-          <p class="rally-post" lang="ja">${esc(s.ja)} ${typeof sayBtn === 'function' ? sayBtn(s.ja) : ''}</p><p class="muted">${esc(s.note)}</p>`
+          <p class="rally-post" lang="ja">${jaHtml(s.ja)} ${typeof sayBtn === 'function' ? sayBtn(s.ja) : ''}</p><p class="muted">${esc(s.note)}</p>`
         : `<p>${waiting ? '<b>Ready!</b> Finish a trip to collect it.' : `<b>${left.toLocaleString()} to go</b> · ${h.toLocaleString()} / ${s.need.toLocaleString()} ${esc(s.what)}${pace ? ` · about ${pace} day${pace === 1 ? '' : 's'} at your daily goal` : ''}`}</p>
           <span class="rail-track"><i style="width:${h / s.need * 100}%"></i></span>
           <p class="muted">🔒 A postcard from ${esc(s.en)} is sealed inside.</p>`}</div></div>`;
