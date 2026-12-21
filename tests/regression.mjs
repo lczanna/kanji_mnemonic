@@ -1223,7 +1223,8 @@ await test('discovery needs an answer to advance, supports swipe and quiet audio
     const all = ['office','nursery','daily','kanji','image','pairs','audio','sign'].every(kind => {
       switchTo(kind); return dlg.querySelectorAll('.eve-progress i').length === 5;
     });
-    const item = NIGHT_SCENES.find(q=>q.ja === dlg.querySelector('.eve-ja').textContent);
+    const shown = dlg.querySelector('.eve-ja').cloneNode(true); shown.querySelectorAll('rt').forEach(x=>x.remove());   // without the furigana
+    const item = NIGHT_SCENES.find(q=>q.ja === shown.textContent);
     const choose = i => [...dlg.querySelectorAll('[data-pick]')].find(b=>b.lastChild.textContent===item.choices[i]).click();
     choose(0);
     const before = Object.keys(appData.night.found).length;
@@ -1518,6 +1519,19 @@ await test('stamp rally: stamps are collected at the end of a trip, kept for goo
   eq(r.won, 'tokyo,yokohama', 'past work earns the first stamps'); eq(r.again, 0, 'not earned twice');
   eq(r.kept, 'kyoto,tokyo,yokohama', 'kept when the numbers drop, and merged with another device'); eq(r.tokyo, '2025-01-01', 'earliest date wins');
   eq(r.pins, rally.length, 'every place on the map'); eq(r.got, 3, 'earned ones lit'); eq(r.zoom, 'rally-canvas z1', 'zooms in');
+});
+
+await test('scenes, mysteries and postcards show hiragana over kanji you have not learned (故障 studied by sound is not left in bare kanji)', async () => {
+  const ruby = JSON.parse(fs.readFileSync(ROOT + 'data/ruby.json', 'utf8'));
+  const src = ['scenes', 'mysteries', 'postcards'].map(f => fs.readFileSync(ROOT + 'evening/' + f + '.js', 'utf8')).join('');
+  const all = [...src.matchAll(/\bja:\s*'((?:[^'\\]|\\.)*)'/g)].map(m => m[1]).filter(t => /[\u4e00-\u9fff]/.test(t));
+  eq(all.filter(t => !ruby[t]).join(' | '), '', 'sentences without readings (run tools/scene_ruby.py)');
+  const cards = { '中': { stability: 40, difficulty: 5, reps: 5, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-30) }, 'v:故障': { stability: 5, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(3), due: daysAgo(0) } };
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  await p.waitForFunction(() => Object.keys(RUBY).length > 100);
+  const r = await p.evaluate(() => { const q = NIGHT_SCENES.find(s => s.word === '故障'); const h = jaHtml(q.ja);
+    return { word: h.includes('<ruby>故障<rt>こしょう</rt></ruby>'), known: !/<ruby>中/.test(h) }; });
+  eq(r.word, true, '故障 gets its reading'); eq(r.known, true, 'a kanji you know well stays bare');
 });
 
 await test('Today offers one short path, one ungraded question and More on a small phone', async () => {

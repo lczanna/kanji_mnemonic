@@ -234,12 +234,12 @@ const Evening = (() => {
         ${story ? `<div class="eve-label">Café Tsuki · Case ${NIGHT_STORIES.indexOf(story)+1}</div>
           <h2>${esc(story.title)}</h2><p>${esc(story.intro)}</p>
           ${index ? `<details class="eve-previous"><summary>Earlier clues</summary>
-              ${queue.slice(0,index).map(x => `<p lang="ja">${esc(x.ja)}</p><small>${esc(x.note)}</small>`).join('')}</details>` : ''}`
+              ${queue.slice(0,index).map(x => `<p lang="ja">${jaHtml(x.ja)}</p><small>${esc(x.note)}</small>`).join('')}</details>` : ''}`
           : `<div class="eve-label">${esc(labels[q.kind])}</div>`}
         ${q.art ? `<div class="eve-art" role="img" aria-label="Picture for this question">${q.art}</div>` : ''}
         ${q.sound ? `<div class="eve-sound"><button data-eve="play">▶ &nbsp; Listen</button>
           <button data-eve="text">Read instead</button></div>` : ''}
-        ${q.ja ? `<div class="eve-ja${q.kind === 'warm' ? ' eve-big' : ''}" lang="ja">${esc(q.ja)}</div>` : ''}
+        ${q.ja ? `<div class="eve-ja${q.kind === 'warm' ? ' eve-big' : ''}" lang="ja">${jaHtml(q.ja)}</div>` : ''}
         ${story ? `<h3>${esc(q.ask)}</h3>` : `<h2>${esc(q.ask)}</h2>`}
         <div class="eve-choices${q.jp ? ' eve-jp' : ''}">
          ${game.order.map((orig,i) => `<button data-pick="${i}" ${q.jp ? 'lang="ja"' : ''}><span>${i+1}</span>${esc(q.choices[orig])}</button>`).join('')}
@@ -364,7 +364,7 @@ const Evening = (() => {
       </details>
       ${cases.length ? `<details><summary>Closed cases · ${cases.length}</summary>
         ${cases.map(c => `<details class="eve-previous"><summary>${esc(c.title)}</summary><p>${esc(c.intro)}</p>
-          ${c.clues.map(q => `<p lang="ja">${esc(q.ja)}</p><small>${esc(q.note)}</small>`).join('')}
+          ${c.clues.map(q => `<p lang="ja">${jaHtml(q.ja)}</p><small>${esc(q.note)}</small>`).join('')}
           <p>${esc(c.ending)}</p></details>`).join('')}</details>` : ''}
     </section>`;
   }
@@ -388,7 +388,7 @@ const Evening = (() => {
         ${i < 0 ? `<p>Recall one word or bare kanji on a later day without help in Study to unlock the first entry.</p>` :
           `<p>${esc(town.landmark)} · ${esc(town.fact)}</p>
           <div class="eve-terms">${term(town.food,town.reading,town.gloss)}${term(town.word,town.kana,town.meaning)}</div>
-          <div class="eve-diary"><b lang="ja">${esc(town.ja)}</b>
+          <div class="eve-diary"><b lang="ja">${jaHtml(town.ja)}</b>
             ${i < 3 ? translation : `<details><summary>Translation</summary>${translation}</details>`}</div>
           <label for="eve-note">${i < 5 ? 'My travel note' : '旅の記録 · My note'}</label>
           <textarea maxlength="200" id="eve-note" rows="2">${esc(notes[i]?.text || '')}</textarea>

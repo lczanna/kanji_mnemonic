@@ -1401,6 +1401,13 @@ function kanjiReady(ch) { return learnedKanji(appData.cards[ch]); }
 // A word first taught by sound because one kanji wasn't in the deck (案内 before 案 was added, "fa") is shown in
 // kanji as soon as you've studied all its kanji (each has a card); until then it stays in kana.
 function vform(v) { return v.f === 'mixed' && v.fa && (v.k || []).every(ch => appData.cards[ch]) ? 'kanji' : v.f || 'kanji'; }
+// A word you study by sound because one of its kanji is above N3 (故障) is still printed in kanji in real texts, and
+// often on the exam with the reading on top. So its card shows the kanji with hiragana over every kanji you don't know
+// well, exactly like that: you learn the sound and meaning, and your eye gets used to the written word.
+// Words Japanese normally writes in kana (たくさん) stay in kana.
+function soundFront(v) {
+  return v.f === 'mixed' && /[㐀-鿿]/.test(v.w) && !KANA_STAY.has(v.w) ? furiHtml(v.w, kata2hira(v.r)) : esc(v.r);
+}
 function unlocked(type, x) { return type !== 'vocab' || (x.k || []).every(kanjiReady); }
 function unseenOf(type) { return deckOf(type).filter(x => !appData.cards[keyOf(type, x)]); }
 function unseen() { return unseenOf('kanji'); }
@@ -1908,6 +1915,9 @@ function sayText(w, r) {
 const kanjiKnown = ch => ['good', 'mastered'].includes(statusKey(ch));   // studied, and not still learning or often missed
 const hasUnknownKanji = t => [...t].some(c => c !== '々' && isKanji(c) && !kanjiKnown(c));
 const rubyHtml = (k, r) => `<ruby>${esc(k)}<rt>${esc(r)}</rt></ruby>`;
+// Sentences of the scenes, mysteries, journal and postcards (data/ruby.json, tools/scene_ruby.py): the same furigana rule.
+let RUBY = {};
+const jaHtml = text => RUBY[text] ? rubyRuns(text, RUBY[text]) : esc(text);
 // Runs of kanji in a text with their readings ([[start, length, reading]], tools/order_ruby.py).
 function rubyRuns(text, runs) {
   let html = '', pos = 0;
@@ -2883,9 +2893,21 @@ function moreHtml() {
   return `
   <div class="stack">
     ${routeLab ? `<h2>More</h2>
+      ${typeof Rally === 'object' && Rally.stamps.length ? `<div class="section-label">Your journey</div>
+      <button class="btn" id="go-rally"><span class="label"><b>Stamp map</b><small>${Rally.count()} of ${Rally.stamps.length} stamps${Rally.next() ? ` · next: ${esc(Rally.next().s.en)}, ${Rally.next().left.toLocaleString()} to go` : ''}</small></span><span aria-hidden="true">→</span></button>` : ''}
+      <div class="section-label">Practice</div>
+      ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b>Verb forms</b><small>20 questions: which form fits, passive, causative, conditionals</small></span><span aria-hidden="true">→</span></button>` : ''}
+      ${grammarToSort().length ? `<button class="btn" id="go-gtriage"><span class="label"><b>Sort N4 grammar</b><small>${grammarToSort().length} points you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
+      ${wordsToSort().length ? `<button class="btn" id="go-wtriage"><span class="label"><b>Sort words</b><small>${wordsToSort().length} words you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
+      <button class="btn" id="path-planner"><span class="label"><b>Exam practice</b>
+        <small>Reading, listening, timed practice tests and the full study plan</small></span><span aria-hidden="true">→</span></button>
+      <div class="section-label">Extras</div>
       ${nightLab.home()}
-      <button class="btn" id="path-planner"><span class="label"><b>Exam planner &amp; drills</b>
-        <small>Full sessions, short rounds and practice tests</small></span><span aria-hidden="true">→</span></button>` : ''}
+      <div class="section-label">Settings</div>` : ''}
+    <details class="rail-settings"><summary>Daily goal and reviews</summary>
+      ${journeySettings()}
+      ${schedulerSettings()}
+    </details>
     <details class="rail-settings"><summary>Exam settings</summary><div class="stack">
     ${EXAM.qr.length ? mockFormHtml(false) : ''}
     <div class="panel stack">
@@ -2914,10 +2936,8 @@ function moreHtml() {
     </div>
     </div></details>
     ${nightLab ? `<details class="rail-settings"><summary>Evening shortcuts</summary>${nightLab.settings()}</details>` : ''}
-    <details class="rail-settings"><summary>Review settings</summary>
-      ${journeySettings()}
-      ${schedulerSettings()}
-    </details>
+    <div class="section-label">Data</div>
+    <details class="rail-settings"><summary>Backup and downloads</summary><div class="stack">
     <div class="panel stack">
       <div><h3>Your data</h3><p class="muted" style="margin:4px 0 0;font-size:13px" id="sync-line">${esc(syncText())}</p></div>
       <div class="row-wrap">
@@ -2941,16 +2961,21 @@ function moreHtml() {
       <div class="row-wrap">${snapshots().map((x, i) => `<button class="small-btn" data-snap="${i}">Restore ${esc(x.date)} · ${x.cards} cards</button>`).join('')}</div>` : ''}
       <div id="b-msg" class="muted" style="font-size:13px" aria-live="polite"></div>
     </div>
+    </div></details>
+    <details class="rail-settings"><summary>Sound cast (the characters in the stories)</summary>
     <div class="panel stack">
       <div><h3>Sound cast</h3><p class="muted" style="margin:4px 0 0;font-size:13px">${esc(CAST_NOTE)}</p></div>
       <div class="cast">${Object.entries(CAST).sort((a, b) => a[0].localeCompare(b[0], 'ja')).map(([r, c]) => `<div><b lang="ja">${esc(r)}</b> ${esc(c.emoji || '')} ${esc(c.hook)}</div>`).join('')}</div>
     </div>
+    </details>
+    <details class="rail-settings" ${confirmingReset ? 'open' : ''}><summary>Reset</summary>
     <div class="panel stack">
       <h3>Reset</h3>
       ${confirmingReset ? `<div class="confirm"><b>Erase all progress on this device?</b><span class="muted" style="font-size:13px">This cannot be undone. Copy a backup first if you might want it back.</span>
         <div class="row-wrap"><button class="small-btn danger" id="r-yes">Erase everything</button><button class="small-btn" id="r-no">Keep my progress</button></div></div>`
       : `<div><button class="small-btn danger" id="r-ask">Reset all progress…</button></div>`}
     </div>
+    </details>
     <p class="muted" style="font-size:12px">Look-alike stroke drawings: KanjiVG © Ulrich Apel, CC BY-SA 3.0. Example sentences: Tanaka Corpus, CC BY. Dictionary: JMdict (EDRDG).<br>Built by lczanna · <a href="https://github.com/lczanna/kanji_mnemonic" target="_blank" rel="noopener">source, and how to build your own with Claude</a>.</p>
   </div>`;
 }
@@ -4624,7 +4649,7 @@ function vocabScreen(it, tags) {
   if (it.task === 'meaning') {
     tags.push('<span class="tag">意味 · WHAT DOES IT MEAN?</span>');
     if (session.revealed) speak(sayText(v.w, v.r));
-    const front = session.revealed ? '' : `<div class="word-front kana" lang="ja" style="${kanaSize(v.r)}">${esc(v.r)}</div><div class="prompt">Say what it means, then tap to check. ${sayBtn(sayText(v.w, v.r), 'Play ' + v.r)}</div>${soundTwins(v).length ? `<div class="prompt muted" lang="ja">not ${soundTwins(v).map(o => esc(o.w)).join(' · ')}</div>` : ''}`;
+    const front = session.revealed ? '' : `<div class="word-front kana" lang="ja" style="${kanaSize(v.r)}">${soundFront(v)}</div><div class="prompt">Say what it means, then tap to check. ${sayBtn(sayText(v.w, v.r), 'Play ' + v.r)}</div>${soundTwins(v).length ? `<div class="prompt muted" lang="ja">not ${soundTwins(v).map(o => esc(o.w)).join(' · ')}</div>` : ''}`;
     return { inner: { front, back: session.revealed ? vocabBackHtml(v) : '' },
       bar: session.revealed ? gradeBar(it) : `<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>` };
   }
@@ -5284,6 +5309,7 @@ Promise.all([getJson('kanji.json'), getJson('vocab.json', true), getJson('gramma
   initSync();        // first, so a session restored below waits for your progress
   restoreSession(forcePark);
   nightLab?.ready();
+  getJson('data/ruby.json', true).then(x => { if (x && !Array.isArray(x)) RUBY = x; });
   getJson('data/rally.json', true).then(x => { if (typeof Rally === 'object') { Rally.load(x); if (!session && view === 'today') render(); } });
   getJson('speech/index.json', true).then(x => { if (x && !Array.isArray(x)) REC = x; });
   // Exam practice (listening, reading, extra word questions) loads in the background.

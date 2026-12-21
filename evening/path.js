@@ -254,7 +254,7 @@ const RailPath = (() => {
       <b>${esc(gloss)}</b></div>${hookFor(it)}
       <details><summary>See the full card</summary>${backFor(it)}</details>`;
     frame(`<div class="eyebrow">${({vocab:'Word',kanji:'Kanji',part:'Component',grammar:'Grammar'})[type]}</div>
-      <div class="rail-glyph" lang="ja" style="--letters:${Math.min(9,[...front].length)}">${esc(front)}</div>
+      <div class="rail-glyph" lang="ja" style="--letters:${Math.min(9,[...front].length)}">${word && it.task !== 'read' ? soundFront(x) : esc(front)}</div>
       ${shown ? answer : `<p>${ask}</p>`}`,
       shown ? `<div class="row two"><button class="ans skip" data-g="1">Missed it</button>
           <button class="ans good" data-g="3">Got it</button></div>` :
@@ -266,7 +266,7 @@ const RailPath = (() => {
     const head = q.story ? `<div class="eyebrow">Clue ${it.index+1} of 3</div><h2>${esc(q.story.title)}</h2>
       <p>${esc(q.story.intro)}</p>${it.index ? `<details><summary>Earlier clues</summary>${q.story.clues.slice(0,it.index).map(c=>`<p>${esc(c.note)}</p>`).join('')}</details>` : ''}` :
       `<div class="eyebrow">${({image:'Picture quiz',sign:'In transit',office:'At work',nursery:'Nursery note',daily:'Around town',kanji:'Inside a kanji',own:'Your words in a sentence'})[q.kind]}</div>`;
-    frame(`${head}${q.art ? `<div class="eve-art">${q.art}</div>` : `<p class="rail-ja" lang="ja">${q.tap ? glossHtml(q.ja) : esc(q.ja)}</p>`}
+    frame(`${head}${q.art ? `<div class="eve-art">${q.art}</div>` : `<p class="rail-ja" lang="ja">${q.tap ? glossHtml(q.ja) : jaHtml(q.ja)}</p>`}
       <h2>${esc(q.ask)}</h2>
       <div class="rail-choices">${it.order.map((idx,i)=>`<button data-outing="${i}" ${q.jp?'lang="ja"':''}>${esc(q.choices[idx])}</button>`).join('')}</div>`,'');
   }
