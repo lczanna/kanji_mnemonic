@@ -99,9 +99,14 @@ const Evening = (() => {
     魚:'魚 began as a drawing of a fish. Picture it upright, with the tail at the bottom.',
     鳥:'鳥 began as a drawing of a bird. Look for the bird’s head at the top.'
   };
+  // Readings of the picture quiz's words, so each choice can carry hiragana over kanji you don't know well yet.
+  const WORD_READ = { 雪:'ゆき', 雨:'あめ', 犬:'いぬ', 馬:'うま', 花:'はな', 城:'しろ', 駅:'えき', 車:'くるま', 自動車:'じどうしゃ', 靴:'くつ', 袋:'ふくろ',
+    電話:'でんわ', 切符:'きっぷ', 新聞:'しんぶん', 指輪:'ゆびわ', 鍵:'かぎ', 箱:'はこ', 万年筆:'まんねんひつ', 切手:'きって', 帽子:'ぼうし' };
+  const readOf = w => WORD_READ[w] || NIGHT_PICTURES.find(p => p.word === w)?.reading || '';
+  const choiceHtml = (q, c) => q.rd && q.rd[c] ? furiHtml(c, q.rd[c]) : esc(c);
   function imageQuiz(p) {
     return { id:'@image', kind:'image', art:p.art, ask:'Which word matches the picture?',
-      choices:[p.word,...p.wrong], jp:true, note:`${p.word}（${p.reading}） · ${p.gloss} ${origins[p.word] || ''}`.trim() };
+      choices:[p.word,...p.wrong], rd:Object.fromEntries([p.word,...p.wrong].map(w => [w, readOf(w)])), jp:true, note:`${p.word}（${p.reading}） · ${p.gloss} ${origins[p.word] || ''}`.trim() };
   }
   function pairQuiz(g) {
     const ks = g.kanji.filter(k => BY_KANJI[k] && g.tips?.[k]);
@@ -242,7 +247,7 @@ const Evening = (() => {
         ${q.ja ? `<div class="eve-ja${q.kind === 'warm' ? ' eve-big' : ''}" lang="ja">${jaHtml(q.ja)}</div>` : ''}
         ${story ? `<h3>${esc(q.ask)}</h3>` : `<h2>${esc(q.ask)}</h2>`}
         <div class="eve-choices${q.jp ? ' eve-jp' : ''}">
-         ${game.order.map((orig,i) => `<button data-pick="${i}" ${q.jp ? 'lang="ja"' : ''}><span>${i+1}</span>${esc(q.choices[orig])}</button>`).join('')}
+         ${game.order.map((orig,i) => `<button data-pick="${i}" ${q.jp ? 'lang="ja"' : ''}><span>${i+1}</span>${choiceHtml(q, q.choices[orig])}</button>`).join('')}
         </div>
         <div id="eve-feedback" aria-live="polite"></div>
       </article>
@@ -506,7 +511,7 @@ const Evening = (() => {
     if (dx > 64 && dx > 1.5*dy) next();
   }, { passive:true });
   function cancelPending() { pending = ''; pendingAuto = false; }
-  return { boot, ready, cancelPending, scenes, imageQuiz, caseState, record, home, settings, souvenir, open, isOpen:() => dialog.open };
+  return { boot, ready, cancelPending, scenes, imageQuiz, choiceHtml, caseState, record, home, settings, souvenir, open, isOpen:() => dialog.open };
 })();
 
 // Optional self-report. Blank deletes an entry, zero is a measured day.
