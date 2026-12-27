@@ -63,6 +63,7 @@ async function page(opts = {}, local) {
 }
 let testNo = 0;
 async function test(name, fn) {
+  if (process.env.ONLY && !name.includes(process.env.ONLY)) return;   // ONLY="part of a name" runs just those
   if (testNo++ % SHARDS !== SHARD - 1) return;
   try { await fn(); console.log('ok  ', name); }
   catch (e) { failed++; console.log('FAIL', name, '\n     ', e.message.slice(0, 430)); }
@@ -1672,6 +1673,7 @@ await test('paused trip keeps the right clue and review position after reload', 
   });
   await p.click('#study-now');
   await p.click('#a-reveal');
+  await p.waitForTimeout(500);   // a tap within a moment of the reveal is ignored
   await p.click('[data-g="3"]');
   await p.click('#s-close');
   await p.reload();
@@ -1774,6 +1776,7 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (q('[data-check]')) { (q(`[data-check="${good ? 0 : 1}"]:not(:disabled)`) || q('[data-check="0"]')).click(); continue; }
     if (it.type === 'story' && q('[data-path]')) { q('[data-path="1"]').click(); continue; }
     if (it.task === 'order' && !session.revealed) { q('[data-chunk]').click(); continue; }
+    if (q('#show-choices')) { q('#show-choices').click(); continue; } if (it.task === 'fill' && !session.revealed) { q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click(); continue; }
     if (it.type === 'exam' && !session.revealed) { const qi = it.x.questions ? it.x.questions.findIndex((_, i) => it.answers[i] == null) : 0; q(`[data-eopt^="${qi}:"]`).click(); continue; }
     if (it.type === 'conj' && !session.revealed) { q('[data-copt]').click(); continue; }
     const b = ['#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
@@ -1974,9 +1977,80 @@ await test('a guess waits for its scene, the box after a boss holds a surprise, 
   eq(bad.join(' / '), '', 'content'); eq(p.errors.join(), '', 'browser errors');
 });
 
+await test('exam practice in a session: dialogues and texts take turns, long texts wait for the weekend, a late file still gives its question', async () => {
+  const p = await legPage();
+  const r = await p.evaluate(() => { const kinds = [], long = [];
+    for (let n = 0; n < 30; n++) { const it = Quest.practice(n), k = EXAM.dlg.includes(it.x) ? 'dlg' : EXAM.qr.includes(it.x) ? 'qr' : 'read'; kinds.push(k); if (it.x.kind === 'long') long.push(it.x.id); appData.practice[it.x.id] = { d: today(), ok: 1, n: 1 }; }
+    const count = k => kinds.filter(x => x === k).length, weekend = isWeekend(today());
+    const exam = EXAM; EXAM = { qr: [], dlg: [], read: [], vocab: {} }; Quest.start(); const before = session.queue.some(it => it.type === 'exam'); EXAM = exam; Quest.examReady(); Quest.examReady();
+    const at = session.queue.findIndex(it => it.type === 'exam'), n = session.queue.filter(it => it.type === 'exam').length;
+    return { d: count('dlg'), t: count('read'), q: count('qr'), first: kinds.slice(0, 3).join(), long: weekend ? 0 : long.length, before, n, ok: at > 0 && session.queue[at + 1].type === 'boss' }; });
+  eq([r.d, r.t, r.q].join(), '15,10,5', 'half dialogues, a third texts'); eq(r.first, 'dlg,read,dlg', 'the first day has both'); eq(r.long, 0, 'no long text on a weekday');
+  eq(r.before, false, 'no question without the file'); eq(r.n, 1, 'one question once it is there'); yes(r.ok, 'before the boss'); eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('new cards get their first check before anything else, and fewer new ones come while many wait', async () => {
+  const p = await legPage();
+  const r = await p.evaluate(() => { const learn = (x, d) => appData.cards[x.kanji] = { stability: 2, difficulty: 5, reps: 1, lapses: 0, lastReview: addDays(today(), d), due: addDays(today(), d + 1) };
+    const two = DECK.slice(60, 62); two.forEach(x => learn(x, -1)); let q = Quest.build(RailPath.duePool(), 0); const has = x => q.some(it => it.x === x && it.mode === 'quiz'), first = two.every(has), few = q.filter(it => it.mode === 'learn' && it.type !== 'part').length;
+    DECK.slice(62, 80).forEach(x => learn(x, -2)); q = Quest.build(RailPath.duePool(), 0); return { first, few, checks: q.filter(it => it.type === 'kanji' && it.mode === 'quiz' && appData.cards[it.x.kanji].reps === 1).length, less: q.filter(it => it.mode === 'learn' && it.type !== 'part').length }; });
+  yes(r.first, 'yesterday’s kanji are asked today'); yes(r.checks >= 5, 'five checks when many wait: ' + r.checks); yes(r.few > r.less && r.less <= 3, `fewer new cards: ${r.few} then ${r.less}`); eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('a second tap right after the answer opens is ignored, and the last answer can be undone', async () => {
+  const p = await legPage();
+  await p.evaluate(() => { const v = VOCAB.filter(v => appData.cards['v:' + v.w]?.reps === 3).slice(0, 3); window.K = v.map(x => 'v:' + x.w); K.forEach(k => { appData.cards[k].due = today(); }); session = { queue: v.map(x => ({ type: 'vocab', x, task: 'read', mode: 'quiz' })), i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); });
+  const state = () => p.evaluate(() => JSON.stringify([appData.cards[K[0]], appData.history, appData.historyOk, appData.calib, appData.stats, appData.events.length, session.i, session.done]));
+  const before = await state(); await p.click('#a-reveal'); await p.click('[data-g="3"]'); eq(await state(), before, 'the slip grades nothing');
+  await p.waitForTimeout(480); await p.click('[data-g="3"]'); yes(await state() !== before, 'a real tap does');
+  await p.click('#path-undo', { timeout: 3000 }); eq(await state(), before, 'everything as before'); yes(await p.isVisible('[data-g="1"]'), 'the same card, open'); await p.waitForTimeout(480);
+  await p.click('[data-g="1"]'); const c = await p.evaluate(() => [appData.cards[K[0]].reps, appData.cards[K[0]].lapses, appData.history[today()], session.i, !!document.querySelector('#path-undo')].join()); eq(c, '4,6,1,1,true', 'graded once');
+  await p.click('#a-reveal'); await p.waitForTimeout(480); await p.click('#only-reading'); await p.click('#path-undo'); await p.waitForTimeout(480); await p.click('[data-g="3"]'); eq(await p.evaluate(() => appData.cards[K[1]].lapses), 0, 'undo forgets "only knew the reading" too');
+  eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('a session paused before midnight goes on the next day, without the cards that are no longer due', async () => {
+  const p = await legPage(); await p.waitForFunction(() => typeof EXAMPLES === 'object');
+  const r = await p.evaluate(() => { Quest.start(); session.i = 2; closeSheet(); const s = JSON.parse(localStorage.getItem('kanji_srs_session')); s.day = addDays(today(), -1); s.s.leg = 3; const next = s.s.queue.slice(2).find(it => ['kanji', 'vocab'].includes(it.type) && it.mode === 'quiz'); appData.cards[next.x].lastReview = today(); appData.cards[next.x].due = addDays(today(), 9); saveData(); localStorage.setItem('kanji_srs_session', JSON.stringify(s)); return { key: next.x }; });
+  await p.reload(); await p.waitForFunction(() => Quest.story && (session || parked)); if (await p.evaluate(() => !session)) await p.evaluate(() => resumeSession());
+  const a = await p.evaluate(k => ({ leg: session.leg, i: session.i, boss: session.queue.some(q => q.type === 'boss'), gone: !session.queue.slice(session.i).some(q => q.x && keyOf(q.type, q.x) === k) }), r.key);
+  eq(a.leg, 1, 'counted as today’s'); eq(a.i, 2, 'where it stopped'); yes(a.boss, 'with its boss'); yes(a.gone, 'without the card already done');
+  const old = await p.evaluate(() => { closeSheet(); const s = JSON.parse(localStorage.getItem('kanji_srs_session')); s.day = addDays(today(), -2); return JSON.stringify(s); }); await p.evaluate(s => { localStorage.setItem('kanji_srs_session', s); saveSession = () => {}; }, old);
+  await p.reload(); await p.waitForFunction(() => Quest.story && EXAM.qr.length); eq(await p.evaluate(() => !!(session || parked)), false, 'two days later it is a new day'); eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('words are asked inside their sentences and grammar as a gap to fill; knowing a word on sight is no lapse', async () => {
+  const p = await legPage(); await p.waitForFunction(() => typeof EXAMPLES === 'object' && EXAMPLES);
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}, open = it => { session = { queue: [it, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); };
+    const its = VOCAB.filter(v => appData.cards['v:' + v.w]?.reps === 3 && !appData.cards['v:' + v.w].lapses).map(v => { appData.cards['v:' + v.w].stability = 20; return RailPath.practiceCard('vocab', v); }), gaps = its.filter(it => it.gap); out.many = gaps.length;
+    out.leak = gaps.filter(it => { open(it); return q('.gap').textContent.includes(it.x.w) || !q('.gap .blank'); }).map(it => it.x.w).join();
+    const it = gaps[0], key = 'v:' + it.x.w, c0 = { ...appData.cards[key] }; open(it); $('a-reveal').click(); out.full = q('.gap').textContent.replace(/[\u3041-\u3096]/g, '').includes(it.x.w.replace(/[\u3041-\u3096]/g, '')); $('gap-saw').click();
+    const c = appData.cards[key]; out.same = [c.reps === c0.reps, c.lapses === c0.lapses, c.stability === c0.stability, c.due === addDays(today(), 1)].join();
+    const g = RailPath.practiceCard('grammar', GRAMMAR.find(g => g.fill && appData.cards['g:' + g.id])); open(g); out.hidden = !q('[data-opt]') && !!$('show-choices'); $('show-choices').click(); q(`[data-opt="${g.f.answer}"]`).click(); out.right = session.queue[0].correct; $('a-continue').click(); out.graded = appData.cards['g:' + g.x.id].reps;
+    session = null; $('sheet').hidden = $('answer-bar').hidden = true; return out; });
+  yes(r.many >= 10, 'sentences found: ' + r.many); eq(r.leak, '', 'the sentence never shows the word'); yes(r.full, 'the answer shows it whole'); eq(r.same, 'true,true,true,true', 'no lapse, back tomorrow'); yes(r.hidden && r.right, 'choices only when asked for'); eq(r.graded, 4, 'graded once'); eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('doors with more than one right order accept them all', async () => {
+  const p = await legPage();
+  const r = await p.evaluate(() => { const bad = []; let n = 0; for (const g of GRAMMAR) appData.cards['g:' + g.id] = { stability: 5, difficulty: 5, reps: 2, lapses: 0, lastReview: addDays(today(), -9), due: today() }; for (const x of GRAMMAR.filter(g => g.order)) for (const [order, good] of [[[0, 1, 2, 3], true], ...(x.order.alt || []).map(a => [a, true]), [[3, 2, 1, 0], false]]) { n++;
+    session = { queue: [Object.assign(grammarQuiz(x, 'order'), { gate: true })], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); for (const i of order) pickChunk(session.queue[0].order.pool.findIndex(o => o.i === i)); if (session.queue[0].correct !== good || (good && document.querySelector('.slot.wrong'))) bad.push(x.id + order); }
+    session = null; $('sheet').hidden = $('answer-bar').hidden = true; return { n, bad, alts: GRAMMAR.filter(g => g.order?.alt).length }; });
+  eq(r.bad.join(), '', 'orders'); eq(r.alts, 8, 'sentences with several orders'); eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('tap readings: one day is いちにち, 気に入る is きにいる, 四つ is よっつ, and no checked mistake comes back', async () => {
+  const bad = [], fixes = JSON.parse(fs.readFileSync(ROOT + 'data/gloss_audit.json', 'utf8')), look = (t, w) => { const s = t.slice(w[0], w[0] + w[1]), k = `${s}|${w[2]}|${w[4]}`;
+    if ((fixes.read[k] && !(fixes.keep[k] || []).some(x => t.includes(x))) || (/^一日/.test(s) && /ついたち/.test(w[2])) || (/気に入[っりらる]/.test(s) && /きにはい/.test(w[2])) || (/^[一二三四五六七八九]つ$/.test(s) && !/^(ひとつ|ふたつ|みっつ|よっつ|いつつ|むっつ|ななつ|やっつ|ここのつ)$/.test(w[2]))) bad.push(k + ' ' + t.slice(0, 20)); };
+  const walk = o => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (k === 'gl' && v && !Array.isArray(v)) for (const [t, ws] of Object.entries(v)) (ws || []).forEach(w => look(t, w)); else walk(v); };
+  for (const f of ['grammar.json', 'exam.json', 'data/story.json']) walk(JSON.parse(fs.readFileSync(ROOT + f, 'utf8')));
+  for (const l of Object.values(JSON.parse(fs.readFileSync(ROOT + 'examples.json', 'utf8')))) for (const [t, , ws] of l) (ws || []).forEach(w => look(t, w));
+  eq(bad.slice(0, 8).join(' / '), '', 'readings');
+});
+
 await test('new cards teach the words of the scenes ahead first, and every chapter of book 2 holds at least 30 N3 words', async () => {
   const p = await legPage();
-  const r = await p.evaluate(() => { const c0 = JSON.stringify(appData.cards), ahead = Quest.storyWords(), open = newQueueOf('vocab', 9999), can = open.filter(v => ahead.has(v.w)), got = Quest.lessons(8, 0).filter(it => it.type === 'vocab').map(it => it.x.w);
+  const r = await p.evaluate(() => { const c0 = JSON.stringify(appData.cards), ahead = Quest.storyWords(), open = newQueueOf('vocab', 9999), can = [...new Set([...open, ...VOCAB.filter(v => v.jl === 'n3' && !appData.cards['v:' + v.w] && unlocked('vocab', v))])].filter(v => ahead.has(v.w)), got = Quest.lessons(8, 0).filter(it => it.type === 'vocab').map(it => it.x.w);
     const nearest = can.sort((a, b) => ahead.get(a.w) - ahead.get(b.w)).slice(0, got.length).map(v => v.w), known = [...ahead.keys()].some(w => appData.cards['v:' + w]);
     for (const s of Quest.story.scenes) appData.quest.read[s.id] = today();
     return { got, nearest, known, none: Quest.storyWords().size, after: Quest.lessons(4, 0).length, same: JSON.stringify(appData.cards) === c0 }; });
