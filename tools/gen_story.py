@@ -35,13 +35,16 @@ BOSS = {
 }
 VOICE = {'n': 'sage', 'me': 'sage', 'mori': 'echo', 'hana': 'coral', 'man': 'ash', 'ken': 'ash', 'shop': 'shimmer',
          'driver': 'onyx', 'worker': 'ballad', 'chief': 'onyx',
-         'aoki': 'shimmer', 'yuki': 'nova', 'lib': 'alloy', 'kuro': 'verse', 'oldhana': 'coral', 'cat': 'nova'}
+         'aoki': 'shimmer', 'yuki': 'nova', 'lib': 'alloy', 'kuro': 'verse', 'oldhana': 'coral', 'cat': 'nova',
+         'hana60': 'coral', 'oldken': 'ash', 'oldme': 'sage', 'con': 'ballad', 'sumi': 'verse', 'kasa': 'onyx', 'yoru': 'shimmer', 'off': 'alloy'}
 MOOD = {'n': '静かなミステリーの語り手として、落ち着いて', 'me': '落ち着いた声で、自然な会話として', 'mori': '年配の駅員らしく、ていねいに、少し秘密がありそうに',
         'hana': '二十代の女性らしく、明るく親しみをこめて', 'man': '二十代の男性らしく、低く静かに', 'ken': '二十代の男性らしく、少し照れながら',
         'shop': '田舎のおばあさんらしく、やさしくゆっくり', 'driver': '陽気な中年の男性らしく、元気に', 'worker': '現場の中年の男性らしく、ぶっきらぼうに',
         'chief': '七十代のおじいさんらしく、温かくゆっくり', 'aoki': '七十代の女性の詩人らしく、少し皮肉っぽく、でも温かく',
         'yuki': '十歳の女の子らしく、元気に無邪気に', 'lib': '図書館の人らしく、静かに、少し冷たく', 'kuro': '五十代の会社の社長らしく、低く自信のある声で',
-        'cat': '気取った猫になりきって、ゆったりと、少し偉そうに', 'oldhana': '六十代の女性らしく、いたずらっぽく、温かく'}
+        'hana60': '六十代の女性らしく、温かく、少しさびしそうに', 'oldken': '六十代の男性の社長らしく、低く疲れた声で', 'oldme': '年を取った人らしく、ゆっくり、やさしく、ぼんやりと',
+        'con': '列車の車掌らしく、とてもていねいに、少し不気味に', 'sumi': 'いたずらっ子のおばけらしく、元気に、くだけた感じで', 'kasa': '古い傘の妖怪のおじいさんらしく、のんびりと',
+        'yoru': '千年生きた狐の女性らしく、つんとして、色っぽくなく上品に', 'off': '役所の人らしく、まじめに、事務的に', 'cat': '気取った猫になりきって、ゆったりと、少し偉そうに', 'oldhana': '六十代の女性らしく、いたずらっぽく、温かく'}
 
 
 def lines(s):
@@ -76,7 +79,7 @@ def pictures(story, only):
             print(id, err or 'ok', flush=True)
 
 
-def items(story):
+def items(story, redo=False):
     """The lost objects, 240 px each, in one sheet (6 across): images/story/items.jpg."""
     import gen_images as G
     from PIL import Image
@@ -91,12 +94,19 @@ def items(story):
             except Exception as e:
                 err = e
         raise err
+    # Objects already on the sheet stay as they are (add new sets at the end of "finds"); --redo-items draws them all.
+    old = Image.open(OUT / 'items.jpg') if (OUT / 'items.jpg').exists() and not redo else None
+    have = story.get('itemsDrawn', 0) if old else 0
     sheet = Image.new('RGB', (6 * 240, (len(all_) + 5) // 6 * 240))
+    if old:
+        sheet.paste(old, (0, 0))
     with ThreadPoolExecutor(6) as ex:
-        for n, im in enumerate(ex.map(draw, all_)):
+        for n, im in enumerate(ex.map(draw, all_[have:]), have):
             sheet.paste(im, (n % 6 * 240, n // 6 * 240))
     sheet.save(OUT / 'items.jpg', 'JPEG', quality=78, optimize=True)
-    print(len(all_), 'objects drawn')
+    story['itemsDrawn'] = len(all_)
+    PATH.write_text(json.dumps(story, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+    print(len(all_) - have, 'objects drawn')
 
 
 def known_glosses():
