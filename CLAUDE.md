@@ -91,6 +91,7 @@ which the app builds every form (受身, 使役, 使役受身, 可能, 意向, �
 
 ## Publishing tool
 
-The `claude-artifacts` tools publish `index.html` exactly as it is (the older tool added a wrapper line around it), so the
-page carries its own doctype, `[hidden]` rule and safe-area padding. Before publishing, compare the live files' sha256
-(`list_files`) with the last commit on main. Per-user data paths need the user's id (`db_whoami`), not `me`.
+Publish with the `claude-artifacts` tools (`publish_files` with the live `base_version`; files left out are kept). The server
+puts one wrapper line before `index.html` (base style and safe-area padding), so the live file is 546 bytes longer than ours.
+Before publishing, compare the live files' sha256 (`list_files`) with the last commit on main.
+Per-user data paths need the user's id (`db_whoami`), not `me`.
