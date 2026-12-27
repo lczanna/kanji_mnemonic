@@ -2940,6 +2940,7 @@ function moreHtml() {
       ${typeof Rally === 'object' && Rally.stamps.length ? `<div class="section-label">Your journey</div>
       <button class="btn" id="go-rally"><span class="label"><b>Stamp map</b><small>${Rally.count()} of ${Rally.stamps.length} stamps${Rally.next() ? ` · next: ${esc(Rally.next().s.en)}, ${Rally.next().left.toLocaleString()} to go` : ''}</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${typeof Quest === 'object' && Quest.read ? `<button class="btn" id="go-story"><span class="label"><b>Story so far</b><small>${Quest.read} of ${Quest.story.scenes.length} scenes, to read or hear again</small></span><span aria-hidden="true">→</span></button>` : ''}
+      ${typeof Quest === 'object' && Quest.finds ? `<button class="btn" id="go-finds"><span class="label"><b>Lost and found</b><small>${Quest.finds} of ${Quest.items.length} things, and the secret letters they open</small></span><span aria-hidden="true">→</span></button>` : ''}
       <div class="section-label">Practice</div>
       ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b>Verb forms</b><small>20 questions: which form fits, passive, causative, conditionals</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${grammarToSort().length ? `<button class="btn" id="go-gtriage"><span class="label"><b>Sort N4 grammar</b><small>${grammarToSort().length} points you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
@@ -4215,7 +4216,7 @@ function lookup(type, key) {
   return type === 'kanji' ? BY_KANJI[key] : type === 'vocab' ? BY_WORD[key.slice(2)] : type === 'part' ? BY_PART[key.slice(2)] : BY_GID[key.slice(2)];
 }
 function packItem(it) {
-  if (['match', 'boss', 'story'].includes(it.type)) return it;
+  if (['match', 'boss', 'find', 'story'].includes(it.type)) return it;
   if (it.type === 'outing' || it.type === 'listen' || it.type === 'mock' || it.type === 'conj') return it;
   if (it.type === 'exam') return Object.assign({}, it, { x: it.x.id });
   const o = Object.assign({}, it, { x: keyOf(it.type, it.x) });
@@ -4223,7 +4224,7 @@ function packItem(it) {
   return o;
 }
 function unpackItem(o) {
-  if (o.type === 'story') return o;   // its text loads later
+  if (o.type === 'story' || o.type === 'find') return o;   // its text loads later
   if (o.type === 'match' || o.type === 'boss') return typeof Quest === 'object' && o.keys.every(k => BY_WORD[k.slice(2)]) ? o : null;
   if (o.type === 'outing') return routeLab?.getQuestion(o) ? o : null;
   if (o.type === 'listen' || o.type === 'mock') return o;

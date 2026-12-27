@@ -1774,7 +1774,7 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (it.task === 'order' && !session.revealed) { q('[data-chunk]').click(); continue; }
     if (it.type === 'exam' && !session.revealed) { const qi = it.x.questions ? it.x.questions.findIndex((_, i) => it.answers[i] == null) : 0; q(`[data-eopt^="${qi}:"]`).click(); continue; }
     if (it.type === 'conj' && !session.revealed) { q('[data-copt]').click(); continue; }
-    const b = ['#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
+    const b = ['#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
     if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } });
 
 await test('a full session only adds to progress: no card lost, none reviewed twice in a day, counts match, story and session saved', async () => {
@@ -1885,6 +1885,48 @@ await test('speed match fits one screen, and a tap never moves the page (match, 
     const ks = Object.keys(appData.cards).filter(k => k.startsWith('v:')).slice(0, 4); open({ type: 'boss', mode: 'play', boss: 1, keys: ks, hp: 4, max: 4, hearts: 5, miss: [], again: [] }); stays('boss', () => document.querySelector('[data-boss]').click());
     $('boss-next').click(); out['next word at the top'] = s.scrollTop === 0; session = null; return out; });
   for (const [k, v] of Object.entries(r)) yes(v, k);
+  eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('a guess waits for its scene, the box after a boss holds a surprise, and three of a kind open a secret letter', async () => {
+  const p = await legPage();
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}, end = item => { session = { queue: [item, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); };
+    // A box: closed until tapped, one thing, saved at once, never the same thing twice, never one from people you haven't met.
+    end({ type: 'find', mode: 'play', n: 2 }); out.before = Quest.finds; $('find-open').click(); out.two = Quest.finds; out.saved = Object.keys(JSON.parse(localStorage.getItem('kanji_srs_data')).quest.found).length; out.early = Object.keys(appData.quest.found).filter(k => /^(ken|aoki|x)/.test(k)).length;
+    renderSession(); out.again = Quest.finds; session = null; Quest.click({ dataset: {}, id: 'go-finds' }); out.names = /ケン|青木|？？？/.test($('modal-body').textContent); $('modal').hidden = true; session = null; $('sheet').hidden = $('answer-bar').hidden = true;
+    for (const s of Quest.story.scenes) if (s.id <= 's08') appData.quest.read[s.id] = today();
+    appData.quest.found = { cat0: today(), cat1: today(), cat2: today() }; render(); out.sealed = !q('[data-letter]'); $('go-finds').click(); out.why = $('modal-body').textContent.includes('sealed until chapter 3'); $('modal').hidden = true;
+    appData.quest.read.s09 = today(); render(); q('[data-letter]').click(); out.letter = $('modal-body').textContent.includes('魚'); out.opened = !!appData.quest.opened.cat; $('modal').hidden = true; out.gone = !q('[data-letter]');
+    // Every thing can be found, and the box disappears when there is nothing left.
+    for (const s of Quest.story.scenes) appData.quest.read[s.id] = today(); let n = 0; while (Quest.find() && n++ < 40) appData.quest.found[Quest.find().id] = today(); out.all = Quest.finds === Quest.items.length;
+    end({ type: 'find', mode: 'play', n: 1 }); out.skipped = session.queue[session.i]?.type !== 'find'; session = null; $('sheet').hidden = $('answer-bar').hidden = true;
+    return out; });
+  eq(r.before, 0, 'nothing before the box opens'); eq(r.two, 2, 'two things for a perfect fight'); eq(r.saved, 2, 'saved at once'); eq(r.early, 0, 'nothing from people not met yet'); eq(r.again, 2, 'a redraw finds nothing more'); eq(r.names, false, 'people not met yet are not named');
+  yes(r.sealed && r.why, 'a complete set stays sealed until its chapter'); yes(r.letter && r.opened && r.gone, 'then the letter opens'); yes(r.all, 'everything can be found'); yes(r.skipped, 'no empty box');
+  await p.reload(); await p.waitForFunction(() => Quest.story);
+  const g = await p.evaluate(() => { appData.quest = Quest.blank(); appData.quest.got.s01 = appData.quest.read.s01 = today(); session = { queue: [{ type: 'story', mode: 'play', at: 0 }], i: 1, revealed: false, done: 3, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
+    const q = s => document.querySelector(s), told = q('.guess').textContent, n = document.querySelectorAll('[data-guess]').length; q('[data-guess="s02:1"]').click(); const kept = [appData.quest.guess.s02[0], document.querySelectorAll('[data-guess]').length, /The next scene will tell/.test(q('.guess').textContent)].join(); closeSheet();
+    const veiled = !!q('.quest-art.veiled'); appData.quest.got.s02 = today(); render(); $('scene-start').click(); let end = ''; for (let i = 0; i < 20 && !q('.story-more'); i++) (q('[data-path="0"]') || $('story-next')).click(); end = q('.guess').textContent;
+    const m = Quest.merge({ guess: { s02: [1, 50], s03: [7, 1] }, found: { cat0: '2026-12-02' }, opened: { cat: '2026-12-03' } }, { guess: { s02: [0, 90] }, found: { cat0: '2026-12-01', ken1: '2026-12-05' } });
+    return { told, n, kept, veiled, end, m: JSON.stringify([m.guess, m.found, m.opened]) }; });
+  eq(g.n, 3, 'three answers to guess from'); yes(!/truth/i.test(g.told), 'no spoiler'); eq(g.kept, '1,0,true', 'the guess is kept, and only one is allowed'); yes(g.veiled, 'the next picture is veiled'); yes(/It fooled you/.test(g.end) && /Turn pale/.test(g.end) && /0 of 1/.test(g.end), 'the scene gives the answer: ' + g.end);
+  eq(g.m, JSON.stringify([{ s02: [1, 50] }, { cat0: '2026-12-01', ken1: '2026-12-05' }, { cat: '2026-12-03' }]), 'merged across devices');
+  const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), rec = JSON.parse(fs.readFileSync(ROOT + 'speech/index.json', 'utf8')), bad = [];
+  for (const s of story.scenes.slice(1)) if (s.guess?.[1].length !== 3 || new Set(s.guess[1]).size !== 3) bad.push('guess ' + s.id);
+  for (const f of story.finds) { if (f.items.length !== 3) bad.push(f.id); if (!fs.existsSync(ROOT + `images/story/letter-${f.id}.jpg`)) bad.push('picture ' + f.id); for (const t of [f.t, ...f.items.flatMap(i => [i.ja, i.note[0]]), ...f.lines.map(l => l[1])]) { let rest = '', pos = 0; for (const [a, n, x] of story.gl[t] || []) { rest += t.slice(pos, a); pos = a + n; if (/[一-鿿]/.test(x)) bad.push(t); } if (/[一-鿿]/.test(rest + t.slice(pos))) bad.push('no reading: ' + t); } for (const t of [...f.items.map(i => i.note[0]), ...f.lines.map(l => l[1])]) if (!rec[t]) bad.push('audio: ' + t); }
+  eq(bad.join(' / '), '', 'content'); eq(p.errors.join(), '', 'browser errors');
+});
+
+await test('new cards teach the words of the scenes ahead first, and every chapter of book 2 holds at least 30 N3 words', async () => {
+  const p = await legPage();
+  const r = await p.evaluate(() => { const c0 = JSON.stringify(appData.cards), ahead = Quest.storyWords(), open = newQueueOf('vocab', 9999), can = open.filter(v => ahead.has(v.w)), got = Quest.lessons(8, 0).filter(it => it.type === 'vocab').map(it => it.x.w);
+    const nearest = can.sort((a, b) => ahead.get(a.w) - ahead.get(b.w)).slice(0, got.length).map(v => v.w), known = [...ahead.keys()].some(w => appData.cards['v:' + w]);
+    for (const s of Quest.story.scenes) appData.quest.read[s.id] = today();
+    return { got, nearest, known, none: Quest.storyWords().size, after: Quest.lessons(4, 0).length, same: JSON.stringify(appData.cards) === c0 }; });
+  yes(r.got.length >= 3, 'new words offered'); eq(r.got.join(), r.nearest.join(), 'the nearest scenes first'); eq(r.known, false, 'never a word you already have'); eq(r.none, 0, 'nothing left once all is read'); eq(r.after, 4, 'and new cards go on as before'); yes(r.same, 'no card touched');
+  const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), n3 = new Set(vocab.filter(v => v.jl === 'n3').map(v => v.w));
+  eq(story.scenes.map(s => s.id).join(), Array.from({ length: story.scenes.length }, (_, i) => 's' + String(i + 1).padStart(2, '0')).join(), 'scene ids stay in order');
+  for (let ch = 8; ch <= 14; ch++) for (const pick of [0, 1]) { const have = new Set(story.scenes.filter(s => s.ch === ch).flatMap(s => [...s.lines, ...s.choices[pick].lines, ...s.end]).flatMap(l => story.gl[l[1]]).map(w => w[3]).filter(w => n3.has(w))); yes(have.size >= 30, `chapter ${ch}: ${have.size} N3 words`); }
   eq(p.errors.join(), '', 'browser errors');
 });
 

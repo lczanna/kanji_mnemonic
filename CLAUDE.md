@@ -96,6 +96,16 @@ which the app builds every form (受身, 使役, 使役受身, 可能, 意向, �
 but asked again from memory, only the first answer in a boss fight counts, answer choices come from studied words only.
 Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
 
+What brings the learner back: each scene has a `guess` (question + three answers, the first one true), asked when a session ends and
+answered only by reading on; the next picture stays veiled until then. After every boss a `find` item gives one random lost object
+(two for a fight without a miss) from `finds` in the story file; three from one person open a secret letter once the scene in `after` is read.
+Never name or show anyone before the scene in `start`. New scenes need a `guess`. Threads book 3 must pick up: old Hana on the silver train
+("You're late, I waited thirty years"), "the sixth station does not exist yet", "don't drink the water on the silver train", the backwards clock,
+and the cat, who saw who left the first bag. New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
+
+Books: 1 = chapters 1–7 (easy, 36 N3 words), 2 = chapters 8–14 (29–60 new N3 words a chapter; 347 of 2,071 in all). Aim for 30 or more N3 words a chapter.
+The link holds 512 files and about 395 are used: before book 4, pack the scene pictures.
+
 The story is `data/story.json`. Keep scene ids and add new scenes at the end (progress is stored by id). A line is `[speaker, ja, en, {when}]`;
 `{"s15": 1}` shows it only after that choice. After changing text run `python3 tools/gen_story.py --gloss` (readings and meanings; fixes in
 `data/story_gloss.json`; no JMdict needed), then `--audio` (one voice per character), `--pictures` (the traveller is the reader: hood up, seen from

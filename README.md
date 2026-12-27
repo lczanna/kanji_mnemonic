@@ -10,7 +10,7 @@ A spaced-repetition app for JLPT N3. The current decks contain 636 kanji, 135 co
 
 ## Study now
 
-Tap **Start** for a session of about 15 minutes: speed match, recall cards, new cards, a sentence door, verb forms, one exam question, a boss fight with the words you miss most, then the next scene of an illustrated mystery in Japanese. Three sessions make a full day; one is fine. On a busy day tap **Short on time?** for a trip of at most five answers. No setup is needed after a break. The home screen shows your next stop instead of a deadline or the size of the queue.
+Tap **Start** for a session of about 15 minutes: speed match, recall cards, new cards, a sentence door, verb forms, one exam question, a boss fight with the words you miss most, a mystery box, then the next scene of an illustrated mystery in Japanese. You guess what happens next before you stop. Three sessions make a full day; one is fine. On a busy day tap **Short on time?** for a trip of at most five answers. No setup is needed after a break. The home screen shows your next stop instead of a deadline or the size of the queue.
 
 1. Recall up to four cards. The path starts with something relatively familiar, makes room for an older review and tries to finish with another easier card. Tap **Show answer**, then **Missed it** or **Got it**. Only an actual review updates that card's schedule.
 2. Finish with one everyday scene, a mystery clue or a picture. Where possible a scene uses a word from that round. This final question is practice. Miss two reviews and the app moves straight to the game. There are no extra retries.

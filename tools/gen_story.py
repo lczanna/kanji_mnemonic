@@ -3,6 +3,7 @@
 The story played in the daily sessions (data/story.json): one picture per scene and a recording of every line.
 
   python3 tools/gen_story.py --pictures [--only s01,s02]   # images/story/<id>.jpg, 720 px wide
+  python3 tools/gen_story.py --items                       # images/story/items.jpg: the lost objects (story.json "finds")
   python3 tools/gen_story.py --gloss                       # tap meanings and readings (story.json "gl"); lists words with none
   python3 tools/gen_story.py --audio                       # speech/<id>.mp3, each character with one voice (run --gloss first)
 
@@ -18,8 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 ROOT = Path(__file__).resolve().parent.parent
 PATH = ROOT / 'data' / 'story.json'
 OUT = ROOT / 'images' / 'story'
-STYLE = ('Warm, atmospheric hand-painted illustration for a cosy mystery picture book set in a small Japanese town in early winter '
-         '(no blossom, no flowers), soft watercolour and gouache textures, cinematic light, landscape format. '
+STYLE = ('Warm, atmospheric hand-painted illustration for a cosy mystery picture book set in a small Japanese town {season}, soft watercolour and gouache textures, cinematic light, landscape format. '
          'Absolutely no text, letters, kanji, numbers or signs with writing. ')
 # The traveller is the reader: always from behind with the hood up, so it can be anyone.
 YOU = ('"The traveller" is an adult in a blue raincoat with the hood up and a backpack, seen only from behind, hair and face hidden. '
@@ -34,15 +34,23 @@ BOSS = {
     'boss3': 'a big fluffy night fox spirit with a lantern tail and a smug smile, sitting on a pile of glowing blank paper cards, on a dark teal background',
 }
 VOICE = {'n': 'sage', 'me': 'sage', 'mori': 'echo', 'hana': 'coral', 'man': 'ash', 'ken': 'ash', 'shop': 'shimmer',
-         'driver': 'onyx', 'worker': 'ballad', 'chief': 'onyx'}
+         'driver': 'onyx', 'worker': 'ballad', 'chief': 'onyx',
+         'aoki': 'shimmer', 'yuki': 'nova', 'lib': 'alloy', 'kuro': 'verse', 'oldhana': 'coral', 'cat': 'nova'}
 MOOD = {'n': '静かなミステリーの語り手として、落ち着いて', 'me': '落ち着いた声で、自然な会話として', 'mori': '年配の駅員らしく、ていねいに、少し秘密がありそうに',
         'hana': '二十代の女性らしく、明るく親しみをこめて', 'man': '二十代の男性らしく、低く静かに', 'ken': '二十代の男性らしく、少し照れながら',
         'shop': '田舎のおばあさんらしく、やさしくゆっくり', 'driver': '陽気な中年の男性らしく、元気に', 'worker': '現場の中年の男性らしく、ぶっきらぼうに',
-        'chief': '七十代のおじいさんらしく、温かくゆっくり'}
+        'chief': '七十代のおじいさんらしく、温かくゆっくり', 'aoki': '七十代の女性の詩人らしく、少し皮肉っぽく、でも温かく',
+        'yuki': '十歳の女の子らしく、元気に無邪気に', 'lib': '図書館の人らしく、静かに、少し冷たく', 'kuro': '五十代の会社の社長らしく、低く自信のある声で',
+        'cat': '気取った猫になりきって、ゆったりと、少し偉そうに', 'oldhana': '六十代の女性らしく、いたずらっぽく、温かく'}
 
 
 def lines(s):
     return s['lines'] + [l for c in s['choices'] for l in c['lines']] + s['end']
+
+
+def found(story):
+    """Lost objects and secret letters (story.json "finds"): the lines that are read and heard."""
+    return [['n', *i['note']] for f in story.get('finds', []) for i in f['items']] + [l for f in story.get('finds', []) for l in f['lines']]
 
 
 def pictures(story, only):
@@ -50,12 +58,13 @@ def pictures(story, only):
     from PIL import Image
     OUT.mkdir(parents=True, exist_ok=True)
     todo = [s for s in story['scenes'] if (s['id'] in only if only else not (OUT / f"{s['id']}.jpg").exists())]
+    todo += [{'id': 'letter-' + f['id'], 'art': f['art'], 'ch': 0} for f in story.get('finds', []) if (('letter-' + f['id']) in only if only else not (OUT / f"letter-{f['id']}.jpg").exists())]
     todo += [{'id': k, 'art': v, 'boss': 1} for k, v in BOSS.items() if (k in only if only else not (OUT / f'{k}.jpg').exists())]
     model = G.pick_model()
 
     def draw(s):
         try:
-            res = G.call('/images/generations', {'model': model, 'prompt': 'Playful original Japanese folklore creature, bold storybook character art, centred, square format, no text, no letters. ' + s['art'] + '.' if s.get('boss') else STYLE + (YOU if 'traveller' in s['art'] else ALONE) + 'Scene: ' + s['art'] + '.', 'size': '1024x1024' if s.get('boss') else '1536x1024', 'quality': 'medium', 'n': 1})
+            res = G.call('/images/generations', {'model': model, 'prompt': 'Playful original Japanese folklore creature, bold storybook character art, centred, square format, no text, no letters. ' + s['art'] + '.' if s.get('boss') else STYLE.format(season='in spring' if s['ch'] >= 13 else 'in early winter (no blossom, no flowers)') + (YOU if 'traveller' in s['art'] else ALONE) + 'Scene: ' + s['art'] + '.', 'size': '1024x1024' if s.get('boss') else '1536x1024', 'quality': 'medium', 'n': 1})
             img = Image.open(io.BytesIO(base64.b64decode(res['data'][0]['b64_json']))).convert('RGB')
             img.thumbnail((420, 420) if s.get('boss') else (720, 720))
             img.save(OUT / f"{s['id']}.jpg", 'JPEG', quality=74, optimize=True, progressive=True)
@@ -65,6 +74,29 @@ def pictures(story, only):
     with ThreadPoolExecutor(6) as ex:
         for id, err in ex.map(draw, todo):
             print(id, err or 'ok', flush=True)
+
+
+def items(story):
+    """The lost objects, 240 px each, in one sheet (6 across): images/story/items.jpg."""
+    import gen_images as G
+    from PIL import Image
+    all_ = [i for f in story['finds'] for i in f['items']]
+    model = G.pick_model()
+
+    def draw(i):
+        for _ in range(3):
+            try:
+                res = G.call('/images/generations', {'model': model, 'prompt': 'One object on a plain dark navy background, centred, painted storybook illustration, soft warm light, no text, no letters, no numbers: ' + i['art'] + '.', 'size': '1024x1024', 'quality': 'medium', 'n': 1})
+                return Image.open(io.BytesIO(base64.b64decode(res['data'][0]['b64_json']))).convert('RGB').resize((240, 240))
+            except Exception as e:
+                err = e
+        raise err
+    sheet = Image.new('RGB', (6 * 240, (len(all_) + 5) // 6 * 240))
+    with ThreadPoolExecutor(6) as ex:
+        for n, im in enumerate(ex.map(draw, all_)):
+            sheet.paste(im, (n % 6 * 240, n // 6 * 240))
+    sheet.save(OUT / 'items.jpg', 'JPEG', quality=78, optimize=True)
+    print(len(all_), 'objects drawn')
 
 
 def known_glosses():
@@ -92,7 +124,7 @@ def gloss(story):
     hira = lambda s: ''.join(chr(ord(c) - 96) if 'ァ' <= c <= 'ヶ' else c for c in s)
     best, fix = known_glosses(), json.loads((ROOT / 'data' / 'story_gloss.json').read_text(encoding='utf8'))
     gl, missing = {}, {}
-    texts = [l[1] for s in story['scenes'] for l in lines(s)] + [c['ja'] for s in story['scenes'] for c in s['choices']] + [s['t'] for s in story['scenes']]
+    texts = [l[1] for s in story['scenes'] for l in lines(s)] + [c['ja'] for s in story['scenes'] for c in s['choices']] + [s['t'] for s in story['scenes']] + [l[1] for l in found(story)] + [f['t'] for f in story.get('finds', [])] + [i['ja'] for f in story.get('finds', []) for i in f['items']]
     for t in dict.fromkeys(texts):
         out, at, toks = [], 0, list(tok.tokenize(t, mode))
         for p in sorted(fix['phrases'], key=len, reverse=True):   # fixed readings and whole expressions first
@@ -141,7 +173,8 @@ def audio(story):
     idx_path = S.OUT / 'index.json'
     index = json.loads(idx_path.read_text(encoding='utf8'))
     gl = story['gl']
-    want = {l[1]: l[0] for s in story['scenes'] for l in lines(s)}
+    want = {l[1]: l[0] for l in found(story)}
+    want.update({l[1]: l[0] for s in story['scenes'] for l in lines(s)})
     todo = [t for t in want if t not in index or not (S.OUT / f'{index[t]}.mp3').exists()]
 
     def expect(t):
@@ -185,13 +218,15 @@ def audio(story):
 
 def main():
     ap = argparse.ArgumentParser()
-    for f in ('pictures', 'gloss', 'audio'):
+    for f in ('pictures', 'items', 'gloss', 'audio'):
         ap.add_argument('--' + f, action='store_true')
     ap.add_argument('--only', default='')
     a = ap.parse_args()
     story = json.loads(PATH.read_text(encoding='utf8'))
     if a.pictures:
         pictures(story, set(filter(None, a.only.split(','))))
+    if a.items:
+        items(story)
     if a.gloss:
         for (w, r), t in gloss(story).items():
             print(w, r, '|', t)
