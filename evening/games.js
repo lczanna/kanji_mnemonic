@@ -9,7 +9,7 @@
 const Quest = (() => {
   const GOAL = 3;
   let story = null, clock = 0;
-  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0 });
+  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {} });
   const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   // Every device's copy counts: most sessions per day, each scene's earliest date, the first choice made, the best time.
   function merge(...copies) {
@@ -17,11 +17,11 @@ const Quest = (() => {
     for (const q of copies) {
       if (!q || typeof q !== 'object') continue;
       for (const [d, k] of Object.entries(q.days || {})) if (validDay(d) && Number.isInteger(k) && k > 0) n.days[d] = Math.max(n.days[d] || 0, Math.min(k, 99));
-      for (const f of ['got', 'read']) for (const [id, d] of Object.entries(q[f] || {})) if (validDay(d) && (!n[f][id] || d < n[f][id])) n[f][id] = d;
-      for (const [id, p] of Object.entries(q.picks || {})) {
-        if (!Array.isArray(p) || (p[0] !== 0 && p[0] !== 1) || !Number.isFinite(p[1])) continue;
-        const o = n.picks[id];
-        if (!o || p[1] < o[1] || (p[1] === o[1] && p[0] < o[0])) n.picks[id] = [p[0], p[1]];
+      for (const f of ['got', 'read', 'found', 'opened']) for (const [id, d] of Object.entries(q[f] || {})) if (validDay(d) && (!n[f][id] || d < n[f][id])) n[f][id] = d;
+      for (const [f, max] of [['picks', 1], ['guess', 2]]) for (const [id, p] of Object.entries(q[f] || {})) {   // the first choice made counts
+        if (!Array.isArray(p) || !Number.isInteger(p[0]) || p[0] < 0 || p[0] > max || !Number.isFinite(p[1])) continue;
+        const o = n[f][id];
+        if (!o || p[1] < o[1] || (p[1] === o[1] && p[0] < o[0])) n[f][id] = [p[0], p[1]];
       }
       for (const [k, s] of Object.entries(q.best || {})) if (Number.isFinite(s) && s > 0) n.best[k] = Math.min(n.best[k] || Infinity, s);
       if (Number.isInteger(q.won)) n.won = Math.max(n.won, q.won);
@@ -41,6 +41,83 @@ const Quest = (() => {
     story = x;
     Object.assign(GL, x.gl || {});
     if (session?.queue[session.i]?.type === 'story') renderSession();
+  }
+
+  // ---------- things to look forward to ----------
+  // A guess about the next scene: asked when a session ends, answered only by reading on.
+  const seed = t => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const options = s => [0, 1, 2].sort((a, b) => seed(s.id + a + 'x') % 97 - seed(s.id + b + 'x') % 97);   // answer 0 is the true one
+  const guessed = s => data().guess[s.id]?.[0];
+  function guessHtml(s) {
+    if (!s?.guess) return '';
+    const g = guessed(s);
+    return `<div class="guess"><small>What do you think?</small><b>${esc(s.guess[0])}</b>
+      ${g == null ? options(s).map(i => `<button class="tile" data-guess="${s.id}:${i}"><span>${esc(s.guess[1][i])}</span></button>`).join('') : `<p>Your guess: <b>${esc(s.guess[1][g])}</b><br>The next scene will tell.</p>`}</div>`;
+  }
+  function verdict(s) {
+    const g = guessed(s);
+    if (g == null || !s.guess) return '';
+    const done = scenes().filter(x => x.guess && data().read[x.id] && guessed(x) != null), right = done.filter(x => guessed(x) === 0).length;
+    return `<div class="guess ${g === 0 ? 'right' : ''}"><small>${esc(s.guess[0])}</small><b>${g === 0 ? 'You saw it coming!' : 'It fooled you!'}</b><p>${g === 0 ? '' : `You guessed: ${esc(s.guess[1][g])}.<br>The truth: `}${esc(s.guess[1][0])}.</p><small>Detective score: ${right} of ${done.length}</small></div>`;
+  }
+  // Lost objects: one in the box after every boss, a second one for a fight without a miss. Which one is a surprise.
+  // Three from the same person open a secret letter, once you know them well enough (the scene in "after").
+  const sets = () => story?.finds || [];
+  const itemsOf = f => f.items.map((x, i) => ({ ...x, id: f.id + i, f, at: sets().slice(0, sets().indexOf(f)).reduce((a, y) => a + y.items.length, 0) + i }));
+  const allItems = () => sets().flatMap(itemsOf);
+  const has = x => !!data().found[x.id];
+  const full = f => itemsOf(f).every(has);
+  const letterReady = () => sets().find(f => full(f) && data().read[f.after] && !data().opened[f.id]) || null;
+  const met = f => f.start === 's01' || !!data().read[f.start] || !!data().got[f.start];   // people the reader hasn't met yet stay out of sight
+  function find() {
+    const left = allItems().filter(x => !has(x) && met(x.f));
+    if (!left.length) return null;
+    // People whose letter is close to opening come up a little more often; the stranger's things are rare.
+    const w = x => x.f.id === 'x' ? 0.5 : 1 + itemsOf(x.f).filter(has).length;
+    let roll = Math.random() * left.reduce((a, x) => a + w(x), 0);
+    return left.find(x => (roll -= w(x)) < 0) || left[0];
+  }
+  const objectHtml = (x, big) => `<i class="object${big ? ' big' : ''}" style="background-position:${x.at % 6 * 20}% ${Math.floor(x.at / 6) / Math.max(1, Math.ceil(allItems().length / 6) - 1) * 100}%" role="img" aria-label="${esc(x.en)}"></i>`;
+  const setHtml = f => { const n = itemsOf(f).filter(has).length, c = byId(f.after);
+    return `<div class="set-dots" aria-label="${n} of 3">${itemsOf(f).map(x => has(x) ? objectHtml(x) : '<i class="object none">?</i>').join('')}</div>
+      <small>${n < 3 ? `${3 - n} more open${n === 2 ? 's' : ''} a secret letter from <b lang="ja">${esc(f.owner)}</b>` : data().read[f.after] ? 'All three: the letter is open!' : `All three! The letter is sealed until chapter ${c.ch}.`}</small>`; };
+  const itemHtml = x => `<h2 lang="ja">${glossHtml(x.ja)}</h2><p>${esc(x.en)}</p><p class="find-note" lang="ja">${glossHtml(x.note[0])} ${sayBtn(x.note[0])}</p><p class="muted">${esc(x.note[1])}</p>`;
+  function drawFind(it, frame) {
+    const next = '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>';
+    if (!story) return frame('<p>Something fell on the platform…</p>', next);
+    if (!it.open) {
+      if (!find()) { session.i++; return renderSession(); }
+      return frame(`<div class="eyebrow">Lost and found</div><h2>Something was left behind</h2><button class="find-box" id="find-open" aria-label="Open the box"><span aria-hidden="true">?</span></button><p>${it.n > 1 ? 'Not one miss in the fight: there are two things inside.' : 'Tap to open it.'}</p>`, '');
+    }
+    const got = it.open.map(id => allItems().find(x => x.id === id)).filter(Boolean);
+    frame(`<div class="eyebrow">Lost and found · ${allItems().filter(has).length} of ${allItems().length}</div>${got.map(x => `<div class="find">${objectHtml(x, true)}${itemHtml(x)}${setHtml(x.f)}</div>`).join('')}`,
+      letterReady() ? '<div class="row two"><button class="ans skip" id="game-next">Later</button><button class="ans next" id="letter-open">Read the letter</button></div>' : next);
+  }
+  function openBox() {
+    const it = session?.queue[session.i];
+    if (it?.type !== 'find' || it.open) return;
+    if (!fresh()) return;
+    it.open = [];
+    for (let k = 0; k < (it.n || 1); k++) { const x = find(); if (x) { data().found[x.id] = today(); it.open.push(x.id); } }
+    drawnItem = null; saveData(); renderSession();
+  }
+  function openLetter(id) {
+    const f = sets().find(x => x.id === (id || letterReady()?.id));
+    if (!f || !full(f) || !data().read[f.after]) return;
+    if (!data().opened[f.id]) { data().opened[f.id] = today(); saveData(); if (!session) render(); }
+    $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2 lang="ja">${plainFuri(f.t)}</h2><button class="small-btn" id="${session ? 'letter-close' : 'go-finds'}">${session ? 'Close' : '‹ Lost and found'}</button></div>
+      <img class="story-art" src="images/story/letter-${f.id}.jpg" alt="${esc(f.ten)}"><p class="muted">${esc(f.ten)}</p><div class="story-scene en"><div class="lines">${f.lines.map(l => `<div class="line told"><p lang="ja">${glossHtml(l[1])} ${sayBtn(l[1])}</p><p class="line-en">${esc(l[2])}</p></div>`).join('')}</div></div></div>`;
+    $('modal').hidden = false; $('modal').scrollTop = 0;
+  }
+  function openFinds() {
+    if (!sets().length) return;
+    $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2>Lost and found · ${allItems().filter(has).length}/${allItems().length}</h2><button class="small-btn" id="modal-close">Close</button></div>
+      <p class="muted">Every boss fight leaves a box with one thing in it. Win without a miss and there are two. Three things from one person open a secret letter.</p>
+      ${sets().filter(f => itemsOf(f).some(has) || (met(f) && f.id !== 'x')).map(f => `<div class="card find-set"><b lang="ja">${esc(f.owner)}</b> <small class="muted">${esc(f.en)}</small>${setHtml(f)}
+        ${itemsOf(f).filter(has).map(x => `<details><summary><span lang="ja">${plainFuri(x.ja)}</span> · ${esc(x.en)}</summary><p class="find-note" lang="ja">${glossHtml(x.note[0])} ${sayBtn(x.note[0])}</p><p class="muted">${esc(x.note[1])}</p></details>`).join('')}
+        ${full(f) && data().read[f.after] ? `<button class="btn" data-letter="${f.id}"><span class="label"><b>${data().opened[f.id] ? 'Read the letter again' : 'Open the secret letter'}</b><small>${esc(f.ten)}</small></span><span aria-hidden="true">→</span></button>` : ''}</div>`).join('')}
+      ${sets().every(f => met(f)) ? '' : '<p class="muted">There are more people to meet. Their things turn up once you do.</p>'}</div>`;
+    $('modal').hidden = false; $('modal').scrollTop = 0;
   }
 
   // ---------- grading ----------
@@ -90,13 +167,33 @@ const Quest = (() => {
     const keys = out.map(r => r.key), idx = keys.map((_, i) => i);
     return { rows: out, it: { type: 'match', mode: 'play', by, keys, left: shuffle(idx), right: shuffle(idx), ok: [], miss: [], ms: 0 } };
   }
+  // New words come from the scenes ahead first (nearest first), so you learn a word before you read it. Only the order
+  // of new cards changes: words still wait for their kanji, as everywhere.
+  function storyWords() {
+    const out = new Map();
+    for (const s of scenes()) {
+      if (data().read[s.id]) continue;
+      for (const t of [...s.lines, ...s.choices.flatMap(c => c.lines), ...s.end].map(l => l[1])) for (const w of story.gl[t] || [])
+        if (BY_WORD[w[3]] && !cardOf('v:' + w[3]) && !out.has(w[3])) out.set(w[3], out.size);
+    }
+    return out;
+  }
+  // Many of those words wait for a kanji: the kanji of the nearest ones come first too, each after the parts it is built from.
+  function storyKanji(words) {
+    const out = [], add = k => { if (!k || appData.cards[k.kanji] || out.includes(k)) return; for (const d of deckParts(k)) add(d); if (!out.includes(k)) out.push(k); };
+    for (const w of words.keys()) for (const ch of BY_WORD[w].k || []) add(BY_KANJI[ch]);
+    return out.map(k => k.kanji);
+  }
   function lessons(n, serial) {
+    const ahead = storyWords(), signs = storyKanji(ahead), rank = { vocab: x => ahead.get(x.w) ?? Infinity, kanji: x => { const i = signs.indexOf(x.kanji); return i < 0 ? Infinity : i; } };
     const limits = { kanji: 'newPerDay', vocab: 'vocabPerDay', grammar: 'grammarPerDay' }, out = [], seen = new Set();
     const turn = ['vocab', 'grammar', 'vocab', 'kanji'];
     for (let i = 0; out.length < n && i < n * 4; i++) {
       const type = turn[(i + serial) % 4];
       if (Number(appData.settings[limits[type]]) === 0) continue;
-      const x = newQueueOf(type, 6).find(x => !seen.has(keyOf(type, x)));
+      let pool = newQueueOf(type, rank[type] && ahead.size ? 9999 : 6).filter(x => !seen.has(keyOf(type, x)));
+      if (rank[type] && ahead.size) pool = pool.map((x, i) => [x, rank[type](x), i]).sort((a, b) => (a[1] === b[1] ? 0 : a[1] - b[1]) || a[2] - b[2]).map(a => a[0]);
+      const x = pool[0];
       const it = x && withParts([{ type, x, mode: 'learn' }])[0], key = it && keyOf(it.type, it.x);
       if (!it || seen.has(key)) continue;
       seen.add(key); out.push(it);
@@ -127,6 +224,7 @@ const Quest = (() => {
     const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 2), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it,
       ...recall.slice(4), ...fresh.slice(2), ...gate.slice(1), ...verbs.slice(1), test].filter(Boolean);
     if (hard.length >= 4) queue.push({ type: 'boss', mode: 'play', boss: n % 3 + 1, keys: shuffle(hard.map(x => x.key)), hp: hard.length, max: hard.length, hearts: 5, miss: [], again: [] });
+    queue.push({ type: 'find', mode: 'play', n: 1 });
     return queue;
   }
   function start() {
@@ -150,12 +248,13 @@ const Quest = (() => {
   }
 
   // ---------- screens ----------
-  const mine = it => ['match', 'boss', 'story'].includes(it?.type);
+  const mine = it => ['match', 'boss', 'find', 'story'].includes(it?.type);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   function draw(it, frame) {
     clearInterval(clock);
     if (it.type === 'match') return drawMatch(it, frame);
     if (it.type === 'boss') return drawBoss(it, frame);
+    if (it.type === 'find') return drawFind(it, frame);
     return drawStory(it, frame);
   }
   const secs = ms => (ms / 1000).toFixed(1);
@@ -227,7 +326,9 @@ const Quest = (() => {
       <span class="hearts" aria-label="${it.hearts} hearts left">${'♥'.repeat(it.hearts)}<i>${'♥'.repeat(5 - it.hearts)}</i></span></div></div>`;
     if (over) {
       const won = it.hp <= 0;
-      if (!it.closed) { it.closed = true; if (won) data().won++; saveData(); }
+      if (!it.closed) { it.closed = true; if (won) data().won++;
+        const box = session.queue.find((q, j) => j > session.i && q.type === 'find'); if (box && won && !it.miss.length) box.n = 2;
+        saveData(); }
       return frame(`${scene(won ? 'down' : '')}<h2>${won ? 'You won your words back!' : `${esc(en.split(',')[0])} got away`}</h2>
         <p>${won ? `${it.max} words are yours again.${it.miss.length ? ' The ones you missed come back tomorrow.' : ' Not one miss.'}` : `You saved ${it.max - it.hp} of ${it.max} words. The others come back in your next sessions.`}</p>
         ${it.miss.length ? `<div class="match-list">${it.miss.map(k => { const v = wordOf(k); return `<div><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span></div>`; }).join('')}</div>` : ''}`,
@@ -302,7 +403,7 @@ const Quest = (() => {
         <button class="small-btn" id="story-voice" aria-pressed="${voiceOn()}">${voiceOn() ? '🔊 Reads aloud' : '🔈 Read aloud'}</button></div>
       <div class="lines">${lines.slice(0, at + 1).map((l, j) => l === 'ask' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l, j === at)).join('')}</div>
       ${asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => `<div class="story-pick"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button><span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>` : ''}
-      ${last ? `<p class="story-more" lang="ja">つづく</p>` : ''}</div>`,
+      ${last ? `${verdict(s)}<p class="story-more" lang="ja">つづく</p>` : ''}</div>`,
       asking ? '' : `<div class="row one"><button class="ans next" id="${last ? 'game-next' : 'story-next'}">${last ? 'To be continued…' : 'Next'}</button></div>`);
     const el = document.querySelector('.line.new') || document.querySelector('.story-ask');
     if (at > 0 && el) (asking ? document.querySelector('.story-ask') : el).scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
@@ -326,10 +427,10 @@ const Quest = (() => {
   function open(id) {
     const read = scenes().filter(s => data().read[s.id]), s = id && byId(id);
     if (!read.length) return;
-    $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2 lang="ja">${esc(s ? s.t : story.title)}</h2>
+    $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2>${s ? `<span lang="ja">${esc(s.t)}</span>` : 'Story so far'}</h2>
       <button class="small-btn" id="${s ? 'go-story' : 'modal-close'}">${s ? '‹ All scenes' : 'Close'}</button></div>
       ${s ? `<img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}"><div class="story-scene en"><div class="lines">${script(s).map(l => l === 'ask' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l)).join('')}</div></div>`
-        : `<p class="muted">${esc(story.en)} · ${read.length} of ${scenes().length} scenes</p>${read.map(x => `<button class="btn story-row" data-story="${x.id}"><img src="images/story/${x.id}.jpg" alt="" loading="lazy"><span class="label"><b lang="ja">${plainFuri(x.t)}</b><small>${chapter(x)} · ${esc(x.en)}</small></span><span aria-hidden="true">→</span></button>`).join('')}`}</div>`;
+        : `<p class="muted">${read.length} of ${scenes().length} scenes</p>${read.map((x, i) => `${(story.books || []).filter(b => b[2] <= x.ch && (!i || read[i - 1].ch < b[2])).slice(-1).map(b => `<div class="section-label">Book ${story.books.indexOf(b) + 1} · <span lang="ja">${esc(b[0])}</span> · ${esc(b[1])}</div>`).join('')}<button class="btn story-row" data-story="${x.id}"><img src="images/story/${x.id}.jpg" alt="" loading="lazy"><span class="label"><b lang="ja">${plainFuri(x.t)}</b><small>${chapter(x)} · ${esc(x.en)}</small></span><span aria-hidden="true">→</span></button>`).join('')}`}</div>`;
     $('modal').hidden = false; $('modal').scrollTop = 0;
   }
 
@@ -339,11 +440,17 @@ const Quest = (() => {
     if (t.dataset.boss) return strike(+t.dataset.boss), true;
     if (t.dataset.path) return choose(+t.dataset.path), true;
     if (t.dataset.story) return open(t.dataset.story), true;
+    if (t.dataset.letter) return openLetter(t.dataset.letter), true;
+    if (t.dataset.guess) { const [id, i] = t.dataset.guess.split(':'), y = $('sheet').scrollTop; if (byId(id) && guessed(byId(id)) == null) { data().guess[id] = [+i, Date.now()]; saveData(); if (session) { renderSession(); $('sheet').scrollTop = y; } else render(); } return true; }
     const it = session?.queue[session.i];
     switch (t.id) {
       case 'leg-start': case 'leg-again': if (session) closeSheet(); return start(), true;
       case 'scene-start': return readScene(), true;
       case 'go-story': return open(), true;
+      case 'go-finds': return openFinds(), true;
+      case 'find-open': return openBox(), true;
+      case 'letter-open': return openLetter(), true;
+      case 'letter-close': $('modal').hidden = true; if (session) renderSession(); return true;
       case 'game-next': if (mine(it)) next(); return true;
       case 'boss-next': return strikeNext(), true;
       case 'story-next': if (it?.type === 'story') { it.at++; stopAudio(); renderSession(); } return true;
@@ -363,7 +470,7 @@ const Quest = (() => {
   }
   function finish(frame) {
     clearInterval(clock);
-    if (session.scene) return frame(`<div class="eyebrow">Story</div><h2>Next scene: one session away</h2>${dots()}`, '<div class="row one"><button class="ans next" id="s-finish">Back to today</button></div>', true);
+    if (session.scene) return frame(`<div class="eyebrow">Story</div><h2>Next scene: one session away</h2>${dots()}${guessHtml(upcoming())}`, '<div class="row one"><button class="ans next" id="s-finish">Back to today</button></div>', true);
     const won = appData.settings.showJourney && typeof Rally === 'object' ? Rally.check() : [];
     if (won.length) saveData();
     const n = legs(), g = goal(), full = n >= g, next = upcoming(), t = session.tally;
@@ -372,13 +479,14 @@ const Quest = (() => {
       ${won.length ? Rally.won(won) : `<h2>${full ? 'That’s today done' : n === 1 ? 'One session down' : 'Nicely played'}</h2>`}
       ${dots(n)}
       <div class="leg-sum"><div><b>${session.done}</b><small>answers</small></div>${t?.n ? `<div><b>${Math.round(t.ok / t.n * 100)}%</b><small>right in games</small></div>` : ''}${boss ? `<div><b>${boss.max - boss.hp}/${boss.max}</b><small>words won back</small></div>` : ''}</div>
-      ${next ? `<p>Next scene: <b lang="ja">${plainFuri(next.t)}</b></p>` : scenes().length ? '<p>You’ve reached the end of this part of the story. Your sessions go on; new scenes are added in an update.</p>' : ''}
+      ${next ? `<div class="next-up"><img src="images/story/${next.id}.jpg" alt=""><div><small>${full ? 'Tomorrow' : 'Next'} · ${chapter(next)}</small><b lang="ja">${plainFuri(next.t)}</b></div></div>${guessHtml(next)}` : scenes().length ? '<p>You’ve reached the end of this part of the story. Your sessions go on; new scenes are added in an update.</p>' : ''}
       <p role="status">${!storageOk ? 'Storage unavailable. Back up from More.' : full ? 'You can stop here. Anything more is a bonus.' : `You can stop here: today counts. ${g - n} more for the full day.`}</p>`,
       full ? '<div class="row two"><button class="ans skip" id="leg-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
         : `<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="leg-again">Session ${n + 1}</button></div>`, true);
   }
   function home(rally, quiet, message) {
     const paused = parked?.path, n = legs(), g = goal(), full = n >= g, waiting = unread(), next = waiting || upcoming(), gap = away();
+    const letter = letterReady(), found = allItems().filter(has).length;
     const picture = next || lastRead(), recap = teaser(), trip = !!appData.night.days[today()]?.trip;
     const title = paused ? 'Pick up where you left off' : waiting ? 'Your next scene is ready' : full ? 'Today is done ✓' : gap >= 3 && !n && !trip ? 'Welcome back' : `Session ${n + 1} of ${g}`;
     const sub = paused ? (parked.leg ? `Session ${parked.leg} is waiting, saved where you stopped.` : 'Your trip is saved where you stopped.') : waiting ? 'You unlocked it in your last session.'
@@ -387,16 +495,17 @@ const Quest = (() => {
     return `<section class="rail-home" lang="en">
       <header><b><span lang="ja">旅</span> Kanji</b><button id="path-more">More <span aria-hidden="true">···</span></button></header>
       <div class="rail-body">
-        ${picture ? `<div class="quest-art"><img src="images/story/${picture.id}.jpg" alt=""><div><small>${next ? chapter(next) : 'Story so far'}</small><b lang="ja">${plainFuri(picture.t)}</b></div></div>` : ''}
+        ${picture ? `<div class="quest-art${next && !waiting ? ' veiled' : ''}"><img src="images/story/${picture.id}.jpg" alt=""><div><small>${next ? chapter(next) : 'Story so far'}</small><b lang="ja">${plainFuri(picture.t)}</b>${next?.guess && !waiting ? `<em>${esc(next.guess[0])}</em>` : ''}</div></div>` : ''}
         ${recap && next ? `<p class="quest-recap"><small>Last time</small><span lang="ja">${recap}</span></p>` : ''}
         <div class="rail-start"><h1>${title}</h1><p>${sub}</p>${dots()}</div>
         <button id="${cta[0]}" class="rail-cta">${cta[1]} <span aria-hidden="true">→</span></button>
         ${paused ? '' : `<button class="rail-one" id="study-now">Short on time? Study now for 2 min</button>`}
         ${parked && !paused ? '<button class="rail-one" id="go-resume">Resume previous session</button>' : ''}
-        ${rally}${quiet}
+        ${letter ? `<button class="rail-one letter" data-letter="${letter.id}">✉ A secret letter has opened</button>` : ''}
+        ${rally}${found ? `<button class="rally-line" id="go-finds"><span class="rail-caption"><span>Lost and found</span><span>${found}/${allItems().length} ›</span></span></button>` : ''}${quiet}
       </div>
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
+  return { blank, merge, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
 })();
