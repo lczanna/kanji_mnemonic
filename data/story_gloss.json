@@ -1637,6 +1637,630 @@
 "番",
 "ばん",
 "(〜の番) someone’s turn"
+],
+"大きい円": [
+"おおきいえん",
+"大きい円",
+"おおきいえん",
+"big circle"
+],
+"十分後": [
+"じゅっぷんご",
+"十分後",
+"じゅっぷんご",
+"ten minutes later"
+],
+"三十分": [
+"さんじゅっぷん",
+"三十分",
+"さんじゅっぷん",
+"thirty minutes"
+],
+"三十年分": [
+"さんじゅうねんぶん",
+"三十年分",
+"さんじゅうねんぶん",
+"thirty years’ worth"
+],
+"三十年ぶり": [
+"さんじゅうねんぶり",
+"三十年ぶり",
+"さんじゅうねんぶり",
+"for the first time in thirty years"
+],
+"三人分": [
+"さんにんぶん",
+"三人分",
+"さんにんぶん",
+"enough for three people"
+],
+"一字ずつ": [
+"いちじずつ",
+"一字ずつ",
+"いちじずつ",
+"one character at a time"
+],
+"一字": [
+"いちじ",
+"一字",
+"いちじ",
+"one character"
+],
+"六枚目": [
+"ろくまいめ",
+"六枚目",
+"ろくまいめ",
+"the sixth sheet, page"
+],
+"千年": [
+"せんねん",
+"千年",
+"せんねん",
+"a thousand years"
+],
+"もう一通": [
+"もういっつう",
+"もう一通",
+"もういっつう",
+"one more (letter)"
+],
+"二通": [
+"につう",
+"二通",
+"につう",
+"two (letters)"
+],
+"何百回": [
+"なんびゃっかい",
+"何百回",
+"なんびゃっかい",
+"hundreds of times"
+],
+"前の日": [
+"まえのひ",
+"前の日",
+"まえのひ",
+"the day before"
+],
+"一番上": [
+"いちばんうえ",
+"一番上",
+"いちばんうえ",
+"the very top"
+],
+"世界一": [
+"せかいいち",
+"世界一",
+"せかいいち",
+"the best in the world"
+],
+"二人とも": [
+"ふたりとも",
+"二人とも",
+"ふたりとも",
+"both of them, both of us"
+],
+"三人とも": [
+"さんにんとも",
+"三人とも",
+"さんにんとも",
+"all three"
+],
+"すみまる": [
+"すみまる",
+"すみまる",
+"すみまる",
+"Sumimaru (a name)"
+],
+"かさじい": [
+"かさじい",
+"かさじい",
+"かさじい",
+"Kasajii (a name)"
+],
+"よるぎつね": [
+"よるぎつね",
+"よるぎつね",
+"よるぎつね",
+"Yorugitsune (a name)"
+],
+"町の外れ": [
+"まちのはずれ",
+"町の外れ",
+"まちのはずれ",
+"the edge of town"
+],
+"思わず": [
+"おもわず",
+"思わず",
+"おもわず",
+"without thinking"
+],
+"そのうえ": [
+"そのうえ",
+"そのうえ",
+"そのうえ",
+"on top of that"
+],
+"別々に": [
+"べつべつに",
+"別々に",
+"べつべつに",
+"separately"
+],
+"お互い": [
+"おたがい",
+"お互い",
+"おたがい",
+"each other"
+],
+"お帰りなさいませ": [
+"おかえりなさいませ",
+"お帰りなさいませ",
+"おかえりなさいませ",
+"welcome back (very polite)"
+],
+"お帰り": [
+"おかえり",
+"お帰り",
+"おかえり",
+"welcome back, welcome home"
+],
+"ええと": [
+"ええと",
+"ええと",
+"ええと",
+"er, well"
+],
+"なぜか": [
+"なぜか",
+"なぜか",
+"なぜか",
+"somehow, for some reason"
+],
+"どうでもよく": [
+"どうでもよく",
+"どうでもよく",
+"どうでもよく",
+"(どうでもいい) it doesn’t matter"
+],
+"いいとも": [
+"いいとも",
+"いいとも",
+"いいとも",
+"sure, of course"
+],
+"まあまあ": [
+"まあまあ",
+"まあまあ",
+"まあまあ",
+"now, now"
+],
+"あれっ": [
+"あれっ",
+"あれっ",
+"あれっ",
+"huh?"
+],
+"車掌": [
+"しゃしょう",
+"車掌",
+"しゃしょう",
+"conductor"
+],
+"グラス": [
+"ぐらす",
+"グラス",
+"ぐらす",
+"glass"
+],
+"灰色": [
+"はいいろ",
+"灰色",
+"はいいろ",
+"grey"
+],
+"パン": [
+"ぱん",
+"パン",
+"ぱん",
+"bread"
+],
+"車内": [
+"しゃない",
+"車内",
+"しゃない",
+"inside the train"
+],
+"エネルギー": [
+"えねるぎー",
+"エネルギー",
+"えねるぎー",
+"energy"
+],
+"おまえ": [
+"おまえ",
+"おまえ",
+"おまえ",
+"you (rough or familiar)"
+],
+"連中": [
+"れんちゅう",
+"連中",
+"れんちゅう",
+"lot, bunch (of people)"
+],
+"インク": [
+"いんく",
+"インク",
+"いんく",
+"ink"
+],
+"真っ暗": [
+"まっくら",
+"真っ暗",
+"まっくら",
+"pitch dark"
+],
+"役所の人": [
+"やくしょのひと",
+"役所の人",
+"やくしょのひと",
+"official"
+],
+"役所": [
+"やくしょ",
+"役所",
+"やくしょ",
+"town hall, public office"
+],
+"おれ": [
+"おれ",
+"おれ",
+"おれ",
+"I, me (rough, used by men)"
+],
+"ロープ": [
+"ろーぷ",
+"ロープ",
+"ろーぷ",
+"rope"
+],
+"ナイフ": [
+"ないふ",
+"ナイフ",
+"ないふ",
+"knife"
+],
+"後ろ姿": [
+"うしろすがた",
+"後ろ姿",
+"うしろすがた",
+"figure seen from behind"
+],
+"完璧": [
+"かんぺき",
+"完璧",
+"かんぺき",
+"perfect"
+],
+"リボン": [
+"りぼん",
+"リボン",
+"りぼん",
+"ribbon"
+],
+"カレンダー": [
+"かれんだー",
+"カレンダー",
+"かれんだー",
+"calendar"
+],
+"名札": [
+"なふだ",
+"名札",
+"なふだ",
+"name badge"
+],
+"次々に": [
+"つぎつぎに",
+"次々に",
+"つぎつぎに",
+"one after another"
+],
+"待っている間": [
+"まっているあいだ",
+"待っている間",
+"まっているあいだ",
+"while waiting"
+],
+"たった一つ": [
+"たったひとつ",
+"たった一つ",
+"たったひとつ",
+"just one"
+],
+"たった一言": [
+"たったひとこと",
+"たった一言",
+"たったひとこと",
+"just one word"
+],
+"たまには": [
+"たまには",
+"たまには",
+"たまには",
+"once in a while"
+],
+"ちょうど三人分": [
+"ちょうどさんにんぶん",
+"ちょうど三人分",
+"ちょうどさんにんぶん",
+"room for exactly three"
+],
+"今日": [
+"きょう",
+"今日",
+"きょう",
+"today"
+],
+"開かない": [
+"あかない",
+"開く",
+"あく",
+"to open"
+],
+"声をかける": [
+"こえをかける",
+"声をかける",
+"こえをかける",
+"to speak to someone"
+],
+"声をかけると": [
+"こえをかけると",
+"声をかける",
+"こえをかける",
+"to speak to someone"
+],
+"のどが渇いて": [
+"のどがかわいて",
+"のどが渇く",
+"のどがかわく",
+"to be thirsty"
+],
+"のどが渇いた": [
+"のどがかわいた",
+"のどが渇く",
+"のどがかわく",
+"to be thirsty"
+],
+"お目にかかりましょう": [
+"おめにかかりましょう",
+"お目にかかる",
+"おめにかかる",
+"to meet (humble)"
+],
+"守ろうともしなかった": [
+"まもろうともしなかった",
+"守る",
+"まもる",
+"to protect (守ろうともしない: not even try to)"
+],
+"言いにくそう": [
+"いいにくそう",
+"言いにくい",
+"いいにくい",
+"hard to say"
+],
+"待つところだった": [
+"まつところだった",
+"待つ",
+"まつ",
+"to wait (〜ところだった: nearly had to)"
+],
+"役に立たない": [
+"やくにたたない",
+"役に立つ",
+"やくにたつ",
+"to be useful"
+],
+"手を貸して": [
+"てをかして",
+"手を貸す",
+"てをかす",
+"to lend a hand"
+],
+"一理ある": [
+"いちりある",
+"一理ある",
+"いちりある",
+"to have a point"
+],
+"音を立てた": [
+"おとをたてた",
+"音を立てる",
+"おとをたてる",
+"to make a sound"
+],
+"電話をかけた": [
+"でんわをかけた",
+"電話をかける",
+"でんわをかける",
+"to phone"
+],
+"届けに行け": [
+"とどけにいけ",
+"届ける",
+"とどける",
+"to deliver (go and deliver)"
+],
+"お勧めしません": [
+"おすすめしません",
+"勧める",
+"すすめる",
+"to recommend"
+],
+"すればよかった": [
+"すればよかった",
+"する",
+"する",
+"to do (〜ばよかった: should have done)"
+],
+"行かなければならない": [
+"いかなければならない",
+"行く",
+"いく",
+"to go (must go)"
+],
+"お断りします": [
+"おことわりします",
+"断る",
+"ことわる",
+"to refuse (polite)"
+],
+"振り返らないで": [
+"ふりかえらないで",
+"振り返る",
+"ふりかえる",
+"to look back"
+],
+"振り返った": [
+"ふりかえった",
+"振り返る",
+"ふりかえる",
+"to look back"
+],
+"取り返しに": [
+"とりかえしに",
+"取り返す",
+"とりかえす",
+"to take back"
+],
+"生じた": [
+"しょうじた",
+"生じる",
+"しょうじる",
+"to arise, come about"
+],
+"深く": [
+"ふかく",
+"深い",
+"ふかい",
+"deep"
+],
+"動けなかった": [
+"うごけなかった",
+"動く",
+"うごく",
+"to move (couldn’t move)"
+],
+"帰れます": [
+"かえれます",
+"帰る",
+"かえる",
+"to go home (can go home)"
+],
+"脅している": [
+"おどしている",
+"脅す",
+"おどす",
+"to threaten"
+],
+"おっしゃらず": [
+"おっしゃらず",
+"おっしゃる",
+"おっしゃる",
+"to say (respectful)"
+],
+"しつこい": [
+"しつこい",
+"しつこい",
+"しつこい",
+"persistent"
+],
+"うらやましかった": [
+"うらやましかった",
+"うらやましい",
+"うらやましい",
+"envious"
+],
+"なれない": [
+"なれない",
+"なる",
+"なる",
+"to become (can’t become)"
+],
+"固い": [
+"かたい",
+"固い",
+"かたい",
+"hard"
+],
+"誘い": [
+"さそい",
+"誘い",
+"さそい",
+"invitation, offer"
+],
+"大きい円を描く": [
+"おおきいえんをえがく",
+"円",
+"えん",
+"circle (円を描く: to draw a circle)"
+],
+"三十年前": [
+"さんじゅうねんまえ",
+"三十年前",
+"さんじゅうねんまえ",
+"thirty years ago"
+],
+"空でした": [
+"からでした",
+"空",
+"から",
+"empty"
+],
+"空の弁当箱": [
+"からのべんとうばこ",
+"空の弁当箱",
+"からのべんとうばこ",
+"empty lunch box"
+],
+"会議を開いた": [
+"かいぎをひらいた",
+"会議を開く",
+"かいぎをひらく",
+"to hold a meeting"
+],
+"ページを開いた": [
+"ページをひらいた",
+"開く",
+"ひらく",
+"to open (a book, a page)"
+],
+"方がいい": [
+"ほうがいい",
+"方がいい",
+"ほうがいい",
+"it is better to …"
+],
+"方がずっといい": [
+"ほうがずっといい",
+"方がいい",
+"ほうがいい",
+"it is much better to …"
+],
+"わたしの方が": [
+"わたしのほうが",
+"方",
+"ほう",
+"more than the other (わたしの方が: I, more than them)"
+],
+"その方が": [
+"そのほうが",
+"方",
+"ほう",
+"that way (その方が: that is better)"
 ]
 },
 "わたし": [
@@ -2738,7 +3362,7 @@ null,
 null,
 null,
 null,
-"nearby"
+"near, beside"
 ],
 "くる": [
 null,
@@ -4110,7 +4734,7 @@ null,
 null,
 null,
 null,
-"between, among"
+"between; while"
 ],
 "跡": [
 null,
@@ -4219,5 +4843,1012 @@ null,
 null,
 null,
 "lonely"
-]
+],
+"宇宙": [
+null,
+null,
+null,
+"outer space"
+],
+"座席": [
+null,
+null,
+null,
+"seat"
+],
+"そっくり": [
+null,
+null,
+null,
+"just like, exactly alike"
+],
+"性格": [
+null,
+null,
+null,
+"character, personality"
+],
+"相変わらず": [
+null,
+null,
+null,
+"the same as ever"
+],
+"建設": [
+null,
+null,
+null,
+"construction; (建設する) to build"
+],
+"深刻": [
+null,
+null,
+null,
+"serious"
+],
+"絶対": [
+null,
+null,
+null,
+"absolutely"
+],
+"水": [
+null,
+null,
+null,
+"water"
+],
+"時刻": [
+null,
+null,
+null,
+"time (of day)"
+],
+"進む": [
+null,
+null,
+null,
+"to move forward"
+],
+"お客様": [
+null,
+null,
+null,
+"customer (respectful)"
+],
+"いかが": [
+null,
+null,
+null,
+"how about"
+],
+"無料": [
+null,
+null,
+null,
+"free of charge"
+],
+"月": [
+null,
+null,
+null,
+"moon"
+],
+"一口": [
+null,
+null,
+null,
+"a mouthful, sip"
+],
+"にっこり": [
+null,
+null,
+null,
+"with a smile"
+],
+"忘れる": [
+null,
+null,
+null,
+"to forget"
+],
+"楽": [
+null,
+null,
+null,
+"easy, comfortable"
+],
+"伸ばす": [
+null,
+null,
+null,
+"to stretch out"
+],
+"伸びる": [
+null,
+null,
+null,
+"to stretch, grow longer"
+],
+"帰り": [
+null,
+null,
+null,
+"the way back"
+],
+"取り上げる": [
+null,
+null,
+null,
+"to take away"
+],
+"こぼれる": [
+null,
+null,
+null,
+"to spill"
+],
+"一瞬": [
+null,
+null,
+null,
+"a moment"
+],
+"広い": [
+null,
+null,
+null,
+"wide"
+],
+"巨大": [
+null,
+null,
+null,
+"gigantic"
+],
+"ごみ": [
+null,
+null,
+null,
+"rubbish"
+],
+"快適": [
+null,
+null,
+null,
+"comfortable"
+],
+"欠ける": [
+null,
+null,
+null,
+"to be missing"
+],
+"観察": [
+null,
+null,
+null,
+"observation; (観察する) to observe"
+],
+"魚屋": [
+null,
+null,
+null,
+"fish shop"
+],
+"重大": [
+null,
+null,
+null,
+"grave, important"
+],
+"通じる": [
+null,
+null,
+null,
+"to be understood, get through"
+],
+"映る": [
+null,
+null,
+null,
+"to be shown, reflected"
+],
+"去る": [
+null,
+null,
+null,
+"to leave, pass"
+],
+"常識": [
+null,
+null,
+null,
+"what everyone takes for granted"
+],
+"隅": [
+null,
+null,
+null,
+"corner"
+],
+"下手": [
+null,
+null,
+null,
+"clumsy, bad at"
+],
+"街": [
+null,
+null,
+null,
+"city, town"
+],
+"中心": [
+null,
+null,
+null,
+"centre"
+],
+"向かう": [
+null,
+null,
+null,
+"to head for"
+],
+"入り口": [
+null,
+null,
+null,
+"entrance"
+],
+"お辞儀": [
+null,
+null,
+null,
+"bow"
+],
+"睡眠": [
+null,
+null,
+null,
+"sleep"
+],
+"おかげ": [
+null,
+null,
+null,
+"thanks to"
+],
+"莫大": [
+null,
+null,
+null,
+"enormous"
+],
+"収入": [
+null,
+null,
+null,
+"income"
+],
+"済ませる": [
+null,
+null,
+null,
+"to get done, finish"
+],
+"争う": [
+null,
+null,
+null,
+"to quarrel"
+],
+"友達": [
+null,
+null,
+null,
+"friend"
+],
+"親友": [
+null,
+null,
+null,
+"best friend"
+],
+"考え": [
+null,
+null,
+null,
+"idea"
+],
+"主張": [
+null,
+null,
+null,
+"insistence; (主張する) to insist"
+],
+"批判": [
+null,
+null,
+null,
+"criticism"
+],
+"苦しい": [
+null,
+null,
+null,
+"painful, hard"
+],
+"ぼんやり": [
+null,
+null,
+null,
+"absently"
+],
+"分ける": [
+null,
+null,
+null,
+"to share"
+],
+"立派": [
+null,
+null,
+null,
+"fine, admirable"
+],
+"元": [
+null,
+null,
+null,
+"the original state"
+],
+"戻す": [
+null,
+null,
+null,
+"to put back"
+],
+"手段": [
+null,
+null,
+null,
+"means, way"
+],
+"伝わる": [
+null,
+null,
+null,
+"to be handed down"
+],
+"わかる": [
+null,
+null,
+null,
+"to understand"
+],
+"間違う": [
+null,
+null,
+null,
+"to be wrong"
+],
+"詳しい": [
+null,
+null,
+null,
+"detailed; (詳しく) in detail"
+],
+"選ぶ": [
+null,
+null,
+null,
+"to choose"
+],
+"誤り": [
+null,
+null,
+null,
+"mistake"
+],
+"当たり前": [
+null,
+null,
+null,
+"natural, to be expected"
+],
+"解決": [
+null,
+null,
+null,
+"solution; (解決する) to solve"
+],
+"同様": [
+null,
+null,
+null,
+"the same; (同様に) in the same way"
+],
+"袋": [
+null,
+null,
+null,
+"bag"
+],
+"悩む": [
+null,
+null,
+null,
+"to agonise, worry"
+],
+"けんか": [
+null,
+null,
+null,
+"quarrel"
+],
+"確実": [
+null,
+null,
+null,
+"certain"
+],
+"望み": [
+null,
+null,
+null,
+"hope"
+],
+"捨てる": [
+null,
+null,
+null,
+"to throw away"
+],
+"信号": [
+null,
+null,
+null,
+"signal"
+],
+"お礼": [
+null,
+null,
+null,
+"thanks"
+],
+"ますます": [
+null,
+null,
+null,
+"more and more"
+],
+"上がる": [
+null,
+null,
+null,
+"to rise, go up"
+],
+"永遠": [
+null,
+null,
+null,
+"eternity; (永遠に) forever"
+],
+"騙す": [
+null,
+null,
+null,
+"to deceive"
+],
+"利口": [
+null,
+null,
+null,
+"clever"
+],
+"交換": [
+null,
+null,
+null,
+"exchange"
+],
+"分かれる": [
+null,
+null,
+null,
+"to split"
+],
+"はっきり": [
+null,
+null,
+null,
+"clearly, flatly"
+],
+"ください": [
+null,
+null,
+null,
+"please give me"
+],
+"だらけ": [
+null,
+null,
+null,
+"full of, covered in"
+],
+"覚える": [
+null,
+null,
+null,
+"to learn, remember"
+],
+"寧ろ": [
+null,
+null,
+null,
+"rather, if anything"
+],
+"尊敬": [
+null,
+null,
+null,
+"respect"
+],
+"立つ": [
+null,
+null,
+null,
+"to stand"
+],
+"向ける": [
+null,
+null,
+null,
+"to turn towards; (に向けて) towards"
+],
+"吐く": [
+null,
+null,
+null,
+"to spit out"
+],
+"誘う": [
+null,
+null,
+null,
+"to invite"
+],
+"遠慮": [
+null,
+null,
+null,
+"holding back"
+],
+"要る": [
+null,
+null,
+null,
+"to be needed"
+],
+"つかまる": [
+null,
+null,
+null,
+"to hold on"
+],
+"支える": [
+null,
+null,
+null,
+"to support, hold up"
+],
+"追う": [
+null,
+null,
+null,
+"to run after"
+],
+"忘れ物": [
+null,
+null,
+null,
+"something left behind"
+],
+"香り": [
+null,
+null,
+null,
+"scent"
+],
+"ちゃんと": [
+null,
+null,
+null,
+"properly"
+],
+"話題": [
+null,
+null,
+null,
+"topic"
+],
+"実際": [
+null,
+null,
+null,
+"in practice, really"
+],
+"続く": [
+null,
+null,
+null,
+"to continue, last"
+],
+"計算": [
+null,
+null,
+null,
+"calculation"
+],
+"休憩": [
+null,
+null,
+null,
+"break, rest"
+],
+"言い方": [
+null,
+null,
+null,
+"way of saying"
+],
+"きつい": [
+null,
+null,
+null,
+"harsh, tough"
+],
+"気持ち": [
+null,
+null,
+null,
+"feelings"
+],
+"集まる": [
+null,
+null,
+null,
+"to gather"
+],
+"偶然": [
+null,
+null,
+null,
+"coincidence"
+],
+"豊か": [
+null,
+null,
+null,
+"rich, abundant"
+],
+"書類": [
+null,
+null,
+null,
+"papers, documents"
+],
+"中止": [
+null,
+null,
+null,
+"stopping; (中止する) to stop"
+],
+"並べる": [
+null,
+null,
+null,
+"to line up"
+],
+"迎える": [
+null,
+null,
+null,
+"to welcome, meet"
+],
+"きっと": [
+null,
+null,
+null,
+"surely"
+],
+"大勢": [
+null,
+null,
+null,
+"a great many people"
+],
+"地方": [
+null,
+null,
+null,
+"region"
+],
+"証明": [
+null,
+null,
+null,
+"proof; (証明する) to prove"
+],
+"不足": [
+null,
+null,
+null,
+"insufficient, lack"
+],
+"順調": [
+null,
+null,
+null,
+"going smoothly"
+],
+"青": [
+null,
+null,
+null,
+"blue"
+],
+"備える": [
+null,
+null,
+null,
+"to prepare for; (に備えて) in case of"
+],
+"鳴る": [
+null,
+null,
+null,
+"to sound, rumble"
+],
+"押さえる": [
+null,
+null,
+null,
+"to hold down"
+],
+"咲く": [
+null,
+null,
+null,
+"to bloom"
+],
+"結ぶ": [
+null,
+null,
+null,
+"to tie"
+],
+"防ぐ": [
+null,
+null,
+null,
+"to keep off, prevent"
+],
+"照らす": [
+null,
+null,
+null,
+"to light up"
+],
+"当然": [
+null,
+null,
+null,
+"natural, of course"
+],
+"木": [
+null,
+null,
+null,
+"wood; tree"
+],
+"あっ": [
+null,
+null,
+null,
+"oh!"
+],
+"預かる": [
+null,
+null,
+null,
+"to keep for someone"
+],
+"旅": [
+null,
+null,
+null,
+"journey"
+],
+"大丈夫": [
+null,
+null,
+null,
+"it’s all right"
+],
+"気付く": [
+null,
+null,
+null,
+"to notice"
+],
+"ちょうど": [
+null,
+null,
+null,
+"exactly"
+],
+"瞬間": [
+null,
+null,
+null,
+"instant, moment"
+],
+"風景": [
+null,
+null,
+null,
+"scenery"
+],
+"印": [
+null,
+null,
+null,
+"mark"
+],
+"余る": [
+null,
+null,
+null,
+"to be left over"
+],
+"笛": [
+null,
+null,
+null,
+"whistle"
+],
+"割れる": [
+null,
+null,
+null,
+"to break, crack"
+],
+"吹く": [
+null,
+null,
+null,
+"to blow"
+],
+"所": [
+null,
+null,
+null,
+"place"
+],
+"一杯": [
+null,
+null,
+null,
+"one glass"
+],
+"故郷": [
+null,
+null,
+null,
+"home town"
+],
+"取れる": [
+null,
+null,
+null,
+"to come off"
+],
+"外す": [
+null,
+null,
+null,
+"to take off"
+],
+"語る": [
+null,
+null,
+null,
+"to tell (a story)"
+],
+"陰": [
+null,
+null,
+null,
+"shade, a hidden spot"
+],
+"物音": [
+null,
+null,
+null,
+"a noise"
+],
+"週": [
+null,
+null,
+null,
+"week"
+],
+"弱い": [
+null,
+null,
+null,
+"weak"
+],
+"心配": [
+null,
+null,
+null,
+"worry"
+],
+"生きる": [
+null,
+null,
+null,
+"to live"
+],
+"育つ": [
+null,
+null,
+null,
+"to grow"
+],
+"飛び降りる": [
+null,
+null,
+null,
+"to jump down"
+],
+"分": [
+null,
+null,
+null,
+"minutes; share"
+],
+"親しい": [
+null,
+null,
+null,
+"close, intimate"
+],
+"種": [
+"たね",
+"種",
+"たね",
+"seed"
+],
+"数": [
+"かず",
+"数",
+"かず",
+"number"
+],
+"十分": [
+"じゅうぶん",
+"十分",
+"じゅうぶん",
+"enough"
+],
+"ほしい": null,
+"か": null,
+"いける": null,
+"まる": null,
+"とも": null
 }
