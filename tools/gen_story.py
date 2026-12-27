@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""
+The story played in the daily sessions (data/story.json): one picture per scene and a recording of every line.
+
+  python3 tools/gen_story.py --pictures [--only s01,s02]   # images/story/<id>.jpg, 720 px wide
+  python3 tools/gen_story.py --gloss                       # tap meanings and readings (story.json "gl"); lists words with none
+  python3 tools/gen_story.py --audio                       # speech/<id>.mp3, each character with one voice (run --gloss first)
+
+A line is [speaker, Japanese, English, {when}]: "when" ({"s01": 1}) shows it only after that choice, so a choice changes
+later scenes. Keep scene ids (the learner's place in the story is stored by id) and add new scenes at the end.
+Pictures show no Japanese writing. Never print or commit the OpenAI key.
+"""
+import argparse, base64, collections, io, json, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parent.parent
+PATH = ROOT / 'data' / 'story.json'
+OUT = ROOT / 'images' / 'story'
+STYLE = ('Warm, atmospheric hand-painted illustration for a cosy mystery picture book set in a small Japanese town in early winter '
+         '(no blossom, no flowers), soft watercolour and gouache textures, cinematic light, landscape format. '
+         'Absolutely no text, letters, kanji, numbers or signs with writing. ')
+# The traveller is the reader: always from behind with the hood up, so it can be anyone.
+YOU = ('"The traveller" is an adult in a blue raincoat with the hood up and a backpack, seen only from behind, hair and face hidden. '
+       'Nobody else wears blue. ')
+ALONE = 'Show only the people described, and nobody in a raincoat. '
+
+
+# The word thieves of the boss fights (evening/games.js), one per session of the day.
+BOSS = {
+    'boss1': 'a small round mischievous ghost made of black ink with big shiny eyes and a cheeky grin, hugging an armful of glowing blank paper cards it has stolen, on a dark indigo background',
+    'boss2': 'a sly old paper umbrella spirit with one big eye, one leg in a wooden sandal and a long tongue, juggling glowing blank paper cards, on a dark plum background',
+    'boss3': 'a big fluffy night fox spirit with a lantern tail and a smug smile, sitting on a pile of glowing blank paper cards, on a dark teal background',
+}
+VOICE = {'n': 'sage', 'me': 'sage', 'mori': 'echo', 'hana': 'coral', 'man': 'ash', 'ken': 'ash', 'shop': 'shimmer',
+         'driver': 'onyx', 'worker': 'ballad', 'chief': 'onyx'}
+MOOD = {'n': '静かなミステリーの語り手として、落ち着いて', 'me': '落ち着いた声で、自然な会話として', 'mori': '年配の駅員らしく、ていねいに、少し秘密がありそうに',
+        'hana': '二十代の女性らしく、明るく親しみをこめて', 'man': '二十代の男性らしく、低く静かに', 'ken': '二十代の男性らしく、少し照れながら',
+        'shop': '田舎のおばあさんらしく、やさしくゆっくり', 'driver': '陽気な中年の男性らしく、元気に', 'worker': '現場の中年の男性らしく、ぶっきらぼうに',
+        'chief': '七十代のおじいさんらしく、温かくゆっくり'}
+
+
+def lines(s):
+    return s['lines'] + [l for c in s['choices'] for l in c['lines']] + s['end']
+
+
+def pictures(story, only):
+    import gen_images as G
+    from PIL import Image
+    OUT.mkdir(parents=True, exist_ok=True)
+    todo = [s for s in story['scenes'] if (s['id'] in only if only else not (OUT / f"{s['id']}.jpg").exists())]
+    todo += [{'id': k, 'art': v, 'boss': 1} for k, v in BOSS.items() if (k in only if only else not (OUT / f'{k}.jpg').exists())]
+    model = G.pick_model()
+
+    def draw(s):
+        try:
+            res = G.call('/images/generations', {'model': model, 'prompt': 'Playful original Japanese folklore creature, bold storybook character art, centred, square format, no text, no letters. ' + s['art'] + '.' if s.get('boss') else STYLE + (YOU if 'traveller' in s['art'] else ALONE) + 'Scene: ' + s['art'] + '.', 'size': '1024x1024' if s.get('boss') else '1536x1024', 'quality': 'medium', 'n': 1})
+            img = Image.open(io.BytesIO(base64.b64decode(res['data'][0]['b64_json']))).convert('RGB')
+            img.thumbnail((420, 420) if s.get('boss') else (720, 720))
+            img.save(OUT / f"{s['id']}.jpg", 'JPEG', quality=74, optimize=True, progressive=True)
+            return s['id'], None
+        except Exception as e:
+            return s['id'], str(e)[:200]
+    with ThreadPoolExecutor(6) as ex:
+        for id, err in ex.map(draw, todo):
+            print(id, err or 'ok', flush=True)
+
+
+def known_glosses():
+    """Meanings already checked elsewhere in the app, by (dictionary form, its reading)."""
+    seen = collections.defaultdict(collections.Counter)
+    def add(gl):
+        for words in (gl or {}).values():
+            for w in words:
+                seen[w[3], w[4]][w[5]] += 1
+    for exs in json.loads((ROOT / 'examples.json').read_text(encoding='utf8')).values():
+        for ex in exs:
+            if len(ex) > 2 and isinstance(ex[2], list):
+                add({0: ex[2]})
+    for g in json.loads((ROOT / 'grammar.json').read_text(encoding='utf8')):
+        add(g.get('gl'))
+    best = {k: c.most_common(1)[0][0] for k, c in seen.items()}
+    for v in json.loads((ROOT / 'vocab.json').read_text(encoding='utf8')):
+        best.setdefault((v['w'], v['r']), v['m'])
+    return best
+
+
+def gloss(story):
+    from sudachipy import dictionary, tokenizer
+    tok, mode = dictionary.Dictionary().create(), tokenizer.Tokenizer.SplitMode.C
+    hira = lambda s: ''.join(chr(ord(c) - 96) if 'ァ' <= c <= 'ヶ' else c for c in s)
+    best, fix = known_glosses(), json.loads((ROOT / 'data' / 'story_gloss.json').read_text(encoding='utf8'))
+    gl, missing = {}, {}
+    texts = [l[1] for s in story['scenes'] for l in lines(s)] + [c['ja'] for s in story['scenes'] for c in s['choices']] + [s['t'] for s in story['scenes']]
+    for t in dict.fromkeys(texts):
+        out, at, toks = [], 0, list(tok.tokenize(t, mode))
+        for p in sorted(fix['phrases'], key=len, reverse=True):   # fixed readings and whole expressions first
+            i = t.find(p)
+            while i >= 0:
+                if not any(i < w[0] + w[1] and w[0] < i + len(p) for w in out):
+                    out.append([i, len(p), *fix['phrases'][p]])
+                i = t.find(p, i + 1)
+        taken = [(w[0], w[0] + w[1]) for w in out]
+        for i, m in enumerate(toks):
+            surf, start = m.surface(), at
+            at += len(surf)
+            pos = m.part_of_speech()
+            if any(start < b and a < at for a, b in taken):
+                continue
+            if pos[0] not in ('名詞', '動詞', '形容詞', '形状詞', '副詞', '代名詞', '連体詞', '接続詞', '感動詞', '接尾辞') or (pos[0] == '動詞' and pos[1] == '非自立可能' and surf[0] in 'いしあくてなみ' and i and toks[i-1].surface() in ('て', 'で')):
+                continue
+            end = at
+            for n in toks[i + 1:]:   # the inflection belongs to the word (書い + て, 思い出せ + ない)
+                if not any(end < b and a < end + len(n.surface()) for a, b in taken) and n.part_of_speech()[0] == '助動詞' and pos[0] in ('動詞', '形容詞') and n.surface() not in ('です', 'でしょう', 'だ', 'らしい', 'よう'):
+                    end += len(n.surface())
+                else:
+                    break
+            lemma = m.dictionary_form()
+            word = t[start:end]
+            tail = word[len(surf):]
+            reading = hira(m.reading_form()) + tail
+            lr = hira(tok.tokenize(lemma, mode)[0].reading_form()) if len(tok.tokenize(lemma, mode)) == 1 else hira(m.reading_form())
+            f = fix.get(f'{t}|{surf}') or fix.get(surf) or fix.get(lemma)   # [reading, dictionary form, its reading, meaning], null = no gloss
+            if f is None and (surf in fix or lemma in fix or f'{t}|{surf}' in fix):
+                continue
+            if f:
+                out.append([start, end - start, (f[0] or hira(m.reading_form())) + tail, f[1] or lemma, f[2] or lr, f[3]])
+            elif (lemma, lr) in best:
+                out.append([start, end - start, reading, lemma, lr, best[lemma, lr]])
+            else:
+                missing.setdefault((lemma, lr), t)
+        gl[t] = sorted(out)
+    story['gl'] = gl
+    return missing
+
+
+def audio(story):
+    import gen_audio as A
+    import gen_speech as S
+    idx_path = S.OUT / 'index.json'
+    index = json.loads(idx_path.read_text(encoding='utf8'))
+    gl = story['gl']
+    want = {l[1]: l[0] for s in story['scenes'] for l in lines(s)}
+    todo = [t for t in want if t not in index or not (S.OUT / f'{index[t]}.mp3').exists()]
+
+    def expect(t):
+        out, pos = '', 0
+        for w in gl[t]:
+            out += A.reading(t[pos:w[0]]) + A.norm(w[2]); pos = w[0] + w[1]
+        return out + A.reading(t[pos:])
+
+    def rec(t):
+        import difflib, re
+        strip = lambda x: re.sub(r'[^一-鿿々ぁ-ゖァ-ヺー0-9]', '', x)
+        # After two misreadings the voice gets the line in kana, with the readings the learner sees.
+        kana, pos = '', 0
+        for w in gl[t]:
+            kana += t[pos:w[0]] + w[2]; pos = w[0] + w[1]
+        kana += t[pos:]
+        best = (-1, None, '')
+        for take in range(4):
+            spoken = t if take < 2 else kana
+            try:
+                mp3 = A.encode(A.to_pace(A.tts(spoken, VOICE[want[t]], A.BASE + MOOD[want[t]] + '話してください。'), spoken), 32)
+                got = A.post('/audio/transcriptions', {'model': A.STT_MODEL, 'language': 'ja', 'response_format': 'text'}, files=mp3).decode()
+            except Exception as e:
+                got, mp3 = str(e)[:80], None
+            score = difflib.SequenceMatcher(None, A.norm(expect(t)), A.reading(strip(got)), autojunk=False).ratio() if mp3 else 0
+            if score > best[0]:
+                best = (score, mp3, got.strip())
+            if score >= 0.93:
+                break
+        return t, *best
+    print(len(todo), 'lines to record')
+    with ThreadPoolExecutor(8) as ex:
+        for t, score, mp3, got in ex.map(rec, todo):
+            if mp3:
+                (S.OUT / f'{S.clip_id(t)}.mp3').write_bytes(mp3)
+                index[t] = S.clip_id(t)
+            if score < 0.93:
+                print(f'{score:.2f} {t} | {got}', flush=True)
+    idx_path.write_text(json.dumps(index, ensure_ascii=False), encoding='utf8')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    for f in ('pictures', 'gloss', 'audio'):
+        ap.add_argument('--' + f, action='store_true')
+    ap.add_argument('--only', default='')
+    a = ap.parse_args()
+    story = json.loads(PATH.read_text(encoding='utf8'))
+    if a.pictures:
+        pictures(story, set(filter(None, a.only.split(','))))
+    if a.gloss:
+        for (w, r), t in gloss(story).items():
+            print(w, r, '|', t)
+        PATH.write_text(json.dumps(story, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+    if a.audio:
+        audio(story)
+
+
+if __name__ == '__main__':
+    main()

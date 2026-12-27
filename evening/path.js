@@ -30,6 +30,8 @@ const RailPath = (() => {
       <div class="rail-track" role="progressbar" aria-label="Today's reviews" aria-valuemin="0" aria-valuemax="${g.goal}" aria-valuenow="${Math.min(g.done,g.goal)}"><i style="width:${Math.min(100,g.done/g.goal*100)}%"></i></div></div>`;
   }
   function home() {
+    if (typeof Quest === 'object') return Quest.home(appData.settings.showJourney && typeof Rally === 'object' ? `<div class="rail-line">${Rally.line()}</div>` : '',
+      isQuiet() ? `<button class="rail-one" id="quiet-off">🔇 Audio off until ${esc(quietClock())} · Turn on</button>` : '', syncMessage());
     const goal = dayGoal();
     const { earned, next, n } = journey(), dest = next || STATIONS.at(-1);
     const done = !!appData.night.days[today()]?.trip;
@@ -195,7 +197,7 @@ const RailPath = (() => {
     try { if (!readOtherTab()) return false; } catch { storageOk = false; }
     const {queue,i} = session, t = today();
     session.queue = queue.filter((item,j)=>{
-      if (j<i || item.type==='outing' || item.type==='conj') return true;
+      if (j<i || !item.x || ['outing','conj','exam'].includes(item.type)) return true;
       const c = appData.cards[keyOf(item.type,item.x)];
       return item.mode==='learn' ? !c : c && c.due <= t && (!c.reps || c.lastReview !== t);
     });
@@ -205,6 +207,7 @@ const RailPath = (() => {
     return false;
   }
   function afterGrade(g) {
+    if (session.leg) { if (g === 1) Quest.missed(session.queue[session.i]); return; }   // a session runs to its end
     if (g === 1 && ++session.missed >= 2) {
       session.queue = session.queue.filter((row,j)=>j<=session.i || row.type === 'outing');
     }
@@ -238,6 +241,12 @@ const RailPath = (() => {
   }
   function draw(it) {
     if (it.type === 'outing') return drawScene(it);
+    if (typeof Quest === 'object' && Quest.mine(it)) return Quest.draw(it, frame);
+    if (it.type === 'exam' || (it.type === 'grammar' && it.task === 'order')) {
+      const tags = [], {inner,bar} = it.type === 'exam' ? examScreen(it,tags) : grammarScreen(it,tags);
+      const head = it.gate ? `<div class="eyebrow">Open the door</div>${session.revealed ? '' : '<p>Put the parts in order to unlock it.</p>'}<div class="gate${session.revealed ? it.correct ? ' open' : ' shut' : ''}" aria-hidden="true"><i></i><i></i></div>` : `<div>${tags.join('')}</div>`;
+      return frame(`${head}<div class="rail-drill">${inner.front}</div>${it.gate && inner.back ? `<details><summary>See the full card</summary>${inner.back}</details>` : ''}`,bar);
+    }
     if (it.type === 'conj') { const tags = [], {inner,bar} = conjScreen(it,tags); return frame(`<div class="rail-drill">${tags.join('')}${inner.front}</div>`,bar); }
     const {x,type} = it;
     if (it.mode === 'learn') {
@@ -287,7 +296,8 @@ const RailPath = (() => {
     next();
   }
   function finish() {
-    const result = session.outcome, goal = dayGoal();
+    if (session.leg || session.scene) return Quest.finish(frame);
+    const result = session.outcome, goal = dayGoal(), quest = typeof Quest === 'object';
     const won = appData.settings.showJourney && typeof Rally === 'object' ? Rally.check() : [];
     if (won.length) saveData();
     const {n,earned} = journey(), win = session.recallWins;
@@ -299,10 +309,10 @@ const RailPath = (() => {
         <p>${esc(result.note)}</p>${result.ending ? `<p>${esc(result.ending)}</p>` : ''}` : ''}
       ${win?.example ? `<div class="rail-win">You remembered <b lang="ja">${esc(win.example)}</b> after ${win.best} day${win.best===1?'':'s'}.</div>` : ''}
       ${memory ? Evening.souvenir(memory) : ''}
-      ${goalLine(goal)}
-      <p role="status">${!storageOk ? 'Storage unavailable. Back up from More.' : goal.reached ? 'Today’s goal is done. You can stop here.' : ''}</p>`,
-      goal.reached ? '<div class="row two"><button class="ans skip" id="trip-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
+      ${quest ? Quest.dots() : goalLine(goal)}
+      <p role="status">${!storageOk ? 'Storage unavailable. Back up from More.' : quest ? 'You studied today: that counts. A full session unlocks the next scene.' : goal.reached ? 'Today’s goal is done. You can stop here.' : ''}</p>`,
+      quest ? '<div class="row two"><button class="ans skip" id="s-finish">Done for now</button><button class="ans next" id="trip-again">Another 2 min</button></div>' : goal.reached ? '<div class="row two"><button class="ans skip" id="trip-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
         : '<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="trip-again">Next trip</button></div>',true);
   }
-  return {home,start,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
+  return {home,start,duePool,hookFor,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
 })();

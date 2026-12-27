@@ -68,7 +68,7 @@ but never shows kanji, kana or other Japanese writing (it could give the answer 
 The Claude link holds at most 512 files, so it gets the pictures as packs, not one file per card:
 run `python3 tools/pack_images.py <scratch dir> --keep <published images/packs/index.json> --quality 60` (read it from the link first)
 and publish the packs that changed (built, not committed): pictures stay in their published packs and new ones go in new packs
-together with `index.html`, `kanji.json`, `vocab.json`, `grammar.json` and `examples.json`. Don't publish `images/n3/`.
+together with `index.html`, `evening/`, `data/story.json`, `images/story/`, `kanji.json`, `vocab.json`, `grammar.json` and `examples.json`. Don't publish `images/n3/`.
 The app tries `images/n3/` first and falls back to the packs, so GitHub Pages needs nothing extra.
 
 ## Listening audio
@@ -88,6 +88,18 @@ it was ~212 MB in Nov 2026 (pictures 116, audio 84). One publish sends at most 6
 
 After adding verbs to `vocab.json`, run `python3 tools/verb_classes.py JMdict_e.gz`: it sets each verb's class (`vc`), from
 which the app builds every form (受身, 使役, 使役受身, 可能, 意向, 命令, ば, たら, て…). Verbs with no class stay out of the drill.
+
+## Daily sessions: games and story
+
+`evening/games.js` (`Quest`) builds the three 15-minute sessions: queue items `match`, `boss` and `story` next to normal cards, all in a
+`session.path` session with `leg: n`. Rules to keep: a card is graded at most once a day (`canGrade`), a mixed-up match word is not graded
+but asked again from memory, only the first answer in a boss fight counts, answer choices come from studied words only.
+Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
+
+The story is `data/story.json`. Keep scene ids and add new scenes at the end (progress is stored by id). A line is `[speaker, ja, en, {when}]`;
+`{"s15": 1}` shows it only after that choice. After changing text run `python3 tools/gen_story.py --gloss` (readings and meanings; fixes in
+`data/story_gloss.json`; no JMdict needed), then `--audio` (one voice per character), `--pictures` (the traveller is the reader: hood up, seen from
+behind), then `tools/pack_audio.py`. Publish `data/story.json`, `images/story/`, the new audio packs and `clips.json`, `speech/index.json` if it is on the link.
 
 ## Publishing tool
 
