@@ -1814,7 +1814,7 @@ await test('speed match: right the first time counts once and comes back sooner 
 
 await test('boss fight: the first answer counts, winning a word back later does not, and every answer choice is a word you studied', async () => {
   const p = await legPage();
-  const r = await p.evaluate(() => { const ks = Object.keys(appData.cards).filter(k => k.startsWith('v:')).slice(10, 14), c0 = JSON.parse(JSON.stringify(appData.cards)), mine = new Set(Object.keys(appData.cards).filter(k => k.startsWith('v:')).map(k => BY_WORD[k.slice(2)].m.split(/[;/]/)[0].replace(/^\s*\([^)]*\)\s*/, '').trim()));
+  const r = await p.evaluate(() => { const ks = Object.keys(appData.cards).filter(k => k.startsWith('v:')).slice(10, 14), c0 = JSON.parse(JSON.stringify(appData.cards)), mine = new Set(Object.keys(appData.cards).filter(k => k.startsWith('v:')).map(k => Quest.short(BY_WORD[k.slice(2)])));
     session = { queue: [{ type: 'boss', mode: 'play', boss: 1, keys: ks.slice(), hp: 4, max: 4, hearts: 5, miss: [], again: [] }, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
     let unknown = 0, first = true; const it = session.queue[0];
     for (let n = 0; n < 12 && !it.closed; n++) { if (it.q.by === 'm') unknown += it.q.opts.filter(o => !mine.has(o)).length; const right = it.q.opts.indexOf(it.q.right); document.querySelector(`[data-boss="${first ? (right + 1) % 4 : right}"]`).click(); first = false; $('boss-next').click(); }
@@ -1865,6 +1865,27 @@ await test('no headphones: a session has no listening question and the story sta
   const r = await p.evaluate(() => { let played = 0; const real = playRecorded; window.playRecorded = () => played++; localStorage.setItem('kanji_srs_voice', '1'); setQuiet(20); $('leg-start') || render(); Quest.start(); const listening = session.queue.filter(it => isListening(it)).length, exam = session.queue.some(it => it.type === 'exam');
     session.i = session.queue.length - 1; renderSession(); $('story-next').click(); const quiet = played; setQuiet(0); $('story-next').click(); return { listening, exam, quiet, loud: played }; });
   eq(r.listening, 0, 'listening questions'); yes(r.exam, 'a reading one instead'); eq(r.quiet, 0, 'nothing read aloud'); yes(r.loud > 0, 'read aloud again once audio is back on');
+});
+
+await test('speed match fits one screen, and a tap never moves the page (match, sentence parts, boss, reading questions)', async () => {
+  const p = await legPage(), sizes = [];
+  for (const [width, height] of [[390, 844], [390, 660], [375, 560], [320, 480]]) { await p.setViewportSize({ width, height });
+    sizes.push(await p.evaluate(() => { const len = v => Quest.short(v).length, ks = VOCAB.filter(v => vform(v) === 'kanji').sort((a, b) => len(b) - len(a)).slice(0, 5).map(v => 'v:' + v.w); let over = 0, cut = 0;
+      for (const by of ['m', 'r']) { session = { queue: [{ type: 'match', mode: 'play', by, keys: ks, left: [0, 1, 2, 3, 4], right: [4, 3, 2, 1, 0], ok: [], miss: [], ms: 0 }], i: 0, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
+        over += $('sheet').scrollHeight - $('sheet').clientHeight; cut += [...document.querySelectorAll('.tile')].filter(t => t.scrollHeight > t.clientHeight + 1 || t.getBoundingClientRect().bottom > innerHeight).length; }
+      session = null; return over + ' over, ' + cut + ' cut'; })); }
+  eq([...new Set(sizes)].join(' / '), '0 over, 0 cut', 'all ten tiles on screen, with the longest meanings, at every size');
+  await p.setViewportSize({ width: 320, height: 420 });
+  const r = await p.evaluate(() => { const s = $('sheet'), out = {}, open = (item, extra = {}) => { session = Object.assign({ queue: [item, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }, extra); openSheet(); };
+    const stays = (name, tap) => { s.scrollTop = 60; const a = s.scrollTop; tap(); out[name] = a > 0 && Math.abs(s.scrollTop - a) < 2; };
+    const g = GRAMMAR.find(g => g.order), read = EXAM.read.find(x => x.questions.length > 1);
+    open(Object.assign(grammarQuiz(g, 'order'), { gate: true })); stays('door', () => document.querySelector('[data-chunk]').click());
+    open({ type: 'exam', mode: 'exam', x: read, answers: [] }); stays('reading', () => document.querySelector('[data-eopt="0:0"]').click());
+    open({ type: 'exam', mode: 'exam', x: read, answers: [] }, { path: false, leg: 0 }); stays('planner reading', () => document.querySelector('[data-eopt="0:0"]').click());
+    const ks = Object.keys(appData.cards).filter(k => k.startsWith('v:')).slice(0, 4); open({ type: 'boss', mode: 'play', boss: 1, keys: ks, hp: 4, max: 4, hearts: 5, miss: [], again: [] }); stays('boss', () => document.querySelector('[data-boss]').click());
+    $('boss-next').click(); out['next word at the top'] = s.scrollTop === 0; session = null; return out; });
+  for (const [k, v] of Object.entries(r)) yes(v, k);
+  eq(p.errors.join(), '', 'browser errors');
 });
 
 await browser.close(); server.kill();

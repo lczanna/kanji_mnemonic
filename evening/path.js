@@ -216,14 +216,15 @@ const RailPath = (() => {
     const {i,queue} = session;
     const step = queue[i], pending = step?.mode === 'learn' ? 1 : 0;
     const total = queue.length+pending;
+    const y = scrollFor(end ? null : step);
     $('sheet').innerHTML = `<div class="sheet-inner rail-round" lang="en">
       ${end ? '' : `<div class="sheet-top">
         <button class="small-btn" id="s-close">Pause</button>
         <div class="rail-dots" aria-hidden="true">${Array.from({length:total},(_,j)=>`<i class="${j<i?'past':j===i?'here':''}"></i>`).join('')}</div>
         <small>${i+1} of ${total}</small></div>`}
       <section class="rail-card">${content}</section></div>`;
-    $('sheet').scrollTop = 0;
     $('answer-bar').innerHTML = bar;
+    $('sheet').scrollTop = y;
   }
   // The memory picture and its hook, shown with the answer while a card
   // isn't solid yet (or was ever missed): that is when the hook does its

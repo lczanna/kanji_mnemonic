@@ -66,7 +66,13 @@ const Quest = (() => {
 
   // ---------- what a card shows in a game ----------
   const front = v => vform(v) === 'kanji' ? esc(v.w) : soundFront(v);
-  const short = v => v.m.split(/[;/]/)[0].replace(/^\s*\([^)]*\)\s*/, '').trim() || v.m;
+  const short = v => {
+    const m = v.m.split(/[;/]/)[0].replace(/^\s*\([^)]*\)\s*/, '').replace(/\s*\((v\.[ti]\.|written expression)\)/g, '').trim() || v.m;
+    if (m.length <= 36) return m;
+    let out = '';   // a long list of synonyms: the first few say it
+    for (const x of m.split(/,\s+(?![^(]*\))/)) { if (out && out.length + x.length > 34) break; out += (out ? ', ' : '') + x; }
+    return out;
+  };
   const wordsIn = m => new Set(m.toLowerCase().replace(/\([^)]*\)/g, ' ').match(/[a-z]{3,}/g) || []);
   const clash = (a, b) => { if (a.w === b.w || short(a).toLowerCase() === short(b).toLowerCase()) return true; const A = wordsIn(a.m); return [...wordsIn(b.m)].some(x => A.has(x) && x !== 'the' && x !== 'one'); };
   const studiedWords = () => VOCAB.filter(v => (cardOf('v:' + v.w)?.reps || 0) >= 1);
@@ -157,8 +163,10 @@ const Quest = (() => {
     const done = it.ok.length === it.keys.length, best = data().best[it.by];
     it.t0 = Date.now() - it.ms;
     const tile = (side, i) => { const v = wordOf(it.keys[i]), got = it.ok.includes(i), sel = it.sel && it.sel[0] === side && it.sel[1] === i;
-      return `<button class="tile${got ? ' got' : ''}${sel ? ' sel' : ''}" data-tile="${side}${i}" ${got ? 'disabled' : ''} ${side === 'l' || it.by === 'r' ? 'lang="ja"' : ''}><span>${side === 'l' ? front(v) : esc(it.by === 'r' ? v.r : short(v))}</span></button>`; };
+      const text = side === 'l' ? '' : it.by === 'r' ? v.r : short(v);
+      return `<button class="tile${got ? ' got' : ''}${got && it.pop === i ? ' pop' : ''}${text.length > 26 ? ' long' : ''}${sel ? ' sel' : ''}" data-tile="${side}${i}" ${got ? 'disabled' : ''} ${side === 'l' || it.by === 'r' ? 'lang="ja"' : ''}><span>${side === 'l' ? front(v) : esc(text)}</span></button>`; };
     const combo = it.combo > 1 && !done ? `<b class="combo">${it.combo} in a row</b>` : '';
+    if (done) drawnItem = null;   // the result starts at the top
     frame(`<div class="eyebrow">Speed match</div>
       <h2>${done ? `${secs(it.ms)} seconds${it.record ? ' · new best!' : ''}` : it.by === 'r' ? 'Match each word to its reading' : 'Match each word to its meaning'}</h2>
       ${done ? '' : `<div class="match-top"><span id="match-clock">${secs(it.ms)} s</span>${combo}<span>${best ? `Best ${secs(best)} s` : 'Set your first time'}</span></div>`}
@@ -170,9 +178,9 @@ const Quest = (() => {
   function tapTile(code) {
     const it = session?.queue[session.i], side = code[0], i = +code.slice(1);
     if (it?.type !== 'match' || it.ok.includes(i) || !(i < it.keys.length)) return;
-    if (!it.sel || it.sel[0] === side) { it.sel = it.sel && it.sel[1] === i ? null : [side, i]; it.ms = Date.now() - it.t0; return renderSession(); }
+    if (!it.sel || it.sel[0] === side) { it.sel = it.sel && it.sel[1] === i ? null : [side, i]; it.ms = Date.now() - it.t0; it.pop = null; return renderSession(); }
     const word = side === 'l' ? i : it.sel[1], other = side === 'l' ? it.sel[1] : i;
-    it.ms = Date.now() - it.t0; it.sel = null;
+    it.ms = Date.now() - it.t0; it.sel = null; it.pop = word === other ? word : null;
     if (!fresh()) return;
     if (word === other) {
       it.ok.push(word); it.combo = (it.combo || 0) + 1;
@@ -250,7 +258,7 @@ const Quest = (() => {
     if (it?.type !== 'boss' || it.chosen == null) return;
     const key = it.keys.shift();
     if (it.q.opts[it.chosen] !== it.q.right) { it.keys.push(key); if (!it.again.includes(key)) it.again.push(key); }
-    it.chosen = null; it.q = null;
+    it.chosen = null; it.q = null; drawnItem = null;   // the next word starts at the top
     renderSession();
   }
 
@@ -390,5 +398,5 @@ const Quest = (() => {
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
+  return { blank, merge, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
 })();
