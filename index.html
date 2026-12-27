@@ -4381,6 +4381,11 @@ function showError(e) {
   box.hidden = false; clearTimeout(showError.t); showError.t = setTimeout(() => { box.hidden = true; }, 12000);
 }
 window.addEventListener('error', e => showError(e.error || e.message));
+// A tap that changes the card on screen (a tile, a part, one of several answers) redraws it where you were; only a new
+// card starts at the top.
+let drawnItem = null;
+function scrollFor(it) { const y = it && it === drawnItem ? $('sheet').scrollTop : 0; drawnItem = it || null; return y; }
+
 function drawSession() {
   if (!session) return;
   if (session.path && routeLab) routeLab.refresh();
@@ -4419,8 +4424,9 @@ function drawSession() {
     if (inner.back) inner.back = `<div class="notice">Missed ${lc.lapses} times. ${lc.recovered || 0} of 2 successful delayed checks toward recovery.</div>` + inner.back;
   }
   if (it.cueLevel) inner.front += cueHtml(it);
+  const y = scrollFor(it);
   $('sheet').innerHTML = sheetFrame(tags, inner);
-  $('sheet').scrollTop = 0;
+  $('sheet').scrollTop = y;
   $('answer-bar').innerHTML = bar;
 }
 
