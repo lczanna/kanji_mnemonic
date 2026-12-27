@@ -10,7 +10,8 @@ N5/N4 words, then the rest. Inside a group, half of a word's place comes from th
 already has: rank_vocab.py) and half from how often it appears in subtitles, the web, books and Twitter (wordfreq;
 a word it lists in several pieces, like 引っ越し先, keeps its corpus place).
 Words in data/everyday.txt
-(picked by hand: home, food, work, travel, feelings, the things N3 dialogues are about) move up a third of the list. Progress is keyed by word, so reordering is safe. Running it twice moves words again, so rank_vocab.py goes first.
+(picked by hand: home, food, work, travel, feelings, the things N3 dialogues are about) move up a third of the list, always into
+the first 1,200. Progress is keyed by word, so reordering is safe. Running it twice moves words again, so rank_vocab.py goes first.
 """
 import json
 from pathlib import Path
@@ -18,6 +19,7 @@ from pathlib import Path
 from wordfreq import get_frequency_dict
 
 ROOT = Path(__file__).resolve().parent.parent
+CORE = 1200   # FOCUS_WORDS in index.html
 
 
 def main():
@@ -37,7 +39,12 @@ def main():
             known = sorted((v for v in some if v['w'] in freq), key=lambda v: -freq[v['w']])
             place |= {v['w']: i * len(words) / len(known) for i, v in enumerate(known)}
         score = lambda v: (old[v['w']] + place.get(v['w'], old[v['w']])) / 2 - (len(words) / 3 if v['w'] in daily else 0)
-        order += sorted(words, key=lambda v: (score(v), old[v['w']]))
+        words.sort(key=lambda v: (score(v), old[v['w']]))
+        if g == 0:   # every hand-picked word has a place among the first 1,200, which are taught before anything else
+            room = CORE - sum(v['w'] in daily for v in words)
+            first = [v for v in words if v['w'] in daily or (room := room - 1) >= 0]
+            words = first + [v for v in words if v not in first]
+        order += words
         print(f'group {g}: {len(words)} words')
     for i, v in enumerate(order):
         v['p'] = i + 1

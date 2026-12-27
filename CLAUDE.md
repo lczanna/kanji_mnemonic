@@ -32,7 +32,7 @@ and moves parts ahead of the kanji that use them. Progress is keyed by kanji, so
 ## Word data
 
 `python3 tools/rank_everyday.py` (needs `pip install wordfreq`; last, after the two below) sets the final order: only N3-list words in the top 1,200,
-everyday ones first (`data/everyday.txt`, picked by hand). It moves words again each time, so start from `rank_vocab.py`.
+with every word of `data/everyday.txt` (picked by hand) among them. It moves words again each time, so start from `rank_vocab.py`.
 
 Study order: `tools/rank_vocab.py` ranks words by how common they are; then `python3 tools/rank_by_level.py <dir with n5–n2.csv>`
 (open-anki-jlpt-decks) puts N3-list words first and sends unmet N5/N4 words to the quick sort (field `jl`).
@@ -112,8 +112,12 @@ Seeing the picture first and then remembering is no lapse: the card comes back t
 self-graded score. `basicTodo`: N5/N4 words sorted "not known" are taught too (481 were once locked out behind the top 1,200), with furigana
 until their kanji have cards. The learner's own hooks are in `quest.hooks`, shown above the deck's.
 Every session carries one exam question (`practice`: dialogues and texts in turn, a quick reply one time in six, long texts at weekends; `examReady`
-adds it if exam.json came late). Cards not yet checked on a later day come before other reviews (`checks`), and only 3 new cards come while more than 12 wait.
-Grammar recall is a gap to fill, choices on request (`think`); a settled word is asked inside its own sentence every other time (`gapFor`), and knowing it only on sight is no lapse.
+adds it if exam.json came late). A session has 12 recall questions: four places for cards with three reviews or fewer (`young`, the latest relative
+to their interval first, two of them kanji or grammar), the rest spread over what is due; the bosses take the words closest to being forgotten. 5 new cards, 4 while more than 25
+checks wait. Simulated over 189 days at the learner's real accuracy (67% where the app predicts 82%), this keeps 20–35% more words and kanji known on exam day than 8 recalls
+did; serving every check exactly on time, or slowing new cards harder, left fewer known. Simulate before changing these numbers.
+Grammar recall is a gap to fill: you think, ask for the choices (`think`), pick, then say whether you had it before seeing them (`had`): only then does it count. A settled word is asked
+inside its own sentence every other time (`gapFor`: the ending of an inflected word stays in view). Right only on sight is no lapse: back tomorrow. With no headphones a text takes the dialogue's place.
 The last answer can be undone (`rememberForUndo`), and a tap within 450 ms of the reveal is ignored. Door sentences with several right orders list them in `order.alt`.
 Judge changes by recall a day or more later in the event log, never by in-game scores.
 Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
