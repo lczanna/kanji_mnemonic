@@ -71,6 +71,12 @@ and publish the packs that changed (built, not committed): pictures stay in thei
 together with `index.html`, `evening/`, `data/story.json`, `images/story/`, `kanji.json`, `vocab.json`, `grammar.json` and `examples.json`. Don't publish `images/n3/`.
 The app tries `images/n3/` first and falls back to the packs, so GitHub Pages needs nothing extra.
 
+`python3 tools/hook_pictures.py` lists pictures whose hook was rewritten after they were drawn (also a test); `gen_images.py` records each
+picture it draws. `data/hook_queue.json` holds new hooks waiting for a picture: put the text in the card, redraw (`--word`, scenes are in
+`PICTURE`), repack, and empty it. Use the sound cast in `kanji.json`: short コ is a Collie, コウ the Coach; short ホ a Hobbit, ホウ a Hobo.
+Give each picture its own setting (three cards shared one boy-with-a-knee at sunset). `data/audio_queue.json` lists story lines waiting to be
+recorded (`gen_story.py --audio`); until then the phone's voice reads them.
+
 ## Listening audio
 
 `tools/gen_speech.py` records words and sentences; after recording sentences run `--readings JMdict_e.gz`: it checks each
@@ -93,13 +99,18 @@ which the app builds every form (受身, 使役, 使役受身, 可能, 意向, �
 
 `evening/games.js` (`Quest`) builds the three 15-minute sessions: queue items `match`, `boss` and `story` next to normal cards, all in a
 `session.path` session with `leg: n`. Rules to keep: a card is graded at most once a day (`canGrade`), a mixed-up match word is not graded
-but asked again from memory, only the first answer in a boss fight counts, answer choices come from studied words only.
+but asked again from memory, answer choices come from studied words only. **Picking an answer is not remembering it**: the bosses show
+the word (or its meaning) with no choices and you say it, look and judge yourself; choices appear only to win back a missed word, ungraded.
+Words missed 3+ times never go on a match board, and picked answers stay out of the calibration (`game` + `opts` in `schedule`).
+(In the first version the eight hardest words were all "won" by multiple choice: 96% right against 67% from memory.)
+Judge changes by recall a day or more later in the event log, never by in-game scores.
 Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
 
 What brings the learner back: each scene has a `guess` (question + three answers, the first one true), asked when a session ends and
 answered only by reading on; the next picture stays veiled until then. After every boss a `find` item gives one random lost object
 (two for a fight without a miss) from `finds` in the story file; three from one person open a secret letter once the scene in `after` is read.
-Never name or show anyone before the scene in `start`. New scenes need a `guess`. Threads book 3 must pick up: old Hana on the silver train
+Never name or show anyone before the scene in `start`. New scenes need a `guess` (true answer first, not the longest; the title stays hidden until read) and a `check`: one question answered
+from the Japanese, first answer true. Put formal words (訪問, 使用, 価格) in narration, letters or Kurokawa's mouth, not in friends' dialogue. Threads book 3 must pick up: old Hana on the silver train
 ("You're late, I waited thirty years"), "the sixth station does not exist yet", "don't drink the water on the silver train", the backwards clock,
 and the cat, who saw who left the first bag. New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
 

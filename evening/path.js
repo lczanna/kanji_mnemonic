@@ -207,7 +207,7 @@ const RailPath = (() => {
     return false;
   }
   function afterGrade(g) {
-    if (session.leg) { if (g === 1) Quest.missed(session.queue[session.i]); return; }   // a session runs to its end
+    if (session.leg) { const it = session.queue[session.i]; if (g === 1) Quest.missed(it); return; }   // a session runs to its end
     if (g === 1 && ++session.missed >= 2) {
       session.queue = session.queue.filter((row,j)=>j<=session.i || row.type === 'outing');
     }
@@ -231,7 +231,8 @@ const RailPath = (() => {
   // work. A card you know well shows just the answer; the rest is one tap away.
   function hookFor(it) {
     const {x,type} = it, c = appData.cards[keyOf(type,x)];
-    if (c && (c.stability || 0) >= 21 && !c.lapses) return '';
+    // Two right answers in a row on later days and the hook has done its job: from then on the word stands alone.
+    if (c && (((c.stability || 0) >= 21 && !c.lapses) || (c.recovered || 0) >= 2)) return '';
     const pk = type === 'vocab' && x.ki && BY_KANJI[x.ki];
     const src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'grammar' ? x.img : x.image;
     const id = type === 'vocab' ? (pk ? pk.kanji : x.id) : type === 'grammar' ? 'g:'+x.id : type === 'part' ? 'c:'+x.kanji : x.kanji;
@@ -239,6 +240,11 @@ const RailPath = (() => {
     if (!src && !text) return '';
     return `<div class="rail-hook">${src ? `<img class="card-img small" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}
       ${text ? `<div class="story">${text}</div>` : ''}</div>`;
+  }
+  // Only the picture, with no words: a hint before the answer.
+  function pictureFor(it) {
+    const {x,type} = it, pk = type === 'vocab' && x.ki && BY_KANJI[x.ki], src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'kanji' ? x.image : '';
+    return src ? `<div class="rail-hook"><img class="card-img small" src="${esc(src)}" data-kanji="${esc(type === 'vocab' ? (pk ? pk.kanji : x.id) : x.kanji)}" alt="Your memory picture" onerror="imgFallback(this)"></div>` : '';
   }
   function draw(it) {
     if (it.type === 'outing') return drawScene(it);
@@ -266,8 +272,8 @@ const RailPath = (() => {
       <details><summary>See the full card</summary>${backFor(it)}</details>`;
     frame(`<div class="eyebrow">${({vocab:'Word',kanji:'Kanji',part:'Component',grammar:'Grammar'})[type]}</div>
       <div class="rail-glyph" lang="ja" style="--letters:${Math.min(9,[...front].length)}">${word && it.task !== 'read' ? soundFront(x) : esc(front)}</div>
-      ${shown ? answer : `<p>${ask}</p>`}`,
-      shown ? `<div class="row two"><button class="ans skip" data-g="1">Missed it</button>
+      ${shown ? answer : `<p>${ask}</p>${it.hinted ? pictureFor(it) : (appData.cards[keyOf(type,x)]?.lapses || 0) >= 3 && pictureFor(it) ? '<button class="small-btn" id="path-hint">Show my picture <small>(then it counts as a miss)</small></button>' : ''}`}`,
+      shown ? `${word && it.task === 'read' && !it.hinted && session.leg ? '<div class="row two partial"><button class="small-btn" id="only-reading">Only knew reading</button><button class="small-btn" id="only-meaning">Only knew meaning</button></div>' : ''}<div class="row two"><button class="ans skip" data-g="1">Missed it</button>
           <button class="ans good" data-g="3">Got it</button></div>` :
         '<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>');
   }
@@ -315,5 +321,5 @@ const RailPath = (() => {
       quest ? '<div class="row two"><button class="ans skip" id="s-finish">Done for now</button><button class="ans next" id="trip-again">Another 2 min</button></div>' : goal.reached ? '<div class="row two"><button class="ans skip" id="trip-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
         : '<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="trip-again">Next trip</button></div>',true);
   }
-  return {home,start,duePool,hookFor,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
+  return {home,start,duePool,hookFor,pictureFor,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
 })();
