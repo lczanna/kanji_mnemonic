@@ -88,3 +88,9 @@ it was ~212 MB in Nov 2026 (pictures 116, audio 84). One publish sends at most 6
 
 After adding verbs to `vocab.json`, run `python3 tools/verb_classes.py JMdict_e.gz`: it sets each verb's class (`vc`), from
 which the app builds every form (受身, 使役, 使役受身, 可能, 意向, 命令, ば, たら, て…). Verbs with no class stay out of the drill.
+
+## Publishing tool
+
+The `claude-artifacts` tools publish `index.html` exactly as it is (the older tool added a wrapper line around it), so the
+page carries its own doctype, `[hidden]` rule and safe-area padding. Before publishing, compare the live files' sha256
+(`list_files`) with the last commit on main. Per-user data paths need the user's id (`db_whoami`), not `me`.
