@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>N3 Kanji Sprint</title>
+<meta name="claude:search" content="A study app for the JLPT N3 Japanese exam: flashcards for kanji, words and grammar with picture mnemonics, spaced repetition, verb-form drills, reading and listening practice. Short five-question trips, a daily goal and a pixel-art map of Japan where you collect stamps. Similar to Anki or WaniKani.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&family=Shippori+Mincho+B1:wght@600;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
@@ -1180,7 +1181,7 @@ function weakTask(v, reps) {
   return null;
 }
 function canHear(v) {
-  return appData.settings.audioReviews && ('speechSynthesis' in window || (REC && REC[sayText(v.w, v.r)]));
+  return !isQuiet() && appData.settings.audioReviews && ('speechSynthesis' in window || (REC && REC[sayText(v.w, v.r)]));
 }
 function rememberResult(c, it, e) {
   awardRecall(c, it, e);
@@ -1872,6 +1873,44 @@ document.addEventListener('pointerdown', e => {
 }, true);
 // Words and sentences recorded with neural voices (tools/gen_speech.py): speech/index.json maps the text to a clip.
 let REC = null;   // loaded with the other data at start-up
+// ---- No headphones (metro, office): audio questions are skipped for 20 minutes ----
+// Kept on this device only: it is about where you are, not about your progress. While it lasts no session gets a
+// listening question and nothing plays by itself; a tap on ▶ still plays.
+const QUIET_KEY = 'kanji_srs_quiet', QUIET_MIN = 20;
+let quietUntil = 0, quietTimer = null;
+try { quietUntil = Number(localStorage.getItem(QUIET_KEY)) || 0; } catch (e) { /* private window: this visit only */ }
+const isQuiet = () => Date.now() < quietUntil;
+function setQuiet(minutes) {
+  quietUntil = minutes ? Date.now() + minutes * 60000 : 0;
+  try { localStorage.setItem(QUIET_KEY, String(quietUntil)); } catch (e) { /* private window */ }
+  watchQuiet();
+}
+// When the time is up, the note on the home screen goes away by itself.
+function watchQuiet() {
+  clearTimeout(quietTimer);
+  if (isQuiet()) quietTimer = setTimeout(() => { if (!session && typeof DECK !== 'undefined' && DECK.length) render(); }, quietUntil - Date.now() + 500);
+}
+watchQuiet();
+const autoSpeak = text => { if (!isQuiet()) speak(text); };
+const quietClock = () => new Date(quietUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const quietBtn = () => `<button class="small-btn" id="quiet-skip">🔇 Skip audio questions for ${QUIET_MIN} min</button>`;
+const isListening = it => it.type === 'listen' || (it.type === 'exam' && !it.x.id.startsWith('rd'));
+// Unanswered listening questions leave the session, uncounted: they come back in a later one. A word asked by ear is
+// asked in writing instead. Practice tests keep their audio, as the real one does.
+function skipAudio() {
+  setQuiet(QUIET_MIN); stopAudio();
+  if (!session || session.kind === 'mock') return render();
+  dropAudio(session);
+  session.shownAt = Date.now();
+  if (session.i >= session.queue.length && !session.done) return closeSheet();   // nothing but listening was left
+  renderSession();
+}
+function dropAudio(s) {
+  const answered = i => i < s.i || (i === s.i && s.revealed);
+  s.queue = s.queue.filter((it, i) => answered(i) || !isListening(it));
+  s.queue.forEach((it, i) => { if (!answered(i) && it.task === 'hear') hearToText(it); });
+}
+function hearToText(it) { it.audioSkipped = true; it.task = vform(it.x) === 'kanji' ? 'meaningOnly' : 'meaning'; }
 function speak(text) {
   // A deck word's button made before the recordings list loaded still names the kanji; sayText now knows better.
   const v = BY_WORD[text];
@@ -2036,7 +2075,7 @@ function showGloss(btn) {
     ${(() => { const word = BY_WORD[lemma] ? lemma : w, ks = [...new Set([...word].filter(ch => BY_KANJI[ch]))];
       return ks.length ? `<div class="chips">${ks.map(ch => `<button class="chip" data-kt="${esc(ch)}" data-w="${esc(word)}"><span lang="ja">${esc(ch)}</span> ${esc(BY_KANJI[ch].keyword)}</button>`).join('')}</div>` : ''; })()}`;
   placePop(pop, btn);
-  speak(sayText(w, r));
+  autoSpeak(sayText(w, r));
 }
 // Word prompts: tapping a kanji shows its meaning and readings (in hiragana). A hint taken before answering counts as a miss.
 const hira = t => t.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
@@ -2899,6 +2938,8 @@ function moreHtml() {
       ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b>Verb forms</b><small>20 questions: which form fits, passive, causative, conditionals</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${grammarToSort().length ? `<button class="btn" id="go-gtriage"><span class="label"><b>Sort N4 grammar</b><small>${grammarToSort().length} points you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${wordsToSort().length ? `<button class="btn" id="go-wtriage"><span class="label"><b>Sort words</b><small>${wordsToSort().length} words you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
+      <button class="btn" id="${isQuiet() ? 'quiet-off' : 'quiet-on'}"><span class="label"><b>${isQuiet() ? `Audio questions off until ${esc(quietClock())}` : 'No headphones?'}</b>
+        <small>${isQuiet() ? 'Tap to turn them back on' : `Skip audio questions for ${QUIET_MIN} minutes`}</small></span><span aria-hidden="true">${isQuiet() ? '🔇' : '🔈'}</span></button>
       <button class="btn" id="path-planner"><span class="label"><b>Exam practice</b>
         <small>Reading, listening, timed practice tests and the full study plan</small></span><span aria-hidden="true">→</span></button>
       <div class="section-label">Extras</div>
@@ -3173,7 +3214,8 @@ function nextPractice(list, n, skip) {
 function practiceItems(extra) {
   if (!EXAM.qr.length && !EXAM.read.length) return [];
   const q = practiceQuota(), skip = new Set();
-  const nl = extra ? 3 : Math.max(0, q.listen - practiceDoneToday('listen')), nr = extra ? 1 : Math.max(0, q.read - practiceDoneToday('read'));
+  // No headphones: reading only (two texts when you ask for extra practice).
+  const quiet = isQuiet(), nl = quiet ? 0 : extra ? 3 : Math.max(0, q.listen - practiceDoneToday('listen')), nr = extra ? (quiet ? 2 : 1) : Math.max(0, q.read - practiceDoneToday('read'));
   // Listening alternates: two quick replies to each dialogue.
   const nd = Math.floor(nl / 3), nq = nl - nd;
   const items = [...nextPractice(EXAM.qr, nq, skip), ...nextPractice(hardFirst(EXAM.dlg), nd, skip), ...nextPractice(mixKinds(hardFirst(EXAM.read)), nr, skip)];
@@ -3237,7 +3279,7 @@ function examScreen(it, tags) {
     tags.push('<span class="tag" lang="ja">聴解 · 即時応答 QUICK RESPONSE</span>');
     const front = `<button class="big-play" data-play="${esc(id)}" aria-label="Play" ${strict && it.played ? 'disabled' : ''}>▶</button>
       <div class="prompt">${done ? '' : 'Listen to the line and the three replies (not printed, as in the exam). Which reply fits?'}</div>
-      ${optBtns(0, x.options, !done)}
+      ${optBtns(0, x.options, !done)}${done ? '' : quietBtn()}
       ${done ? `<div class="ex-script"><div lang="ja"><b>${x.s === 'M' ? '男' : '女'}:</b> ${glossHtml(x.line)}</div><div class="muted">${esc(x.en)}</div>
         ${x.options.map((o, i) => `<div lang="ja" class="${i === x.answer ? 'ok' : ''}">${i + 1}. ${glossHtml(o)} <span class="muted">· ${esc((x.opts_en || [])[i] || '')}</span></div>`).join('')}
         <div class="why">${esc(x.why || '')}</div></div>` : ''}`;
@@ -3248,7 +3290,7 @@ function examScreen(it, tags) {
     // 概要理解: as in the exam, the question and the four choices are only spoken, after the talk.
     const front = `<button class="big-play" data-play="${esc(id)}" aria-label="Play" ${strict && it.played ? 'disabled' : ''}>▶</button>
       <div class="prompt" lang="ja">${x.gist && !done ? '<span lang="en">Listen to the talk. The question and the four choices come at the end, spoken only (not printed), as in the exam.</span>' : gl(x.question)}</div>
-      ${optBtns(0, x.options, x.gist && !done)}
+      ${optBtns(0, x.options, x.gist && !done)}${done ? '' : quietBtn()}
       ${done ? `<div class="why">${esc(x.why || '')}</div>${optNotesHtml(x, it.answers[0])}<div class="ex-script">${x.turns.map(t => `<div lang="ja"><b>${t.s === 'M' ? '男' : '女'}:</b> ${glossHtml(t.t)}</div>`).join('')}
         <details><summary>English</summary><div class="muted">${esc(x.en || '').replace(/\n/g, '<br>')}</div></details></div>` : ''}`;
     return { inner: { front }, bar: done ? examBar(it) : pickHint(strict ? 'Exam conditions: it plays once' : 'The exam plays it once; here you can replay with ▶') };
@@ -4112,6 +4154,7 @@ function listenPool() {
   return pool.filter(p => !seen.has(p.say) && seen.add(p.say));
 }
 function startListen() {
+  if (isQuiet()) setQuiet(0);   // asking for the listening drill means you can listen
   const pool = shuffle(listenPool());
   // Mix in sentences: they're closest to the real listening section.
   const sentences = pool.filter(p => p.sentence).slice(0, 8), words = pool.filter(p => !p.sentence).slice(0, 20 - sentences.length);
@@ -4123,11 +4166,11 @@ function startListen() {
 function listenScreen(it, tags) {
   const x = it.x;
   tags.push(`<span class="tag">聴解 · ${x.sentence ? 'SENTENCE' : 'WORD'}</span>`);
-  if (!session.revealed) speak(x.say);
+  if (!session.revealed) autoSpeak(x.say);
   const front = session.revealed
     ? `<div class="listen-text${x.sentence ? ' sentence' : ''}" lang="ja">${x.sentence ? glossHtml(x.show) : esc(x.show)}</div>${x.sub && x.sub !== x.show ? `<div class="rd" lang="ja" style="color:var(--ai)">${esc(x.sub)}</div>` : ''}
        <div class="keyword" style="font-size:17px;text-align:center">${esc(x.meaning)}</div><div>${sayBtn(x.say, 'Play again')}</div>`
-    : `<button class="big-play" data-say="${esc(x.say)}" aria-label="Play again">▶</button><div class="prompt">Listen without looking. What does it mean? Tap ▶ to replay.</div>`;
+    : `<button class="big-play" data-say="${esc(x.say)}" aria-label="Play again">▶</button><div class="prompt">Listen without looking. What does it mean? Tap ▶ to replay.</div>${quietBtn()}`;
   const bar = session.revealed
     ? `<div class="row two"><button class="ans again" id="l-no">Didn't catch it</button><button class="ans good" id="l-yes">Understood</button></div>`
     : `<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>`;
@@ -4232,7 +4275,7 @@ function restoreSession(forcePark = false, examReady = false) {
   }
   else { session = s; openSheet(); }
 }
-function resumeSession() { if (parked) { session = parked; parked = null; openSheet(); } }
+function resumeSession() { if (parked) { session = parked; parked = null; if (isQuiet() && session.kind !== 'mock') dropAudio(session); openSheet(); } }
 function openSheet() {
   if (session && session.kind !== 'mock' && progressGate()) { parked = session; session = null; render(); return; }
   if (parked !== session) parked = null; delete session.hiddenAt; session.shownAt = Date.now();
@@ -4551,9 +4594,9 @@ function studyPrompt(it) {
   if (!session.revealed) {
     if (heard) {
       const audio = sayText(v.w, v.r);
-      if (!it.played) { it.played = true; speak(audio); }
+      if (!it.played) { it.played = true; autoSpeak(audio); }
       front = `<button class="big-play" data-say="${esc(audio)}" aria-label="Play word again">▶</button>
-        <div class="prompt">What does the word mean?</div><button class="small-btn" id="skip-sound">Can’t listen now</button>`;
+        <div class="prompt">What does the word mean?</div><button class="small-btn" id="skip-sound">Can’t listen now</button>${quietBtn()}`;
     } else if (it.target) front = sentencePrompt(v, it.target);
     else front = `<div class="word-front" lang="ja">${vform(v) === 'kanji' ? kanjiTapHtml(v.w) : esc(v.r)}</div><div class="prompt">${prompt}</div>`;
     if (!meaning && !heard && !it.audit && !it.target && !it.hinted && readingTraps(v.r, v.w))
@@ -4563,7 +4606,7 @@ function studyPrompt(it) {
       const row = (EXAMPLES[v.w] || []).find(([ja]) => ja === it.target.ja);
       front = `<div class="g-q" lang="ja">${esc(it.target.ja)}</div><div class="prompt">${esc(row?.[1] || '')}</div>`;
     }
-    if (!it.spoken) { it.spoken = true; speak(sayText(v.w, v.r)); }
+    if (!it.spoken) { it.spoken = true; autoSpeak(sayText(v.w, v.r)); }
   }
   const partial = session.revealed && !it.hinted && !meaning && !heard && it.task !== 'readOnly' && !it.audit;
   return { inner: { front, back: session.revealed ? vocabBackHtml(v) : '' },
@@ -4641,21 +4684,21 @@ function vocabScreen(it, tags) {
   }
   if (it.task === 'readmc') {
     tags.push('<span class="tag">漢字読み · PICK THE READING</span>');
-    if (session.revealed) speak(sayText(v.w, v.r));
+    if (session.revealed) autoSpeak(sayText(v.w, v.r));
     const front = `<div class="word-front" lang="ja">${kanjiTapHtml(v.w)}</div>${mcOptions(it, true)}${session.revealed ? lengthNote(it) : ''}`;
     return { inner: { front, back: session.revealed ? vocabBackHtml(v) : '' },
       bar: session.revealed ? continueBar(it) : pickHint('Watch for long vowels, small っ and ゛') };
   }
   if (it.task === 'meaning') {
     tags.push('<span class="tag">意味 · WHAT DOES IT MEAN?</span>');
-    if (session.revealed) speak(sayText(v.w, v.r));
+    if (session.revealed) autoSpeak(sayText(v.w, v.r));
     const front = session.revealed ? '' : `<div class="word-front kana" lang="ja" style="${kanaSize(v.r)}">${soundFront(v)}</div><div class="prompt">Say what it means, then tap to check. ${sayBtn(sayText(v.w, v.r), 'Play ' + v.r)}</div>${soundTwins(v).length ? `<div class="prompt muted" lang="ja">not ${soundTwins(v).map(o => esc(o.w)).join(' · ')}</div>` : ''}`;
     return { inner: { front, back: session.revealed ? vocabBackHtml(v) : '' },
       bar: session.revealed ? gradeBar(it) : `<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>` };
   }
   tags.push('<span class="tag">漢字読み · READ IT</span>');
   const front = session.revealed ? '' : `<div class="word-front" lang="ja">${kanjiTapHtml(v.w)}</div><div class="prompt">Say the reading and meaning, then tap to check. Tap a kanji for a hint.</div>`;
-  if (session.revealed) speak(sayText(v.w, v.r));
+  if (session.revealed) autoSpeak(sayText(v.w, v.r));
   return { inner: { front, back: session.revealed ? vocabBackHtml(v) : '' },
     bar: session.revealed ? gradeBar(it) : `<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>` };
 }
@@ -5005,6 +5048,9 @@ document.addEventListener('click', e => {
     }
     case 'quick-backup': return quickBackup();
     case 'hide-home-tip': appData.hideHomeTip = true; saveData(); return render();
+    case 'quiet-skip': return skipAudio();
+    case 'quiet-on': setQuiet(QUIET_MIN); return render();
+    case 'quiet-off': setQuiet(0); return render();
     case 's-close': case 's-finish': return closeSheet();
     case 'trip-again': closeSheet(); return routeLab && routeLab.start();
     case 'go-resume': return resumeSession();
@@ -5014,8 +5060,7 @@ document.addEventListener('click', e => {
       session.queue[session.i].partial = id.slice(5); return grade(1);
     case 'skip-sound': {
       const it = session.queue[session.i]; stopAudio();
-      it.audioSkipped = true;
-      it.task = vform(it.x) === 'kanji' ? 'meaningOnly' : 'meaning';
+      hearToText(it);
       session.shownAt = Date.now(); return renderSession();
     }
     case 'fade-cue': {

@@ -61,6 +61,7 @@ const RailPath = (() => {
           '<button class="rail-one" data-evening="night"><span aria-hidden="true">☾</span> Just one question</button>'}
         ${paused ? '' : typeof grammarToSort === 'function' && grammarToSort().length ? `<button class="rail-one" id="go-gtriage">Sort ${grammarToSort().length} N4 grammar points you may know</button>`
           : typeof wordsToSort === 'function' && wordsToSort().length ? `<button class="rail-one" id="go-wtriage">Sort ${wordsToSort().length} words you may know</button>` : ''}
+        ${isQuiet() ? `<button class="rail-one" id="quiet-off">🔇 Audio off until ${esc(quietClock())} · Turn on</button>` : ''}
       </div>
       <small id="sync-line" role="status">${syncMessage()}</small>
     </section>`;

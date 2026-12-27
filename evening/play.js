@@ -128,7 +128,7 @@ const Evening = (() => {
     const custom = pool.filter(s => s.kind === topic);
     if (custom.length) return custom.slice(0,5);
     const curated = [pool[0], pool.find(s => s.kind !== pool[0].kind)];
-    const spoken = byEar.find(s => !curated.includes(s));
+    const spoken = !isQuiet() && byEar.find(s => !curated.includes(s));
     const other = pairs.length ? pairQuiz(pairs[0]) : fallbackPairs()[0];
     return [curated[0], pictures[0], other, curated[1], spoken ? audioQuiz(spoken) : pictures[1]];
   }
@@ -243,7 +243,8 @@ const Evening = (() => {
           : `<div class="eve-label">${esc(labels[q.kind])}</div>`}
         ${q.art ? `<div class="eve-art" role="img" aria-label="Picture for this question">${q.art}</div>` : ''}
         ${q.sound ? `<div class="eve-sound"><button data-eve="play">▶ &nbsp; Listen</button>
-          <button data-eve="text">Read instead</button></div>` : ''}
+          <button data-eve="text">Read instead</button>
+          <button data-eve="quiet">🔇 Skip audio for ${QUIET_MIN} min</button></div>` : ''}
         ${q.ja ? `<div class="eve-ja${q.kind === 'warm' ? ' eve-big' : ''}" lang="ja">${jaHtml(q.ja)}</div>` : ''}
         ${story ? `<h3>${esc(q.ask)}</h3>` : `<h2>${esc(q.ask)}</h2>`}
         <div class="eve-choices${q.jp ? ' eve-jp' : ''}">
@@ -476,9 +477,13 @@ const Evening = (() => {
       case 'close': return close();
       case 'next': return next();
       case 'play': return speak(game.queue[game.index].sound);
+      case 'quiet':
+        setQuiet(QUIET_MIN);
+        // The rest of this set is read, not heard. This question falls through to its text.
+        game.queue.slice(game.index + 1).forEach(q => { if (q.sound) { q.ja = q.sound; q.sound = ''; } });
       case 'text':
         stopAudio();
-        b.closest('.eve-sound').innerHTML = `<div class="eve-ja" lang="ja">${esc(game.queue[game.index].sound)}</div>`;
+        b.closest('.eve-sound').innerHTML = `<div class="eve-ja" lang="ja">${jaHtml(game.queue[game.index].sound)}</div>`;
         return;
       case 'save-note':
         appData.night.notes[game.stop] = { text:$('eve-note').value.trim(), at:Date.now() };

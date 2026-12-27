@@ -18,7 +18,7 @@ Progress must survive every app update. Before changing `index.html` or the deck
   If a format change is unavoidable, migrate in `loadData` and bump `version`.
 - **Test on old data** before publishing: load an existing backup (More → Download progress) and check the
   card count is unchanged.
-- **Run `node tests/regression.mjs`** before every publish: loading progress from the account on an empty device,
+- **Run `node tests/regression.mjs`** before every publish (faster in parallel: `for i in 1 2 3 4; do SHARD=$i/4 node tests/regression.mjs & done; wait`): loading progress from the account on an empty device,
   waiting for it before studying, the merge rule (more reviews wins), never overwriting a reviewed card, old data.
   Add a test for every progress bug found.
 
@@ -88,3 +88,10 @@ it was ~212 MB in Nov 2026 (pictures 116, audio 84). One publish sends at most 6
 
 After adding verbs to `vocab.json`, run `python3 tools/verb_classes.py JMdict_e.gz`: it sets each verb's class (`vc`), from
 which the app builds every form (受身, 使役, 使役受身, 可能, 意向, 命令, ば, たら, て…). Verbs with no class stay out of the drill.
+
+## Publishing tool
+
+Publish with the `claude-artifacts` tools (`publish_files` with the live `base_version`; files left out are kept). The server
+puts one wrapper line before `index.html` (base style and safe-area padding), so the live file is 546 bytes longer than ours.
+Before publishing, compare the live files' sha256 (`list_files`) with the last commit on main.
+Per-user data paths need the user's id (`db_whoami`), not `me`.
