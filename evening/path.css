@@ -34,6 +34,11 @@
 .rail-settings>summary { padding:15px; font-weight:bold; cursor:pointer; }
 .rail-settings[open]>summary { margin-bottom:8px; }
 .rail-settings .panel { border-radius:12px; }
+/* Recall cards hang from the top, so the word stays where it is when the answer opens below it. */
+.rail-round.steady .rail-card { margin:6px 0 auto; min-height:min(56svh,460px); align-content:start; }
+.rail-card .g-q.gap { text-align:left; font-size:21px; } .gap-word { font:700 32px/1.7 var(--font-kanji); }
+.sheet-btns { display:flex; gap:8px; } #path-undo { white-space:nowrap; }
+#gap-saw { grid-column:1/-1; } #all-stats>.stack { padding:0 12px 14px; }
 /* Short rounds use the regular study sheet with two self-grades. */
 .rail-round { min-height:100svh; display:flex; flex-direction:column; }
 .rail-dots { display:flex; gap:5px; }

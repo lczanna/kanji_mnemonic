@@ -90,7 +90,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 
 .cta { display: grid; gap: 10px; }
 .opt-notes .right-note { border-left-color: var(--good); color: var(--ink); }
-ruby rt { font-size: 0.5em; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+ruby rt { font-size: 0.58em; color: var(--muted); font-weight: 400; letter-spacing: 0; }
 .kl { font: inherit; color: inherit; background: none; border: 0; padding: 0; border-bottom: 1px dotted color-mix(in srgb, var(--ai) 60%, transparent); cursor: pointer; }
 .word-link { font-size: 12px; padding: 2px 8px; margin-left: 6px; }
 .missed-words { display: grid; gap: 4px; font-size: 14px; }
@@ -289,7 +289,7 @@ input[type="number"], input[type="date"] { border: 1px solid var(--line); backgr
 .parts-gl .cgl { text-align: left; font-size: 13px; }
 .opts.g .opt, .chunks .opt { font-family: var(--font-body); font-weight: 700; font-size: 17px; }
 .opts.g.long { grid-template-columns: 1fr; }
-.g-q { font-size: 19px; line-height: 1.9; width: 100%; }
+.g-q { font-size: 20px; line-height: 1.9; width: 100%; }
 .g-q .blank { display: inline-block; padding: 0 6px; border-bottom: 2px solid var(--ai); color: var(--ai); font-weight: 700; }
 .g-q.order { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .slot { position: relative; min-width: 64px; border: 1px dashed var(--ai); background: var(--surface); border-radius: 8px; padding: 8px 10px; font-size: 16px; }
@@ -1619,8 +1619,9 @@ function planStatus() {
   if (!appData.planStart) { appData.planStart = { date: today(), left }; saveData(); }
   const out = {};
   for (const ty of TYPES) {
-    const total = ty === 'vocab' ? VOCAB.filter(coreWord).length : deckOf(ty).length;
-    out[ty] = { total, have: total - (ty === 'vocab' ? left.coreLeft : left[ty]) };
+    // Words: every one started above the N5/N4 lists counts, whatever its place in today's order, plus the useful ones still to start.
+    const have = ty === 'vocab' ? VOCAB.filter(v => appData.cards['v:' + v.w] && !['n5', 'n4'].includes(v.jl)).length : deckOf(ty).length - left[ty];
+    out[ty] = { total: have + (ty === 'vocab' ? left.coreLeft : left[ty]), have };
   }
   return out;
 }
@@ -2469,6 +2470,8 @@ const roundSize = () => [3,5,10].includes(appData.settings.shortRound) ? appData
 function stationSeal(stop, earned) {
   return `<div class="seal${earned ? ' stamped' : ''}" aria-hidden="true"><span lang="ja">${stop[1]}</span><small>◆ ${stop[0]} ◆</small></div>`;
 }
+// With the stamp map in use, stamps and forecasts are told in one place only: the map, and the pace line in More.
+const oneMap = () => !!routeLab && typeof Rally === 'object' && Rally.stamps.length > 0 && typeof Quest === 'object' && !!Quest.story;
 function journeyHtml(rows) {
   if (!appData.settings.showJourney) return '';
   const { count, goal, active, earned, n, next, week, month, returning } = journey();
@@ -2480,19 +2483,19 @@ function journeyHtml(rows) {
       <b>${returning ? 'Welcome back' : count >= goal ? 'Weekly goal met' : 'Last 7 days'} · ${count}/${goal} days</b>
       <div class="trip-week" aria-label="${count} active days in the last seven">${active.map(on => `<i class="${on ? 'active' : ''}"></i>`).join('')}</div>
     </div>
-    <div class="trip-head">${stationSeal(last || next, !!last)}
+    ${oneMap() ? '' : `<div class="trip-head">${stationSeal(last || next, !!last)}
       <div class="trip-next">
         <b>${next ? `Next stop · ${next[2]}` : 'Route complete · Hakata'}</b>
         <div class="trip-track"><i style="width:${next ? 100 * (n - left) / (next[0] - left) : 100}%"></i></div>
         <span class="muted">${n ? `${n}${next ? ' / ' + next[0] : ''} cards recalled after a day or more` : 'Recall one card unaided on a later day'}</span>
       </div>
-    </div>
+    </div>`}
     ${!parked && size ? `<button class="btn" id="quick-round"><b>Short round · ${size} card${size === 1 ? '' : 's'}</b><span aria-hidden="true">→</span></button>` : ''}
-    <details><summary>Station stamps · ${earned.length}/${STATIONS.length}</summary>
+    ${oneMap() ? '' : `<details><summary>Station stamps · ${earned.length}/${STATIONS.length}</summary>
       <p>Each distinct word or bare kanji counts once, on a correct first try without choices or hints after at least one day. A break never takes your stamps away.</p>
       <b>${week} recalled after 7+ days · ${month} after 30+ days</b>
       <div class="stop-list">${STATIONS.map(s => `<div>${stationSeal(s, n >= s[0])}${s[2]}<br>${s[0]}${s[0] <= n ? ' ✓' : ''}</div>`).join('')}</div>
-    </details>
+    </details>`}
   </section>`;
 }
 function roundResult() {
@@ -2550,8 +2553,9 @@ function todayHtml() {
       </button>`).join('');
   const extra = finalWeek() ? [] : extraMix();
   const { drillN, lessonN, pairN, practiceN, partN, hookN, total } = studyCounts();
+  const practiceBtn = `<button class="btn" id="go-practice"><span class="label"><b><span lang="ja">試験練習</span> Extra exam practice</b><small class="muted">${practiceN ? `Today's ${practiceN} item${practiceN > 1 ? 's are' : ' is'} already in Study` : "Today's share is done"} · tap for more listening &amp; reading</small></span><span class="count num">+4</span></button>`;
   const E = appData.settings.examDate;
-  const marks = [...(finishNewBy() < addDays(E, -bufferDays()) ? [[-daysBetween(finishNewBy(), E), 'All new N3 cards started']] : []),
+  const marks = [...(!oneMap() && finishNewBy() < addDays(E, -bufferDays()) ? [[-daysBetween(finishNewBy(), E), 'All new N3 cards started']] : []),
     [-28, 'Practice test 1 · full, timed'], [-bufferDays(), bufferDays() ? 'Review-only from here' : 'Study until the day before'], [-14, 'Practice test 2 · full, timed'], [-7, 'Last practice test'], [0, 'JLPT N3']]
     .filter((m, i, a) => a.findIndex(x => x[0] === m[0]) === i).sort((a, b) => a[0] - b[0])
     .map(([o, label]) => { const d = addDays(E, o); return { d, label, left: daysBetween(today(), d) }; });
@@ -2605,19 +2609,20 @@ function todayHtml() {
         // One main button: everything due, today's new cards, look-alikes and exam practice. When today's plan is
         // done, it offers the best use of 10 spare minutes.
         const bonus = !total && bonusPick();
-        const title = total ? 'Study' : 'All done for today ✓';
+        const title = total ? (oneMap() ? 'Everything due, without the games' : 'Study') : 'All done for today ✓';
         const sub = total ? [...rows.filter(r => r.due + r.nNew).map(r => `${TYPE_LABEL[r.t]} ${r.due + r.nNew}`), ...(partN ? [`Parts ${partN}`] : []), ...(lessonN ? [`Look-alikes ${lessonN}`] : []), ...(pairN + drillN ? [`Look-alike checks ${pairN + drillN}`] : []), ...(hookN ? [`New hooks ${hookN}`] : []), ...(practiceN ? [`Exam practice ${practiceN}`] : [])].join(' · ')
           : bonus ? `Have 10 more minutes? Tap for the best use of them: ${bonus.label}.` : "You're on track. Come back tomorrow, or play a sprint.";
-        return `<button class="btn ${triageFirst || parked ? '' : 'primary'}" id="go-all" ${total || bonus ? '' : 'disabled'}>
+        return `<button class="btn ${triageFirst || parked || oneMap() ? '' : 'primary'}" id="go-all" ${total || bonus ? '' : 'disabled'}>
           <span class="label"><b>${title}</b><small class="muted">${sub}</small></span><span class="count num">${total || (bonus ? '+' : '')}</span></button>`;
       })()}
       ${weakOn ? `<button class="btn" id="go-weak"><span class="label"><b>Weak spots</b><small class="muted">The 40 cards you're most likely to forget, due or not</small></span><span class="count num">40</span></button>` : ''}
       ${mockDue() && (EXAM.mocks || []).length ? mockBtn() : ''}
       ${sprintGroups().length >= 5 ? `<button class="btn" id="go-sprint"><span class="label"><b><span lang="ja">似た漢字</span> Look-alike sprint</b><small class="muted">60 seconds: pick the right kanji among look-alikes${appData.sprintBest ? ` · best ${appData.sprintBest}` : ''}</small></span><span class="count num">▶</span></button>` : ''}
+      ${oneMap() && EXAM.qr.length ? practiceBtn : ''}
       <details class="more-ways"><summary>More ways to study</summary><div class="cta" style="margin-top:10px">
         ${dueAll && total > dueAll ? `<button class="btn" id="go-reviews"><span class="label"><b>Busy day: reviews only</b><small class="muted">Keep what you know. New cards wait and the plan spreads them out.</small></span><span class="count num">${dueAll}</span></button>` : ''}
         ${studyBtns}
-        ${EXAM.qr.length ? `<button class="btn" id="go-practice"><span class="label"><b><span lang="ja">試験練習</span> Extra exam practice</b><small class="muted">${practiceN ? `Today's ${practiceN} item${practiceN > 1 ? 's are' : ' is'} already in Study` : "Today's share is done"} · tap for more listening &amp; reading</small></span><span class="count num">+4</span></button>` : ''}
+        ${EXAM.qr.length && !oneMap() ? practiceBtn : ''}
         ${listenN >= 5 ? `<button class="btn" id="go-listen"><span class="label"><b><span lang="ja">聴解</span> Listening drill</b><small class="muted">20 words and sentences you've studied, by ear only</small></span><span class="count num">▶</span></button>` : ''}
         ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b><span lang="ja">活用</span> Conjugation drill</b><small class="muted">20 questions on verbs you've studied (passive, causative, potential, volitional, commands, conditionals) which form fits a sentence, and grammar words (動詞, 他動詞, 尊敬語). Weak ones come up more.</small></span><span class="count num">▶</span></button>` : ''}
         ${!mockDue() && (EXAM.mocks || []).length ? mockBtn() : ''}
@@ -2703,7 +2708,7 @@ function planCardHtml() {
     <div class="pace"><span class="muted">New</span><span class="muted">today</span><span class="muted">to start</span>
       ${row('Kanji', 'kanji')}${row('Words', 'vocab')}${row('Grammar', 'grammar')}</div>
     <div class="plan-line muted">Plus ${p.due} reviews${waiting ? ` (${waiting} more wait: the most-forgotten come first · about ${Math.ceil(waiting / Math.max(1, p.due)) + 1} days to catch up)` : ''}${p.practiceMin ? ` · ≈${p.practiceMin} min exam practice` : ''}</div>
-    <div class="plan-line muted">The day fits your ${p.budget} min (${set ? 'set in More' : 'what you study lately; change it in More'}). At this pace, ${cover}.</div>
+    <div class="plan-line muted">The day fits your ${p.budget} min (${set ? 'set in More' : 'what you study lately; change it in More'}). ${oneMap() ? esc(Quest.pace()) : `At this pace, ${cover}.`}</div>
   </div>`;
 }
 
@@ -2920,9 +2925,25 @@ function statsHtml() {
   const missedWords = VOCAB.filter(v => needsRepair(appData.cards['v:' + v.w]))
     .sort((a, b) => appData.cards['v:' + b.w].lapses - appData.cards['v:' + a.w].lapses);
   const started = type => deckOf(type).length - unseenOf(type).length;
+  // First what grew, then where the exam stands. Everything else is one tap away.
+  const lasting = ty => deckOf(ty).filter(x => { const c = appData.cards[keyOf(ty, x)]; return c && c.reps > 1 && c.stability >= 7; }).length;
+  const wonBack = Object.values(appData.cards).filter(c => c.lapses >= LEECH_LAPSES && (c.recovered || 0) >= 1).length;
+  const week = [...Array(7)].map((_, i) => addDays(t, -i)), seen = week.reduce((a, d) => a + (appData.history[d] || 0), 0), right = week.reduce((a, d) => a + (appData.historyOk[d] || 0), 0);
+  const part = (name, v, note) => `<div class="tk"><span class="tk-n">${name}</span><b class="tk-v num ${v == null ? '' : v >= 70 ? 'ok' : v < 55 ? 'behind' : ''}">${v == null ? '–' : v + '%'}</b><span class="tk-s">${note}</span></div>`;
+  const read = practiceAccuracy('read'), listen = practiceAccuracy('listen');
   return `
   <div class="stack">
-    <h2>Stats</h2>
+    <h2>What you have built</h2>
+    <div class="kpis" id="grown">
+      <div class="kpi"><div class="v num">${lasting('vocab').toLocaleString()}</div><div class="l">words strong enough to last a week</div></div>
+      <div class="kpi"><div class="v num">${lasting('kanji')}</div><div class="l">kanji strong enough to last a week</div></div>
+      <div class="kpi"><div class="v num">${lasting('grammar')}</div><div class="l">grammar points at that level</div></div>
+      ${wonBack ? `<div class="kpi"><div class="v num">${wonBack}</div><div class="l">hard cards being won back</div></div>` : ''}
+    </div>
+    <div class="panel stack tracker"><div class="section-label">For the exam</div>
+      <div class="tk-row">${part('From memory', seen >= 20 ? Math.round(right / seen * 100) : null, seen >= 20 ? 'words, kanji and grammar, last 7 days' : 'after 20 answers this week')}${part('Reading', read, read == null ? 'after 5 texts' : 'last 20 texts')}${part('Listening', listen, listen == null ? 'after 5 questions' : 'last 20 questions')}</div>
+      <p class="muted" style="margin:0;font-size:14px">70% in each is a comfortable pass.${listen != null && listen < 60 ? ' Listening has the most to gain: most sessions now carry a dialogue.' : ''}</p></div>
+    <details class="rail-settings" id="all-stats"><summary>All the numbers</summary><div class="stack">
     ${nightLab && typeof nightInsightsHtml === 'function' ? nightInsightsHtml() : ''}
     ${retentionStatsHtml()}
     ${auditButton()}
@@ -2951,10 +2972,11 @@ function statsHtml() {
     </div>
     <div class="panel">
       <div class="section-label">Words in recovery</div>
-      ${missedWords.length ? `<div class="missed-words">${missedWords.map(v => `<div><b lang="ja">${esc(vform(v) === 'kanji' ? v.w : v.r)}</b>${vform(v) === 'mixed' ? ` <small class="muted" lang="ja">(${esc(v.w)})</small>` : vform(v) === 'kanji' ? ` <small class="muted" lang="ja">${esc(v.r)}</small>` : ''} <span class="muted">· ${esc(v.m.split(/[;,]/)[0])} · missed ${appData.cards['v:' + v.w].lapses}×</span></div>`).join('')}</div>
+      ${missedWords.length ? `<div class="missed-words">${missedWords.map(v => `<div><b lang="ja">${esc(vform(v) === 'kanji' ? v.w : v.r)}</b>${vform(v) === 'mixed' ? ` <small class="muted" lang="ja">(${esc(v.w)})</small>` : vform(v) === 'kanji' ? ` <small class="muted" lang="ja">${esc(v.r)}</small>` : ''} <span class="muted">· ${esc(typeof Quest === 'object' ? Quest.short(v) : v.m)} · missed ${appData.cards['v:' + v.w].lapses}×</span></div>`).join('')}</div>
         <p class="muted" style="font-size:13px;margin:8px 0 0">Review the story in Today’s bonus. Two successful delayed recalls retire a word from this list.</p>`
       : '<p class="muted" style="margin:0;font-size:13px">None yet.</p>'}
     </div>
+    </div></details>
   </div>`;
 }
 
@@ -4271,7 +4293,7 @@ function unpackItem(o) {
   return it;
 }
 function packSession(s) {
-  const out = {...s, queue:s.queue.map(packItem), history:(s.history || []).slice(-30).map(packItem)};
+  const out = {...s, last:null, queue:s.queue.map(packItem), history:(s.history || []).slice(-30).map(packItem)};
   if (s.held) out.held = packSession(s.held);
   return out;
 }
@@ -4295,7 +4317,12 @@ function unpackSession(s) {
 function restoreSession(forcePark = false, examReady = false) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch (e) { return; }
-  if (!saved || saved.day !== today() || !saved.s) return;
+  if (!saved || !saved.s) return;
+  if (saved.day !== today()) {   // a daily session paused before midnight goes on after it, minus the cards no longer due
+    if (saved.day !== addDays(today(), -1) || !saved.s.leg) return;
+    saved.s.held = null;
+    if (typeof Quest === 'object') saved.s.leg = Quest.legs() + 1;
+  }
   if (saved.s.path && !routeLab) return;
   if (!examReady && [saved.s,saved.s.held].some(s=>s && (s.kind === 'mock' ||
       [...s.queue, ...(s.history || [])].some(item => item.type === 'exam')))) {
@@ -4619,7 +4646,7 @@ function optionNotes(q, chosen) {
 // independent recall is recorded as assisted even if the choice is right.
 function hideChoices(it) {
   return !session.revealed && !it.optionsOpen && !it.sprint && !it.drill && !it.lookCheck &&
-    ['readmc', 'spell'].includes(it.task);
+    (['readmc', 'spell'].includes(it.task) || (it.task === 'fill' && !!it.think));
 }
 function studyPrompt(it) {
   if (hideChoices(it)) {
@@ -4659,7 +4686,7 @@ function studyPrompt(it) {
 function openChoices() {
   const it = session.queue[session.i];
   if (session.revealed) return;
-  if (it.task !== 'readmc' && it.task !== 'spell') {
+  if (!['readmc', 'spell', 'fill'].includes(it.task)) {
     const traps = readingTraps(it.x.r, it.x.w);
     if (!traps) return;
     noteResponse(it);
@@ -4806,15 +4833,15 @@ function grammarScreen(it, tags) {
     const f = it.f;
     const q = glossHtml(f.q).replace('（　）', `<span class="blank">${answered ? esc(f.choices[f.answer]) : '（　　）'}</span>`);
     const front = `<div class="g-q" lang="ja">${q}</div>
-      <div class="opts g${f.choices.some(c => c.length > 4) ? ' long' : ''}">${f.choices.map((o, i) => {
+      ${hideChoices(it) ? `<div class="prompt">${esc(f.en)}<br><b>What goes in the gap? Say it, then look at the choices.</b></div>` : `<div class="opts g${f.choices.some(c => c.length > 4) ? ' long' : ''}">${f.choices.map((o, i) => {
         const cls = !answered ? '' : i === f.answer ? ' right' : i === it.chosen ? ' wrong' : ' dim';
         return `<button class="opt${cls}" data-opt="${i}" ${answered ? 'disabled' : ''} lang="ja"><span class="num">${i + 1}</span>${esc(o)}</button>`;
-      }).join('')}</div>
-      ${trHtml(it, f.en, answered)}
+      }).join('')}</div>`}
+      ${it.think && !answered ? '' : trHtml(it, f.en, answered)}
       ${answered ? `<div class="why">${esc(f.why)} ${sayBtn(f.q.replace('（　）', f.choices[f.answer]))}</div>` : ''}
       ${answered ? wrongsHtml(f, it.chosen) : ''}`;
     return { inner: { front, back: answered ? grammarBackHtml(g, true) : '' },
-      bar: answered ? cont : `<div class="row one"><span class="muted" style="text-align:center;font-size:13px">Choose what fits （　）</span></div>` };
+      bar: answered ? cont : hideChoices(it) ? '<div class="row one"><button id="show-choices" class="ans reveal">Show choices</button></div>' : `<div class="row one"><span class="muted" style="text-align:center;font-size:13px">Choose what fits （　）</span></div>` };
   }
   // ★ ordering
   tags.push('<span class="tag">並べ替え · ORDER THE PARTS</span>');
@@ -4822,14 +4849,14 @@ function grammarScreen(it, tags) {
   const slots = [0, 1, 2, 3].map(i => {
     const p = st.picked[i];
     const star = i === o.star ? '<span class="star">★</span>' : '';
-    const correctChunk = answered ? o.chunks[i] : null;
+    const correctChunk = answered ? (it.alt ? p.c : o.chunks[i]) : null;
     const rb = (o.rb || {}).chunks || [];
-    return `<button class="slot${p ? ' filled' : ''}${answered ? (st.picked[i] && st.picked[i].i === i ? ' right' : ' wrong') : ''}" data-slot="${i}" ${answered ? 'disabled' : ''} lang="ja">${star}${answered ? rubyRuns(correctChunk, rb[i]) : p ? rubyRuns(p.c, rb[p.i]) : '＿＿'}</button>`;
+    return `<button class="slot${p ? ' filled' : ''}${answered ? (it.alt || (st.picked[i] && st.picked[i].i === i) ? ' right' : ' wrong') : ''}" data-slot="${i}" ${answered ? 'disabled' : ''} lang="ja">${star}${answered ? rubyRuns(correctChunk, rb[it.alt ? p.i : i]) : p ? rubyRuns(p.c, rb[p.i]) : '＿＿'}</button>`;
   }).join('');
   const edge = (t, runs) => GL[t] ? glossHtml(t) : rubyRuns(t, runs);
   const front = `<div class="g-q order" lang="ja"><span>${edge(o.before, (o.rb || {}).before)}</span>${slots}<span>${edge(o.after, (o.rb || {}).after)}</span></div>
     ${answered ? '' : trHtml(it, o.en, false)}
-    ${answered ? `<div class="why">${esc(o.en)} ${sayBtn(o.before + o.chunks.join('') + o.after)}</div>${partsHtml(o)}` :
+    ${answered ? `${it.alt ? `<p class="muted">Right. This order is common too: <span lang="ja">${esc(o.before + o.chunks.join('') + o.after)}</span></p>` : ''}<div class="why">${esc(o.en)} ${sayBtn(o.before + o.chunks.join('') + o.after)}</div>${partsHtml(o)}` :
       `<div class="opts chunks">${st.pool.map((p, j) => {
         // Readings and meanings only on request ("Show readings & meanings"): no help unless you ask for it.
         const gl = it.showGl && chunkGl(o, p.i);
@@ -4865,7 +4892,9 @@ function pickChunk(j) {
   st.picked[slot] = p;
   if (st.picked.filter(Boolean).length === 4) {
     noteResponse(it);
-    it.correct = !it.hinted && st.picked.every((x, i) => x.i === i);
+    const as = st.picked.map(x => x.i).join();   // some sentences have more than one right order (order.alt)
+    it.alt = (it.x.order.alt || []).some(a => a.join() === as);
+    it.correct = !it.hinted && (it.alt || as === '0,1,2,3');
     session.revealed = true;
   }
   renderSession();
@@ -4926,11 +4955,36 @@ function renderSessionEnd() {
   $('answer-bar').innerHTML = `<div class="row one"><button class="ans next" id="s-finish">Back to today</button></div>`;
 }
 
+// "Got it" sits where "Show answer" was: a second tap within a moment of the reveal is a slip, not an answer.
+const tooSoon = e => e?.isTrusted && Date.now() - (session?.shownAnswer || 0) < 450;
+// The last answer of a daily session can be taken back: the card, the day's counts and the queue return to what they were,
+// and the same question is on screen again with its answer. Kept in memory only.
+function rememberForUndo(key) {
+  const t = today(), copy = x => x == null ? x : structuredClone(x), boss = session.queue.find((q, j) => j > session.i && q.type === 'boss');
+  session.last = { i: session.i, key, t, card: copy(appData.cards[key]), item: { ...session.queue[session.i] }, queue: session.queue.slice(), history: (session.history || []).slice(), done: session.done,
+    boss: boss && [boss, boss.keys.slice(), boss.hp, boss.max], n: appData.history[t], ok: appData.historyOk[t], calib: copy(appData.calib[t]), stats: { ...appData.stats },
+    log: appData.events.length && appData.events.at(-1).id, proud: session.proud, fresh: { ...appData.newByDay }, tri: { ...appData.triaged }, wins: copy(session.recallWins) };
+}
+function undoAnswer() {
+  const u = session?.last;
+  if (!session?.path || !u || u.i !== session.i - 1 || u.t !== today()) return;
+  if (u.card) appData.cards[u.key] = u.card; else delete appData.cards[u.key];
+  for (const [o, v] of [['history', u.n], ['historyOk', u.ok], ['calib', u.calib]]) if (v == null) delete appData[o][u.t]; else appData[o][u.t] = v;
+  Object.assign(appData.stats, u.stats); appData.newByDay = u.fresh; appData.triaged = u.tri;
+  const from = u.log ? appData.events.findIndex(e => e.id === u.log) : -1;
+  if ((from >= 0 || !u.log) && appData.events.length < EVENT_LIMIT) appData.events.length = from + 1;
+  if (u.boss) Object.assign(u.boss[0], { keys: u.boss[1], hp: u.boss[2], max: u.boss[3] });
+  Object.assign(session, { queue: u.queue, history: u.history, done: u.done, proud: u.proud, recallWins: u.wins, i: u.i, revealed: u.item.mode !== 'learn', shownAt: Date.now(), last: null });
+  delete u.item.partial; if (u.item.gap) delete u.item.pic;
+  session.queue[u.i] = u.item;
+  saveData(); renderSession();
+}
 function grade(g) {
   if (session.path && routeLab && !routeLab.refresh()) return renderSession();
   const it = session.queue[session.i];
   if (session.path && (!it || it.type === 'outing' || !session.revealed)) return;
   const key = it.pairCard || keyOf(it.type, it.x);
+  if (session.path && !['order', 'fill'].includes(it.task)) rememberForUndo(key);
   if (it.pic && g > 1 && session.path) { Quest.tomorrow(key, it); session.done++; saveData(); return next(); }   // remembered with the picture's help
   if (it.hinted || it.partial) g = 1;
   if (g === 4 && appData.cards[key]?.reps === 0 && !it.again) g = 3;
@@ -5039,6 +5093,7 @@ document.addEventListener('click', e => {
   if (t.dataset.mix) { const [a, b] = t.dataset.mix.split('|'); noteConfusion(a, b, 2); saveData(); t.outerHTML = '<small class="muted">Pair card ✓ · from tomorrow</small>'; return; }
   if (t.dataset.openK) { $('gl-pop').hidden = true; return showDetail(t.dataset.openK); }
   if (t.dataset.hist !== undefined) return showHistory(+t.dataset.hist);
+  if (/^boss-(hit|miss|reading|meaning)$/.test(t.id) && tooSoon(e)) return;
   if (typeof Quest === 'object' && Quest.click(t)) return;
   if (t.dataset.outing !== undefined) return routeLab.answer(+t.dataset.outing);
   if (t.id === 's-prev') return showHistory((session.history || []).length - 1);
@@ -5053,7 +5108,7 @@ document.addEventListener('click', e => {
   if (t.dataset.snap !== undefined) { const x = snapshots()[+t.dataset.snap]; if (x) restore(JSON.stringify(x.data)); return; }
   if (t.dataset.study) return startStudy(t.dataset.study);
   if (t.id === 'go-extra') { const mix = extraMix(); if (mix.length) runQueue([], mix, 'all'); return; }
-  if (t.dataset.g) return grade(+t.dataset.g);
+  if (t.dataset.g) { if (tooSoon(e)) return; return grade(+t.dataset.g); }
   if (t.dataset.opt !== undefined) return answerChoice(+t.dataset.opt);
   if (t.dataset.chunk !== undefined) return pickChunk(+t.dataset.chunk);
   if (t.dataset.play) { e.stopPropagation(); return playExam(t.dataset.play); }
@@ -5100,10 +5155,14 @@ document.addEventListener('click', e => {
     case 's-close': case 's-finish': return closeSheet();
     case 'trip-again': closeSheet(); return routeLab && routeLab.start();
     case 'go-resume': return resumeSession();
-    case 'a-reveal': noteResponse(session.queue[session.i]); session.revealed = true; return renderSession();
+    case 'a-reveal': noteResponse(session.queue[session.i]); session.revealed = true; session.shownAnswer = Date.now(); return renderSession();
     case 'show-choices': return openChoices();
     case 'path-hint': { const it = session?.queue[session.i]; if (session?.path && it && !session.revealed) { it.pic = true; renderSession(); } return; }
+    case 'path-undo': return undoAnswer();
+    // The word was missing from a sentence and came back only on sight: no lapse, the card returns tomorrow.
+    case 'gap-saw': { if (tooSoon(e)) return; session.queue[session.i].pic = true; return grade(3); }
     case 'only-reading': case 'only-meaning':
+      if (tooSoon(e)) return;
       session.queue[session.i].partial = id.slice(5); return grade(1);
     case 'skip-sound': {
       const it = session.queue[session.i]; stopAudio();
@@ -5184,6 +5243,7 @@ document.addEventListener('click', e => {
       if (session.path && routeLab && !routeLab.refresh()) return renderSession();
       if (session.path) NightState.current().intro = 1;
       const it = session.queue[session.i];
+      if (session.path) rememberForUndo(keyOf(it.type, it.x));
       markKnown(keyOf(it.type, it.x));
       saveData();
       return next();
@@ -5278,7 +5338,7 @@ document.addEventListener('keydown', e => {
       if (/^[123]$/.test(e.key)) routeLab.answer(+e.key - 1);
       return;
     }
-    if (it.mode === 'learn' || !it.x || ['exam','conj'].includes(it.type) || it.task === 'order') return;
+    if (it.mode === 'learn' || !it.x || ['exam','conj'].includes(it.type) || ['order', 'fill'].includes(it.task)) return;
     if (!session.revealed && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); $('a-reveal').click(); }
     else if (session.revealed && ['1','3'].includes(e.key)) grade(+e.key);
     return;
@@ -5416,6 +5476,7 @@ Promise.all([getJson('kanji.json'), getJson('vocab.json', true), getJson('gramma
     for (const q of [...Object.values(EXAM.vocab), ...(EXAM.mocks || []).map(m => m.vocab)])
       for (const x of [...(q.ctx || []), ...[].concat(q.para || [], q.usage || [])]) Object.assign(GL, x.gl || {});
     planCache = null;
+    if (typeof Quest === 'object') Quest.examReady();
     if (!session) render();
   }).finally(() => {
     if (!waitingForExam) return;

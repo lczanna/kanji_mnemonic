@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Hand-checked tap meanings from the sentence audit (data/gloss_audit.json): wrong senses (時 とき "o'clock" -> time,
-本 ぽん "origin" -> counter), wrong readings (二度 ふたたび -> にど, 上手 かみて -> じょうず) and one-sentence fixes.
+本 ぽん "origin" -> counter), wrong readings (二度 ふたたび -> にど, 上手 かみて -> じょうず; お腹が空いた あいた -> すいた) and one-sentence fixes.
 
   python3 tools/gloss_audit.py      # apply to grammar.json, examples.json and exam.json; run last, after na_glosses.py
 """
@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+READ, KEEP = {}, {}
 
 
 def reread(g, new_lr):
@@ -27,6 +28,12 @@ def reread(g, new_lr):
 def fix(text, words, pair, sent):
     n = 0
     for i, g in enumerate(words):
+        said = f'{text[g[0]:g[0] + g[1]]}|{g[2]}|{g[4]}'
+        if said in READ and not any(k in text for k in KEEP.get(said, [])):
+            g[2] = READ[said]
+            if said == '一日|ついたち|ついたち':   # "one day", unless a month stands before it
+                g[4], g[5] = 'いちにち', 'one day; a day'
+            n += 1
         new = sent.get(text, {}).get(str(i)) or pair.get(f'{g[3]}|{g[4]}|{g[5]}')
         if not new:
             continue
@@ -57,6 +64,8 @@ def walk(o, pair, sent):
 def main():
     data = json.loads((ROOT / 'data' / 'gloss_audit.json').read_text(encoding='utf8'))
     pair, sent = data['pair'], data['sent']
+    READ.update(data.get('read', {}))
+    KEEP.update(data.get('keep', {}))
     for name in ['grammar.json', 'examples.json', 'exam.json']:
         path = ROOT / name
         raw = path.read_text(encoding='utf8')

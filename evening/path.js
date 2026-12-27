@@ -75,9 +75,30 @@ const RailPath = (() => {
   function practiceCard(type,x) {
     // These prompts use direct recall and no autoplay, even if the full
     // planner has optional listening enabled.
+    const c = appData.cards[keyOf(type,x)];
+    // Grammar is tested the way the exam does: a sentence with a gap. You think first, then see the choices.
+    if (type === 'grammar' && x.fill?.length) return {...grammarQuiz(x,'fill'), f:x.fill[(c?.reps || 0) % x.fill.length], think:true};
     const task = type === 'vocab' ? (vform(x) === 'kanji' ? 'read' : 'meaning') :
-      type === 'grammar' ? 'pattern' : type;
-    return {type,x,task,mode:'quiz'};
+      type === 'grammar' ? 'pattern' : type, it = {type,x,task,mode:'quiz'};
+    // A word that has settled is asked inside a sentence every other time: you say the word that is missing.
+    if (type === 'vocab' && c && (c.stability || 0) >= 7 && c.reps >= 3 && c.reps % 2 && !needsRepair(c)) { const gap = gapFor(x,c.reps); if (gap) it.gap = gap; }
+    return it;
+  }
+  // One of the word's own sentences, short and with few words you haven't met: [sentence, English, index of the word in it].
+  function gapFor(v,n) {
+    if (typeof EXAMPLES !== 'object' || !EXAMPLES) return null;
+    const rows = (EXAMPLES[v.w] || []).map(([ja,en,gl])=>{
+      const at = (gl || []).findIndex(g=>g[3] === v.w && g[4] === v.r);
+      const unknown = (gl || []).filter(g=>BY_WORD[g[3]] && g[3] !== v.w && !appData.cards['v:'+g[3]] && BY_WORD[g[3]].jl !== 'n5').length;
+      return at >= 0 && en && [...ja].length <= 32 && unknown <= 2 && gl.filter(g=>g[3] === v.w).length === 1 ? [ja,en,at] : null;
+    }).filter(Boolean);
+    return rows.length ? rows[n % rows.length] : null;
+  }
+  const GAP = '（　　）';
+  function gapHtml([ja,,at]) {
+    const [start,len] = GL[ja]?.[at] || [0,0], text = ja.slice(0,start)+GAP+ja.slice(start+len);
+    if (!GL[text]) GL[text] = GL[ja].filter((_,i)=>i !== at).map(g=>g[0] > start ? [g[0]+GAP.length-len,...g.slice(1)] : g);
+    return glossHtml(text).replace(GAP,`<span class="blank">${GAP}</span>`);
   }
   function duePool() {
     const t = today(), pool = [];
@@ -217,9 +238,9 @@ const RailPath = (() => {
     const step = queue[i], pending = step?.mode === 'learn' ? 1 : 0;
     const total = queue.length+pending;
     const y = scrollFor(end ? null : step);
-    $('sheet').innerHTML = `<div class="sheet-inner rail-round" lang="en">
+    $('sheet').innerHTML = `<div class="sheet-inner rail-round${!end && step?.x && step.type !== 'exam' ? ' steady' : ''}" lang="en">
       ${end ? '' : `<div class="sheet-top">
-        <button class="small-btn" id="s-close">Pause</button>
+        <span class="sheet-btns"><button class="small-btn" id="s-close">Pause</button>${session.last?.i === i-1 ? '<button class="small-btn" id="path-undo" aria-label="Undo the last answer">↶ Undo</button>' : ''}</span>
         <div class="rail-dots" aria-hidden="true">${Array.from({length:total},(_,j)=>`<i class="${j<i?'past':j===i?'here':''}"></i>`).join('')}</div>
         <small>${i+1} of ${total}</small></div>`}
       <section class="rail-card">${content}</section></div>`;
@@ -249,10 +270,10 @@ const RailPath = (() => {
   function draw(it) {
     if (it.type === 'outing') return drawScene(it);
     if (typeof Quest === 'object' && Quest.mine(it)) return Quest.draw(it, frame);
-    if (it.type === 'exam' || (it.type === 'grammar' && it.task === 'order')) {
+    if (it.type === 'exam' || (it.type === 'grammar' && ['order','fill'].includes(it.task))) {
       const tags = [], {inner,bar} = it.type === 'exam' ? examScreen(it,tags) : grammarScreen(it,tags);
       const head = it.gate ? `<div class="eyebrow">Open the door</div>${session.revealed ? '' : '<p>Put the parts in order to unlock it.</p>'}<div class="gate${session.revealed ? it.correct ? ' open' : ' shut' : ''}" aria-hidden="true"><i></i><i></i></div>` : `<div>${tags.join('')}</div>`;
-      return frame(`${head}<div class="rail-drill">${inner.front}</div>${it.gate && inner.back ? `<details><summary>See the full card</summary>${inner.back}</details>` : ''}`,bar);
+      return frame(`${head}<div class="rail-drill">${inner.front}</div>${(it.gate || it.think) && inner.back ? `${it.think && !it.correct ? hookFor(it) : ''}<details><summary>See the full card</summary>${inner.back}</details>` : ''}`,bar);
     }
     if (it.type === 'conj') { const tags = [], {inner,bar} = conjScreen(it,tags); return frame(`<div class="rail-drill">${tags.join('')}${inner.front}</div>`,bar); }
     const {x,type} = it;
@@ -264,12 +285,21 @@ const RailPath = (() => {
     const ask = kanji || it.task === 'read' ? 'Recall a reading and the meaning.' :
       type === 'part' ? 'What does this part represent?' : 'What does this mean?';
     const reading = word ? x.r : kanji ? [...x.on,...x.kun].join(' · ') : '';
+    if (it.gap && !GL[it.gap[0]]) delete it.gap;   // its sentence hasn't loaded (a resumed session): the plain word will do
     const gloss = word ? x.m : type === 'grammar' ? x.meaning : x.keyword;
     const shown = session.revealed;
     const answer = shown && `<div class="rail-solution">
-      ${reading && reading!==front ? `<div lang="ja">${esc(reading)}</div>` : ''}
+      ${reading ? `<div lang="ja">${reading!==front ? esc(reading) : ''} ${word ? sayBtn(sayText(x.w,x.r)) : ''}</div>` : ''}
       <b>${esc(gloss)}</b></div>${hookFor(it)}
       <details><summary>See the full card</summary>${backFor(it)}</details>`;
+    if (it.gap) {
+      return frame(`<div class="eyebrow">Word in a sentence</div>
+        <div class="g-q gap" lang="ja">${shown ? glossHtml(it.gap[0]) : gapHtml(it.gap)}</div><p>${esc(it.gap[1])}</p>
+        ${shown ? answer.replace('<div class="rail-solution">',`<div class="rail-solution"><div class="gap-word" lang="ja">${furiHtml(x.w,x.r)}</div>`) : '<p><b>Which word is missing? Say it in Japanese.</b></p>'+`<p lang="ja" class="boss-kana">${esc([...x.r][0])}${'＿'.repeat([...x.r].length-1)}</p>`}`,
+        shown ? `<div class="row two partial"><button class="small-btn" id="gap-saw">I knew it once I saw it</button></div>
+          <div class="row two"><button class="ans skip" data-g="1">Missed it</button><button class="ans good" data-g="3">Got it</button></div>`
+          : '<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>');
+    }
     frame(`<div class="eyebrow">${it.still ? 'Still got it?' : ({vocab:'Word',kanji:'Kanji',part:'Component',grammar:'Grammar'})[type]}</div>
       <div class="rail-glyph" lang="ja" style="--letters:${Math.min(9,[...front].length)}">${word && it.task !== 'read' ? soundFront(x) : esc(front)}</div>
       ${shown ? answer : `<p>${ask}</p>${it.pic ? pictureFor(it) : (appData.cards[keyOf(type,x)]?.lapses || 0) >= 3 && pictureFor(it) ? '<button class="small-btn" id="path-hint">Show my picture <small>(see it again tomorrow)</small></button>' : ''}`}`,

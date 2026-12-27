@@ -385,8 +385,8 @@ const Evening = (() => {
     const words = Object.keys(appData.night.memories).filter(w => BY_WORD[w]).reverse();
     const term = (w, r, en) => `<div><b lang="ja">${esc(w)}</b> ${r === w ? '' : `<span lang="ja">${esc(r)}</span>`}<br>${esc(en)}</div>`;
     const translation = `<p>${esc(town.en)}</p>`;
-    shell(`<div class="eve-progress"><span>${earned.length} / ${STATIONS.length} stamps</span>
-      <span>${next ? `Next · ${next[2]}${next[0] > n ? ' +' + (next[0]-n) : ''}` : 'Route complete'}</span></div>
+    shell(`<div class="eve-progress"><span>${earned.length} of ${STATIONS.length} pages</span>
+      <span>${next ? `Next page · ${next[2]}${next[0] > n ? ' +' + (next[0]-n) : ''}` : 'Route complete'}</span></div>
       <article class="eve-sheet eve-journal">
         <div class="eve-art">${stationArt(Math.max(0,i))}</div>
         <div class="eve-label">${i < 0 ? 'First stop · Preview' : `Stop ${i+1} · ${date ? esc(date) : 'Stamp earned'}`}</div>

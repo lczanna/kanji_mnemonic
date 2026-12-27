@@ -232,6 +232,8 @@ const Quest = (() => {
       const slot = turn[(i + serial) % 5], type = slot === 'basic' ? 'vocab' : slot;
       if (Number(appData.settings[limits[type]]) === 0) continue;
       let pool = newQueueOf(type, rank[type] && ahead.size ? 9999 : 6).filter(x => !seen.has(keyOf(type, x)));
+      // The story's N3 words count as useful, however far down the list they stand.
+      if (type === 'vocab' && ahead.size) { const have = new Set(pool); pool.push(...[...ahead.keys()].map(w => BY_WORD[w]).filter(v => v.jl === 'n3' && !have.has(v) && !seen.has('v:' + v.w) && unlocked('vocab', v))); }
       if (rank[type] && ahead.size) pool = pool.map((x, i) => [x, rank[type](x), i]).sort((a, b) => (a[1] === b[1] ? 0 : a[1] - b[1]) || a[2] - b[2]).map(a => a[0]);
       const x = slot === 'basic' ? pool.find(v => basicTodo(v)) || pool[0] : pool[0];
       const it = x && withParts([{ type, x, mode: 'learn' }])[0], key = it && keyOf(it.type, it.x);
@@ -240,12 +242,31 @@ const Quest = (() => {
     }
     return out;
   }
-  function practice(n) {
-    const items = practiceItems(true), text = items.find(it => !isListening(it) && it.x.kind !== 'long');
-    return (n % 2 ? text || items.find(isListening) : items.find(isListening) || text) || null;
+  // One question in the exam's own format a session. The kind is chosen first, then the item: dialogues and texts take
+  // turns (that is where the points are), with a quick reply now and then. Long texts wait for the weekend.
+  const KINDS = ['dlg', 'read', 'dlg', 'read', 'dlg', 'qr'];
+  function practice(n = played()) {
+    const texts = mixKinds(hardFirst(EXAM.read)).filter(x => x.kind !== 'long' || isWeekend(today())), from = { dlg: hardFirst(EXAM.dlg), qr: EXAM.qr, read: texts };
+    for (const kind of isQuiet() ? ['read'] : [KINDS[n % KINDS.length], 'dlg', 'read', 'qr']) {
+      const x = nextPractice(from[kind] || [], 1, new Set())[0];
+      if (x) return { type: 'exam', x, mode: 'exam', answers: [] };
+    }
+    return null;
   }
-  function build(pool, n) {
+  // The exam questions are the biggest file: a session started before they arrived gets its question when they do.
+  function examReady() {
+    if (!session?.leg || session.queue.some(it => it.type === 'exam') || easing()) return;
+    const at = session.queue.findIndex((q, j) => j > session.i && ['boss', 'find', 'story'].includes(q.type)), it = at > 0 && practice();
+    if (it) { session.queue.splice(at, 0, it); saveSession(); }
+  }
+  // Cards learned but not yet checked on a later day. That first check is where most forgetting happens, so it can't wait for luck.
+  const unchecked = r => (r.c.reps || 0) <= 1 && !r.c.triaged, lately = r => (r.c.lastReview || r.c.due || '') >= addDays(today(), -10);
+  function build(pool) {
+    const waiting = pool.filter(r => unchecked(r) && lately(r)).length;
     const left = pool.slice(), cut = rows => rows.forEach(r => left.splice(left.indexOf(r), 1));
+    // First checks come before anything else: the newest first (an older one is mostly forgotten already, the boss takes
+    // those), kanji and grammar before words, which have the boss too.
+    const checks = left.filter(r => unchecked(r) && lately(r)).sort((a, b) => (a.type === 'vocab') - (b.type === 'vocab') || (b.c.lastReview || '').localeCompare(a.c.lastReview || '')).slice(0, waiting > 10 ? 5 : 4); cut(checks);
     // The boss holds the words you miss most, then the ones closest to being forgotten.
     // Four of the first and four of the others, so a fight is hard but usually won, and nobody meets the same word in
     // more than two fights a week.
@@ -264,8 +285,11 @@ const Quest = (() => {
     const gates = left.filter(x => x.type === 'grammar' && x.x.order).slice(0, 2); cut(gates);
     // Recall: some you know, some in between, some about to go. (The pool is sorted most familiar first.)
     const pick = at => { const deep = left.filter(r => !(r.type === 'vocab' && r.x.jl === 'n5')), from = deep.length >= 8 ? deep : left, x = from[Math.min(from.length - 1, Math.floor(from.length * at))]; if (x) cut([x]); return x; };
-    const recall = [0.05, 0.4, 0.9, 0.2, 0.6, 0.1, 0.95, 0.3].map(pick).filter(Boolean).map(x => RailPath.practiceCard(x.type, x.x));
-    const fresh = lessons(5, 0), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice(n);
+    const mixed = [0.05, 0.4, 0.9, 0.6, 0.2, 0.95, 0.1, 0.3].slice(0, 8 - checks.length).map(pick).filter(Boolean), rows = mixed.slice(0, 1);
+    for (let i = 0; i < 8; i++) { if (checks[i]) rows.push(checks[i]); if (mixed[i + 1]) rows.push(mixed[i + 1]); }
+    const recall = rows.map(x => RailPath.practiceCard(x.type, x.x));
+    // Fewer new cards while many are still waiting for their first check.
+    const fresh = lessons(waiting > 12 ? 3 : 5, 0), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice();
     const gate = gates.map(x => Object.assign(grammarQuiz(x.x, 'order'), { gate: true }));
     const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 3), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it,
       ...recall.slice(4), ...fresh.slice(3), ...gate.slice(1), ...verbs.slice(1), test].filter(Boolean);
@@ -283,7 +307,7 @@ const Quest = (() => {
   function start() {
     if (session || parked?.path || progressGate()) return;
     const held = new Set((parked?.queue.slice(parked.i) || []).filter(it => [...TYPES, 'part'].includes(it.type) && it.x).map(it => keyOf(it.type, it.x)));
-    const n = legs(), pool = RailPath.duePool().filter(r => !held.has(r.key)), queue = easing() ? gentle(pool) : build(pool, n);
+    const n = legs(), pool = RailPath.duePool().filter(r => !held.has(r.key)), queue = easing() ? gentle(pool) : build(pool);
     queue.push({ type: 'story', mode: 'play', at: 0, leg: true });
     session = { queue, i: 0, revealed: false, done: 0, kind: 'study', type: 'all', small: 4, lessonLimit: 5, path: true, leg: n + 1, missed: 0, held: parked };
     openSheet();
@@ -418,7 +442,7 @@ const Quest = (() => {
     frame(`${scene('')}${full}<p class="muted">Did you say it before looking?</p>${RailPath.hookFor({ type: 'vocab', x: v })}`,
       `${partial ? '<div class="row two partial"><button class="small-btn" id="boss-reading">Only knew reading</button><button class="small-btn" id="boss-meaning">Only knew meaning</button></div>' : ''}<div class="row two"><button class="ans skip" id="boss-miss">Missed it</button><button class="ans skip" id="boss-hit">Got it</button></div>`);
   }
-  function reveal() { const it = session?.queue[session.i]; if (it?.type !== 'boss' || it.shown || !it.q || picks(it.q)) return; it.shown = true; it.took = Date.now() - it.q.t0; drawnItem = null; renderSession(); }
+  function reveal() { const it = session?.queue[session.i]; if (it?.type !== 'boss' || it.shown || !it.q || picks(it.q)) return; it.shown = true; session.shownAnswer = Date.now(); it.took = Date.now() - it.q.t0; drawnItem = null; renderSession(); }
   function hintBoss() { const it = session?.queue[session.i]; if (it?.type !== 'boss' || it.shown || !it.q) return; it.hint = true; lit = null; renderSession(); }   // the lantern starts again with the picture
   // Your own verdict after looking. It counts like any recall. Turned round (Kasajii), only a word you could say counts:
   // not finding the Japanese is no lapse, so that word simply stays due.
@@ -647,5 +671,5 @@ const Quest = (() => {
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
+  return { blank, merge, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
 })();

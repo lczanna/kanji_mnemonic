@@ -186,6 +186,7 @@ def main():
     g.add_argument('--plan', action='store_true'); g.add_argument('--run', action='store_true')
     g.add_argument('--accent', action='store_true', help='find recorded clips that sound foreign and record them again')
     g.add_argument('--readings', metavar='JMDICT', help='find sentences read with a wrong reading and record them again')
+    ap.add_argument('--redo', metavar='FILE', help='with --readings: record exactly these sentences again (a JSON list), without listening to the rest')
     ap.add_argument('--max-len', type=int, default=0, help='--accent: only texts up to this many characters')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--workers', type=int, default=6)
@@ -214,7 +215,7 @@ def main():
             return t, difflib.SequenceMatcher(None, want, A.reading(strip(got)), autojunk=False).ratio() < 0.9
         scan = [t for t in index if len(t) > 6 and expected(t) and (OUT / f'{index[t]}.mp3').exists()]
         with ThreadPoolExecutor(a.workers) as pool:
-            todo = [t for t, bad in pool.map(misread, scan) if bad]
+            todo = json.loads(Path(a.redo).read_text(encoding='utf8')) if a.redo else [t for t, bad in pool.map(misread, scan) if bad]
         spoken = {t: spoken_kana(t, a.readings) for t in todo}
         print(f'{len(todo)} of {len(scan)} sentences misread: {" / ".join(todo[:10])}')
     if a.accent:
