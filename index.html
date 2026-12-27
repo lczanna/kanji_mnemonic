@@ -696,6 +696,7 @@ function easeGamePasses(d) {
     if (!c || c.lastReview !== e.day || (c.lapses || 0) < 3) continue;
     const by = addDays(e.day, 2 + [...e.key].reduce((a, x) => a + x.charCodeAt(0), 0) % 3);
     if (c.due > by) { c.due = by; n++; }
+    if (c.stability > 8) { c.stability = 8; n++; }   // nor does the tap make the memory strong: the next gap stays about a week
   }
   return n;
 }
@@ -1423,13 +1424,15 @@ function kanjiReady(ch) { return learnedKanji(appData.cards[ch]); }
 // slipping. Kana-only words and words whose kanji are all above N3 have none to wait for.
 // A word first taught by sound because one kanji wasn't in the deck (案内 before 案 was added, "fa") is shown in
 // kanji as soon as you've studied all its kanji (each has a card); until then it stays in kana.
-function vform(v) { return v.f === 'mixed' && v.fa && (v.k || []).every(ch => appData.cards[ch]) ? 'kanji' : v.f || 'kanji'; }
+// A basic word taught before its kanji shows its furigana until each of those kanji has a card.
+function vform(v) { if ((v.f || 'kanji') === 'kanji' && (v.jl === 'n5' || v.jl === 'n4') && appData.triaged['v:' + v.w] === 'unknown' && (v.k || []).some(ch => !appData.cards[ch])) return 'mixed';
+  return v.f === 'mixed' && v.fa && (v.k || []).every(ch => appData.cards[ch]) ? 'kanji' : v.f || 'kanji'; }
 // A word you study by sound because one of its kanji is above N3 (故障) is still printed in kanji in real texts, and
 // often on the exam with the reading on top. So its card shows the kanji with hiragana over every kanji you don't know
 // well, exactly like that: you learn the sound and meaning, and your eye gets used to the written word.
 // Words Japanese normally writes in kana (たくさん) stay in kana.
 function soundFront(v) {
-  return v.f === 'mixed' && /[㐀-鿿]/.test(v.w) && !KANA_STAY.has(v.w) ? furiHtml(v.w, kata2hira(v.r)) : esc(v.r);
+  return (v.f === 'mixed' || vform(v) === 'mixed') && /[㐀-鿿]/.test(v.w) && !KANA_STAY.has(v.w) ? furiHtml(v.w, kata2hira(v.r)) : esc(v.r);
 }
 function unlocked(type, x) { return type !== 'vocab' || (x.k || []).every(kanjiReady); }
 function unseenOf(type) { return deckOf(type).filter(x => !appData.cards[keyOf(type, x)]); }
@@ -1651,8 +1654,11 @@ function deckParts(k) {
   for (const n of new Set([...(k.story || '').matchAll(/\[([^\]]+)\]/g)].map(m => m[1]).concat(k.components || []))) walk(n, new Set());
   return (DECK_PARTS[k.kanji] = [...new Set(out)]);
 }
+// N5 and N4 words you sorted as "not known": the exam takes them for granted, so they are taught too, and with
+// furigana they needn't wait for their kanji.
+const basicTodo = v => (v.jl === 'n5' || v.jl === 'n4') && appData.triaged['v:' + v.w] === 'unknown' && !appData.cards['v:' + v.w];
 function newQueueOf(type, extra) {
-  let pool = unseenOf(type).filter(x => unlocked(type, x));
+  let pool = unseenOf(type).filter(x => unlocked(type, x) || (type === 'vocab' && basicTodo(x)));
   // Kanji that words you've already started need come first, the ones behind your most-missed words first:
   // a word you keep missing often lacks its kanji.
   if (type === 'kanji') {
@@ -1682,10 +1688,13 @@ function newQueueOf(type, extra) {
   if (type === 'vocab') pool = pool.filter(v => appData.triaged['v:' + v.w] === 'unknown' || v.src !== 'card' || !v.k.length || !v.k.every(ch => (appData.cards[ch] || {}).triaged));
   if (type === 'vocab') {
     pool.sort((a, b) => (a.p || 9999) - (b.p || 9999));
-    const core = pool.filter(coreWord);
+    const core = pool.filter(coreWord), basics = pool.filter(v => basicTodo(v) && !coreWord(v));
     // Low-value words wait until every one of the most useful words has been started, extras included:
     // while useful words are still locked behind kanji, learning those kanji is the better use of time.
-    pool = unseenOf('vocab').some(coreWord) ? core : pool;
+    pool = unseenOf('vocab').some(coreWord) ? core : pool.filter(v => !basics.includes(v));
+    // One basic word after every two others.
+    const mixed = []; for (let i = 0, j = 0; i < pool.length || j < basics.length;) { if (i < pool.length) mixed.push(pool[i++]); if (i < pool.length) mixed.push(pool[i++]); if (j < basics.length) mixed.push(basics[j++]); }
+    pool = mixed;
   }
   return pool.slice(0, extra || newLeftToday(type));
 }
@@ -2958,6 +2967,7 @@ function moreHtml() {
       <button class="btn" id="go-rally"><span class="label"><b>Stamp map</b><small>${Rally.count()} of ${Rally.stamps.length} stamps${Rally.next() ? ` · next: ${esc(Rally.next().s.en)}, ${Rally.next().left.toLocaleString()} to go` : ''}</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${typeof Quest === 'object' && Quest.read ? `<button class="btn" id="go-story"><span class="label"><b>Story so far</b><small>${Quest.read} of ${Quest.story.scenes.length} scenes, to read or hear again</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${typeof Quest === 'object' && Quest.finds ? `<button class="btn" id="go-finds"><span class="label"><b>Lost and found</b><small>${Quest.finds} of ${Quest.items.length} things, and the secret letters they open</small></span><span aria-hidden="true">→</span></button>` : ''}
+      ${typeof Quest === 'object' && VOCAB.length ? `<p class="muted" id="pace-line" style="font-size:14px;margin:0 4px">${esc(Quest.pace())}</p>` : ''}
       <div class="section-label">Practice</div>
       ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b>Verb forms</b><small>20 questions: which form fits, passive, causative, conditionals</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${grammarToSort().length ? `<button class="btn" id="go-gtriage"><span class="label"><b>Sort N4 grammar</b><small>${grammarToSort().length} points you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
@@ -4921,6 +4931,7 @@ function grade(g) {
   const it = session.queue[session.i];
   if (session.path && (!it || it.type === 'outing' || !session.revealed)) return;
   const key = it.pairCard || keyOf(it.type, it.x);
+  if (it.pic && g > 1 && session.path) { Quest.tomorrow(key, it); session.done++; saveData(); return next(); }   // remembered with the picture's help
   if (it.hinted || it.partial) g = 1;
   if (g === 4 && appData.cards[key]?.reps === 0 && !it.again) g = 3;
   // A skipped listening retest must not raise stability. When audio is
@@ -5091,7 +5102,7 @@ document.addEventListener('click', e => {
     case 'go-resume': return resumeSession();
     case 'a-reveal': noteResponse(session.queue[session.i]); session.revealed = true; return renderSession();
     case 'show-choices': return openChoices();
-    case 'path-hint': { const it = session?.queue[session.i]; if (session?.path && it && !session.revealed) { it.hinted = true; renderSession(); } return; }
+    case 'path-hint': { const it = session?.queue[session.i]; if (session?.path && it && !session.revealed) { it.pic = true; renderSession(); } return; }
     case 'only-reading': case 'only-meaning':
       session.queue[session.i].partial = id.slice(5); return grade(1);
     case 'skip-sound': {
@@ -5164,7 +5175,7 @@ document.addEventListener('click', e => {
       if (!appData.cards[key]) appData.cards[key] = { stability: 0, difficulty: 0, reps: 0, lapses: 0, lastReview: today(), due: today() };
       saveData();
       if (!had) {
-        if (session.path && routeLab) insertLater(routeLab.practiceCard(it.type, it.x), session.leg ? 1 : 0);
+        if (session.path && routeLab) { insertLater(routeLab.practiceCard(it.type, it.x), session.leg ? 1 : 0); if (session.leg) Quest.still(it); }
         else insertLater(quizItem(it.type, it.x), 3);
       }
       return next();

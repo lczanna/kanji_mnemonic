@@ -103,6 +103,10 @@ but asked again from memory, answer choices come from studied words only. **Pick
 the word (or its meaning) with no choices and you say it, look and judge yourself; choices appear only to win back a missed word, ungraded.
 Words missed 3+ times never go on a match board, and picked answers stay out of the calibration (`game` + `opts` in `schedule`).
 (In the first version the eight hardest words were all "won" by multiple choice: 96% right against 67% from memory.)
+A fight asks four hard words and four fading ones, all of them even with no hearts left, no word in more than two fights a week (`quest.fights`).
+Seeing the picture first and then remembering is no lapse: the card comes back tomorrow, unchanged (`tomorrow`). Never reward a perfect
+self-graded score. `basicTodo`: N5/N4 words sorted "not known" are taught too (481 were once locked out behind the top 1,200), with furigana
+until their kanji have cards. The learner's own hooks are in `quest.hooks`, shown above the deck's.
 Judge changes by recall a day or more later in the event log, never by in-game scores.
 Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
 
@@ -110,7 +114,7 @@ What brings the learner back: each scene has a `guess` (question + three answers
 answered only by reading on; the next picture stays veiled until then. After every boss a `find` item gives one random lost object
 (two for a fight without a miss) from `finds` in the story file; three from one person open a secret letter once the scene in `after` is read.
 Never name or show anyone before the scene in `start`. New scenes need a `guess` (true answer first, not the longest; the title stays hidden until read) and a `check`: one question answered
-from the Japanese, first answer true. Put formal words (訪問, 使用, 価格) in narration, letters or Kurokawa's mouth, not in friends' dialogue. Threads book 3 must pick up: old Hana on the silver train
+from the Japanese, first answer true, third entry the exact line that proves it. Put formal words (訪問, 使用, 価格) in narration, letters or Kurokawa's mouth, not in friends' dialogue. Threads book 3 must pick up: old Hana on the silver train
 ("You're late, I waited thirty years"), "the sixth station does not exist yet", "don't drink the water on the silver train", the backwards clock,
 and the cat, who saw who left the first bag. New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
 

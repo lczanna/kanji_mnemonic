@@ -1771,13 +1771,13 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (it.type === 'match' && it.ok.length < it.keys.length) { const i = it.left.find(i => !it.ok.includes(i)), w = it.right.find(j => j !== i && !it.ok.includes(j)); q(`[data-tile="l${i}"]`).click(); q(`[data-tile="r${good || w == null ? i : w}"]`).click(); continue; }
     if (it.type === 'boss' && it.q?.opts && it.chosen == null && !it.closed) { q(`[data-boss="${it.q.opts.findIndex(o => (o === it.q.right) === good)}"]`).click(); continue; }
     if (q('#boss-show')) { q('#boss-show').click(); continue; } if (q('#boss-hit')) { q(good ? '#boss-hit' : '#boss-miss').click(); continue; }
-    if (q('[data-check]')) { q(`[data-check="${good ? 0 : 1}"]:not(:disabled)`)?.click() ?? q('[data-check="0"]').click(); continue; }
+    if (q('[data-check]')) { (q(`[data-check="${good ? 0 : 1}"]:not(:disabled)`) || q('[data-check="0"]')).click(); continue; }
     if (it.type === 'story' && q('[data-path]')) { q('[data-path="1"]').click(); continue; }
     if (it.task === 'order' && !session.revealed) { q('[data-chunk]').click(); continue; }
     if (it.type === 'exam' && !session.revealed) { const qi = it.x.questions ? it.x.questions.findIndex((_, i) => it.answers[i] == null) : 0; q(`[data-eopt^="${qi}:"]`).click(); continue; }
     if (it.type === 'conj' && !session.revealed) { q('[data-copt]').click(); continue; }
     const b = ['#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
-    if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } });
+    if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } $('guess-done')?.click(); });
 
 await test('a full session only adds to progress: no card lost, none reviewed twice in a day, counts match, story and session saved', async () => {
   const p = await legPage();
@@ -1828,11 +1828,14 @@ await test('boss fight: you remember before you see any answer; a miss is won ba
     // Kasajii: meaning first. Not finding the Japanese is no lapse; saying it counts.
     const b = all.slice(14, 16), k = fight(2, b); out.turned = q('.boss-ask').textContent === Quest.short(BY_WORD[b[0].slice(2)]) && !q('#sheet').textContent.includes(b[0].slice(2)); $('boss-show').click(); $('boss-miss').click(); $('boss-show').click(); $('boss-hit').click(); out.say = reps(b) + ' ' + (appData.cards[b[0]].lapses - c0[b[0]].lapses);
     // The picture before the answer: the word returns to you, but it counts as a miss.
-    const h = all.find(x => appData.cards[x].lapses >= 3 && !b.includes(x) && !a.includes(x) && RailPath.pictureFor({ type: 'vocab', x: BY_WORD[x.slice(2)] })); if (h) { fight(1, [h]); $('boss-pic').click(); out.pic = !!q('.rail-hook img') && !q('.rail-hook .story'); $('boss-show').click(); $('boss-hit').click(); out.hinted = appData.cards[h].lapses - c0[h].lapses; } else out.pic = 'none';
+    const h = all.find(x => appData.cards[x].lapses >= 3 && !b.includes(x) && !a.includes(x) && RailPath.pictureFor({ type: 'vocab', x: BY_WORD[x.slice(2)] })); if (h) { fight(1, [h]); $('boss-pic').click(); out.pic = !!q('.rail-hook img') && !q('.rail-hook .story'); $('boss-show').click(); $('boss-hit').click(); const y = appData.cards[h]; out.hinted = [y.lapses - c0[h].lapses, y.reps - c0[h].reps, daysBetween(today(), y.due), y.stability === c0[h].stability].join(' '); } else out.pic = 'none';
+    // A bad day: hearts run out, the fight goes on.
+    const l = all.slice(20, 24), f = fight(1, l); f.hearts = 1; for (let i = 0; i < 4; i++) { $('boss-show').click(); $('boss-miss').click(); } out.lost = [f.miss.length, f.hearts, !f.closed && document.querySelectorAll('[data-boss]').length === 4].join(' '); for (let i = 0; i < 9 && !f.closed; i++) { q(`[data-boss="${f.q.opts.indexOf(f.q.right)}"]`).click(); $('boss-next').click(); } out.lost += ' ' + (f.closed && f.hp === 0);
     session = null; const plain = JSON.parse(JSON.stringify(c0[a[2]])); appData.cards['v:__t'] = plain; schedule('v:__t', 3); out.same = Math.abs(daysBetween(today(), appData.cards['v:__t'].due) - gap) <= Math.ceil(gap * 0.15) + 1; delete appData.cards['v:__t']; return out; });
   yes(r.noChoices && !r.leak, 'only the word is shown at first'); eq(r.reps, '1,1,1,1', 'each word reviewed once'); eq(r.lapses, '1,1,0,0', 'a miss is a miss, half known too'); eq(r.focus, 'meaningOnly', 'the half you did not know is asked next'); eq(r.hp, 2, 'two won'); eq(r.hearts, 3, 'two hearts lost');
   eq(r.choose, 4, 'missed words come back with choices'); eq(r.unknown, 0, 'choices from words you studied'); yes(r.won, 'won in the end'); eq(r.after, r.reps, 'winning back is practice only'); eq(r.cal, 4, 'recall teaches the scheduler'); yes(r.same, 'a remembered word gets a full recall interval');
-  yes(r.turned, 'Kasajii shows the meaning only'); eq(r.say, '0,1 0', 'not finding the Japanese is no lapse'); yes(r.pic === true || r.pic === 'none', 'the hint is the picture alone'); if (r.pic === true) eq(r.hinted, 1, 'a hinted word counts as a miss');
+  yes(r.turned, 'Kasajii shows the meaning only'); eq(r.say, '0,1 0', 'not finding the Japanese is no lapse'); yes(r.pic === true || r.pic === 'none', 'the hint is the picture alone'); if (r.pic === true) eq(r.hinted, '0 0 1 true', 'remembered with the picture: no lapse, no review, back tomorrow, just as strong');
+  eq(r.lost, '4 0 true true', 'with no hearts left every word is still asked and can be won back');
   eq(p.errors.join(), '', 'browser errors');
 });
 
@@ -1859,6 +1862,17 @@ await test('story: words to meet first, one question answered from the Japanese,
   yes(/Welcome back/.test(r.home) && /Your words are safe/.test(r.home) && /Ease back in/.test(r.home), r.home); yes(!r.kinds.includes('boss') && r.kinds.endsWith('find,story') && r.n <= 7, 'short, no boss, the scene is there: ' + r.kinds);
   const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), g = story.scenes.filter(s => s.guess), long = g.filter(s => s.guess[1][0].length === Math.max(...s.guess[1].map(x => x.length))).length;
   yes(long <= g.length / 3, 'the true guess is not the longest: ' + long); eq(story.scenes.filter(s => s.check?.[1].length !== 3).length, 0, 'every scene has its question');
+});
+
+await test('basic words sorted as not known are taught, with furigana before their kanji, and an own hook is kept beside the old one', async () => {
+  const basics = vocab.filter(v => v.jl === 'n5' && v.f === 'kanji' && (v.k || []).length && v.p > 1200).slice(0, 30), triaged = Object.fromEntries(basics.map(v => ['v:' + v.w, 'unknown']));
+  const cards = legCards(); basics.forEach(v => { delete cards['v:' + v.w]; v.k.forEach(k => delete cards[k]); });
+  const p = await legPage({ cards, triaged });
+  const r = await p.evaluate(ws => { const q = s => document.querySelector(s), pool = newQueueOf('vocab', 60).map(v => v.w), taught = Quest.lessons(5, 0).map(it => it.type === 'vocab' ? it.x.w : it.type), v = BY_WORD[ws[0]], before = vform(v) + ' ' + /<rt/.test(soundFront(v)); v.k.forEach(k => { appData.cards[k] = { stability: 5, difficulty: 5, reps: 2, lapses: 0, lastReview: today(), due: addDays(today(), 3) }; });
+    const after = vform(v); const key = Object.keys(appData.cards).find(k => k.startsWith('v:') && appData.cards[k].lapses >= 5), mn = BY_WORD[key.slice(2)].mn; const html = Quest.ownHook(key, appData.cards[key]); document.body.insertAdjacentHTML('beforeend', `<div id="hh">${html}</div>`); q('#hh [data-hook]').click(); $('own-hook').value = 'My cat <b>sings</b>'; $('hook-save').click();
+    return { pool: pool.filter(w => ws.includes(w)).length, taught: taught.filter(w => ws.includes(w)).length, n: taught.length, before, after, own: Quest.ownHook(key, appData.cards[key]).includes('My cat &lt;b&gt;sings'), saved: JSON.parse(localStorage.getItem('kanji_srs_data')).quest.hooks[key][0], old: BY_WORD[key.slice(2)].mn === mn, pace: Quest.pace() }; }, basics.map(v => v.w));
+  yes(r.pool >= 10, 'in the queue of new words: ' + r.pool); yes(r.taught >= 1 && r.n === 5, `one of five new cards: ${r.taught}/${r.n}`); eq(r.before, 'mixed true', 'furigana until its kanji are known'); eq(r.after, 'kanji', 'then plain kanji'); yes(r.own && r.old, 'own hook shown, safely, and the old one kept'); eq(r.saved, 'My cat <b>sings</b>', 'saved');
+  yes(/3 sessions a day, you will have started the most useful N3 words by \d/.test(r.pace), r.pace); eq(p.errors.join(), '', 'browser errors');
 });
 
 await test('every memory picture was drawn from the hook its card shows', async () => {
@@ -1943,14 +1957,15 @@ await test('a guess waits for its scene, the box after a boss holds a surprise, 
     for (const s of Quest.story.scenes) appData.quest.read[s.id] = today(); let n = 0; while (Quest.find() && n++ < 40) appData.quest.found[Quest.find().id] = today(); out.all = Quest.finds === Quest.items.length;
     end({ type: 'find', mode: 'play', n: 1 }); out.skipped = session.queue[session.i]?.type !== 'find'; session = null; $('sheet').hidden = $('answer-bar').hidden = true;
     return out; });
-  eq(r.before, 0, 'nothing before the box opens'); eq(r.two, 2, 'two things for a perfect fight'); eq(r.saved, 2, 'saved at once'); eq(r.early, 0, 'nothing from people not met yet'); eq(r.again, 2, 'a redraw finds nothing more'); eq(r.names, false, 'people not met yet are not named');
+  eq(r.before, 0, 'nothing before the box opens'); eq(r.two, 2, 'the box opens'); eq(r.saved, 2, 'saved at once'); eq(r.early, 0, 'nothing from people not met yet'); eq(r.again, 2, 'a redraw finds nothing more'); eq(r.names, false, 'people not met yet are not named');
   yes(r.sealed && r.why, 'a complete set stays sealed until its chapter'); yes(r.letter && r.opened && r.gone, 'then the letter opens'); yes(r.all, 'everything can be found'); yes(r.skipped, 'no empty box');
   await p.reload(); await p.waitForFunction(() => Quest.story);
   const g = await p.evaluate(() => { appData.quest = Quest.blank(); appData.quest.got.s01 = appData.quest.read.s01 = today(); session = { queue: [{ type: 'story', mode: 'play', at: 0 }], i: 1, revealed: false, done: 3, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
     const q = s => document.querySelector(s), told = q('.guess').textContent, n = document.querySelectorAll('[data-guess]').length; q('[data-guess="s02:1"]').click(); const kept = [appData.quest.guess.s02[0], document.querySelectorAll('[data-guess]').length, /The next scene will tell/.test(q('.guess').textContent)].join(); closeSheet();
     const veiled = !!q('.quest-art.veiled'); appData.quest.got.s02 = today(); render(); $('scene-start').click(); let end = ''; for (let i = 0; i < 24 && !q('.story-more'); i++) (q('[data-check="0"]') || q('[data-path="0"]') || $('story-prep') || $('story-next')).click(); end = q('.guess').textContent;
-    const m = Quest.merge({ guess: { s02: [1, 50], s03: [7, 1] }, found: { cat0: '2026-12-02' }, opened: { cat: '2026-12-03' } }, { guess: { s02: [0, 90] }, found: { cat0: '2026-12-01', ken1: '2026-12-05' } });
-    return { told, n, kept, veiled, end, m: JSON.stringify([m.guess, m.found, m.opened]) }; });
+    const m = Quest.merge({ hooks: { 'v:嵐': ['old', 5] }, fights: { a: [addDays(today(), -2)], b: [addDays(today(), -20)] }, guess: { s02: [1, 50], s03: [7, 1] }, found: { cat0: '2026-12-02' }, opened: { cat: '2026-12-03' } }, { hooks: { 'v:嵐': ['new', 9] }, fights: { a: [today()] }, guess: { s02: [0, 90] }, found: { cat0: '2026-12-01', ken1: '2026-12-05' } });
+    return { told, n, kept, veiled, end, m: JSON.stringify([m.guess, m.found, m.opened]), h: m.hooks['v:嵐'][0] + ' ' + m.fights.a.length + ' ' + !m.fights.b }; });
+  eq(g.h, 'new 2 true', 'own hooks: the latest wording; fights of the last week');
   eq(g.n, 3, 'three answers to guess from'); yes(!/truth/i.test(g.told), 'no spoiler'); eq(g.kept, '1,0,true', 'the guess is kept, and only one is allowed'); yes(g.veiled, 'the next picture is veiled'); yes(/It fooled you/.test(g.end) && /Turn pale/.test(g.end) && /0 of 1/.test(g.end), 'the scene gives the answer: ' + g.end);
   eq(g.m, JSON.stringify([{ s02: [1, 50] }, { cat0: '2026-12-01', ken1: '2026-12-05' }, { cat: '2026-12-03' }]), 'merged across devices');
   const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), rec = JSON.parse(fs.readFileSync(ROOT + 'speech/index.json', 'utf8')), bad = [];

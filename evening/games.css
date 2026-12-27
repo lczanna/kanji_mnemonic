@@ -111,3 +111,7 @@
 .ahead b { line-height:1.9; } .ahead>div { align-items:center; }
 @keyframes ink { 0%,25% { filter:blur(14px); opacity:.5; } 100% { filter:none; opacity:1; } } @keyframes burn { to { transform:scaleX(0); } }
 @media(prefers-reduced-motion:reduce) { .inked { animation:none; } }
+.nb { white-space:nowrap; } .line.proof p[lang] { background:color-mix(in srgb,var(--good) 18%,var(--surface)); border-radius:10px; padding-inline:8px; } .line.proof>small:first-child { color:var(--good); }
+.next-up em { display:block; font-style:normal; font-size:15px; } .own-hook { padding:10px 13px; border-radius:12px; background:var(--ai-soft); font-size:16px; margin-bottom:10px; } .own-hook small { display:block; color:var(--ai); font-weight:700; } .own-edit { margin:0 auto 10px; display:block; }
+#own-hook { width:100%; font:16px/1.5 system-ui,sans-serif; padding:12px; border-radius:12px; border:1px solid var(--line); background:var(--paper); color:var(--ink); }
+.line.proof>small:first-child { display:block; }

@@ -197,7 +197,7 @@ const RailPath = (() => {
     try { if (!readOtherTab()) return false; } catch { storageOk = false; }
     const {queue,i} = session, t = today();
     session.queue = queue.filter((item,j)=>{
-      if (j<i || !item.x || ['outing','conj','exam'].includes(item.type)) return true;
+      if (j<i || !item.x || item.still || ['outing','conj','exam'].includes(item.type)) return true;
       const c = appData.cards[keyOf(item.type,item.x)];
       return item.mode==='learn' ? !c : c && c.due <= t && (!c.reps || c.lastReview !== t);
     });
@@ -230,15 +230,15 @@ const RailPath = (() => {
   // isn't solid yet (or was ever missed): that is when the hook does its
   // work. A card you know well shows just the answer; the rest is one tap away.
   function hookFor(it) {
-    const {x,type} = it, c = appData.cards[keyOf(type,x)];
+    const {x,type} = it, c = appData.cards[keyOf(type,x)], own = typeof Quest === 'object' ? Quest.ownHook(keyOf(type,x), c) : '';
     // Two right answers in a row on later days and the hook has done its job: from then on the word stands alone.
-    if (c && (((c.stability || 0) >= 21 && !c.lapses) || (c.recovered || 0) >= 2)) return '';
+    if (c && (((c.stability || 0) >= 21 && !c.lapses) || (c.recovered || 0) >= 2)) return own;
     const pk = type === 'vocab' && x.ki && BY_KANJI[x.ki];
     const src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'grammar' ? x.img : x.image;
     const id = type === 'vocab' ? (pk ? pk.kanji : x.id) : type === 'grammar' ? 'g:'+x.id : type === 'part' ? 'c:'+x.kanji : x.kanji;
     const text = type === 'vocab' ? (x.mn ? hookHtml(x.mn,x.w).html : '') : type === 'grammar' ? (x.mn ? hookHtml(x.mn.hook,x.pattern).html : '') : storyHtml(x.story || '');
-    if (!src && !text) return '';
-    return `<div class="rail-hook">${src ? `<img class="card-img small" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}
+    if (!src && !text) return own;
+    return `<div class="rail-hook">${own}${src ? `<img class="card-img small" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}
       ${text ? `<div class="story">${text}</div>` : ''}</div>`;
   }
   // Only the picture, with no words: a hint before the answer.
@@ -270,10 +270,10 @@ const RailPath = (() => {
       ${reading && reading!==front ? `<div lang="ja">${esc(reading)}</div>` : ''}
       <b>${esc(gloss)}</b></div>${hookFor(it)}
       <details><summary>See the full card</summary>${backFor(it)}</details>`;
-    frame(`<div class="eyebrow">${({vocab:'Word',kanji:'Kanji',part:'Component',grammar:'Grammar'})[type]}</div>
+    frame(`<div class="eyebrow">${it.still ? 'Still got it?' : ({vocab:'Word',kanji:'Kanji',part:'Component',grammar:'Grammar'})[type]}</div>
       <div class="rail-glyph" lang="ja" style="--letters:${Math.min(9,[...front].length)}">${word && it.task !== 'read' ? soundFront(x) : esc(front)}</div>
-      ${shown ? answer : `<p>${ask}</p>${it.hinted ? pictureFor(it) : (appData.cards[keyOf(type,x)]?.lapses || 0) >= 3 && pictureFor(it) ? '<button class="small-btn" id="path-hint">Show my picture <small>(then it counts as a miss)</small></button>' : ''}`}`,
-      shown ? `${word && it.task === 'read' && !it.hinted && session.leg ? '<div class="row two partial"><button class="small-btn" id="only-reading">Only knew reading</button><button class="small-btn" id="only-meaning">Only knew meaning</button></div>' : ''}<div class="row two"><button class="ans skip" data-g="1">Missed it</button>
+      ${shown ? answer : `<p>${ask}</p>${it.pic ? pictureFor(it) : (appData.cards[keyOf(type,x)]?.lapses || 0) >= 3 && pictureFor(it) ? '<button class="small-btn" id="path-hint">Show my picture <small>(see it again tomorrow)</small></button>' : ''}`}`,
+      shown ? `${word && it.task === 'read' && !it.pic && !it.still && session.leg ? '<div class="row two partial"><button class="small-btn" id="only-reading">Only knew reading</button><button class="small-btn" id="only-meaning">Only knew meaning</button></div>' : ''}<div class="row two"><button class="ans skip" data-g="1">Missed it</button>
           <button class="ans good" data-g="3">Got it</button></div>` :
         '<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>');
   }
