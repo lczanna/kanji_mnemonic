@@ -1,0 +1,21 @@
+{
+ "words": {
+  "黙る": "On top of a cracking river ~Dam, a Roo~ (だまる) holds its breath and {stays silent} so the wall won't break.",
+  "嵐": "~A lashing~ (あらし) of rain and wind whips the beach: a {storm}.",
+  "故障": "A ~Collie~ (こ) barks at a smoking car while the ~Showman~ (しょう) kicks its wheel: a {breakdown}.",
+  "候補": "The ~Coach~ (こう) and a ~Hobbit~ (ほ) both run for mayor: two {candidates}.",
+  "補償": "The ~Hobbit~'s (ほ) hat is squashed flat by an elephant, so the ~Showman~ (しょう) hands him a bag of coins: {compensation}.",
+  "趣味": "Every weekend the ~Shushing librarian~ (しゅ) builds a tiny roller coaster for ~Mickey Mouse~ (み): his {hobby}.",
+  "覆う": "'~Oh, ow!~' (おおう) Hailstones bounce off your head, so you {cover} it with a giant frying pan.",
+  "既に": "The man with ~suede knee~ pads (すでに) skids onto the platform, but the train has {already} left.",
+  "結局": "The ~Ketchup bottle~ (けつ) and the ~Kyokushin karate master~ (きょく) fight all night over the last fries, and {after all} that, they share them.",
+  "提案": "The ~Tailor~ (てい) unrolls a drawing of a suit with four sleeves for the ~Antelope~ (あん): 'How about this?' A {proposal}."
+ },
+ "grammar": {
+  "kurai-extent": {
+   "hook": "〜くらい／ぐらい: the onions sting so much I could CRY (くらい) — 'to the extent that'; or 'at least': at least CRY a little.",
+   "picture": "A cook in a white hat chopping a mountain of onions, tears shooting from his eyes and filling two buckets.",
+   "contrast": "Close to ほど (HOT DOG: extreme degree) — くらい is CRY: casual degree, and also 'at least'."
+  }
+ }
+}

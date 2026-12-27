@@ -685,6 +685,20 @@ function emptyData() {
                        intervalCap: 180, audioReviews: false, scheduler: '4.5',
                        minWeekday: 30, minWeekend: 60, budgetWeekday: '', budgetWeekend: '', examMode: false } };
 }
+// The first boss fights (27 Dec 2026) asked for the hardest words with four answers to choose from, and a right tap sent
+// words missed many times weeks away. They come back within a few days instead. Only ever moves a date earlier, and only
+// while that tap is still the card's last review.
+function easeGamePasses(d) {
+  let n = 0;
+  for (const e of d.events || []) {
+    if (e.mode !== 'choice' || !e.correct || !['meaningOnly', 'readOnly'].includes(e.task) || e.practice) continue;
+    const c = d.cards[e.key];
+    if (!c || c.lastReview !== e.day || (c.lapses || 0) < 3) continue;
+    const by = addDays(e.day, 2 + [...e.key].reduce((a, x) => a + x.charCodeAt(0), 0) % 3);
+    if (c.due > by) { c.due = by; n++; }
+  }
+  return n;
+}
 function loadData() {
   let d = null;
   try { savedCopy = localStorage.getItem(STORAGE_KEY); if (savedCopy) d = JSON.parse(savedCopy); } catch (e) { d = null; }
@@ -699,6 +713,7 @@ function loadData() {
   // The old default of 25 words a day becomes the time-based plan, unless it was set by hand.
   if (!d.settingsAt && d.settings.vocabPerDay === '25') d.settings.vocabPerDay = 'auto';
   moveKeys(d);
+  easeGamePasses(d);
   earlyKnownChecks(d);
   easyFirstChecks(d);
   d.version = 3;
@@ -965,6 +980,7 @@ async function pullRemote() {
   moveKeys(appData);
   if (rollExamDate(appData)) planCache = null;
   linkOwnWords(appData);
+  if (easeGamePasses(appData)) { planCache = null; saveData(); }
   spreadExamPile(appData);
   unpileExamWeek(appData);
   earlyKnownChecks(appData);
@@ -1267,7 +1283,8 @@ function schedule(key, grade, it, event) {
   } else {
     const r = modelRecall(c, elapsed);
     // A real review (the card was last seen on an earlier day): record what the model predicted and what happened.
-    if (elapsed >= 1) { const x = appData.calib[t] = appData.calib[t] || { n: 0, ok: 0, pr: 0 }; x.n++; x.pr += r; if (grade > 1) x.ok++; }
+    // An answer picked from options in a game says little about memory, so it stays out of this record.
+    if (elapsed >= 1 && !(it && it.game && it.opts)) { const x = appData.calib[t] = appData.calib[t] || { n: 0, ok: 0, pr: 0 }; x.n++; x.pr += r; if (grade > 1) x.ok++; }
     c.stability = Math.max(model === FSRS ? 0.1 : 0.001, model.nextS(c.difficulty || 5, c.stability || 0.5, r, grade, elapsed));
     c.difficulty = model.nextD(c.difficulty || 5, grade);
     c.reps = (c.reps || 0) + 1;
@@ -4937,6 +4954,7 @@ function grade(g) {
   session.done++;
   if (session.path && routeLab) routeLab.afterGrade(g);
   else if (g === 1 && (!session.small || !it.again)) insertLater(retryItem(it), 4);
+  if (g > 1 && session.leg && !it.hinted) Quest.proud(it.x, (appData.cards[key] || {}).lapses || 0);
   saveData();
   next();
 }
@@ -5073,6 +5091,7 @@ document.addEventListener('click', e => {
     case 'go-resume': return resumeSession();
     case 'a-reveal': noteResponse(session.queue[session.i]); session.revealed = true; return renderSession();
     case 'show-choices': return openChoices();
+    case 'path-hint': { const it = session?.queue[session.i]; if (session?.path && it && !session.revealed) { it.hinted = true; renderSession(); } return; }
     case 'only-reading': case 'only-meaning':
       session.queue[session.i].partial = id.slice(5); return grade(1);
     case 'skip-sound': {

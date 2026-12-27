@@ -9,7 +9,7 @@
 const Quest = (() => {
   const GOAL = 3;
   let story = null, clock = 0;
-  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {} });
+  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {} });
   const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   // Every device's copy counts: most sessions per day, each scene's earliest date, the first choice made, the best time.
   function merge(...copies) {
@@ -18,7 +18,7 @@ const Quest = (() => {
       if (!q || typeof q !== 'object') continue;
       for (const [d, k] of Object.entries(q.days || {})) if (validDay(d) && Number.isInteger(k) && k > 0) n.days[d] = Math.max(n.days[d] || 0, Math.min(k, 99));
       for (const f of ['got', 'read', 'found', 'opened']) for (const [id, d] of Object.entries(q[f] || {})) if (validDay(d) && (!n[f][id] || d < n[f][id])) n[f][id] = d;
-      for (const [f, max] of [['picks', 1], ['guess', 2]]) for (const [id, p] of Object.entries(q[f] || {})) {   // the first choice made counts
+      for (const [f, max] of [['picks', 1], ['guess', 2], ['check', 1]]) for (const [id, p] of Object.entries(q[f] || {})) {   // the first choice made counts
         if (!Array.isArray(p) || !Number.isInteger(p[0]) || p[0] < 0 || p[0] > max || !Number.isFinite(p[1])) continue;
         const o = n[f][id];
         if (!o || p[1] < o[1] || (p[1] === o[1] && p[0] < o[0])) n[f][id] = [p[0], p[1]];
@@ -32,6 +32,7 @@ const Quest = (() => {
   const scenes = () => story ? story.scenes : [];
   const byId = id => scenes().find(s => s.id === id);
   const legs = (d = today()) => data().days[d] || 0;
+  const played = () => Object.values(data().days).reduce((a, b) => a + b, 0);   // sessions ever
   const goal = () => [1, 2, 3].includes(appData.settings.legGoal) ? appData.settings.legGoal : GOAL;
   const unread = () => scenes().find(s => data().got[s.id] && !data().read[s.id]) || null;   // unlocked, not read yet
   const upcoming = () => scenes().find(s => !data().got[s.id] && !data().read[s.id]) || null;
@@ -112,6 +113,7 @@ const Quest = (() => {
   function openFinds() {
     if (!sets().length) return;
     $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2>Lost and found · ${allItems().filter(has).length}/${allItems().length}</h2><button class="small-btn" id="modal-close">Close</button></div>
+      ${data().won ? `<p><b>${data().won}</b> word thie${data().won === 1 ? 'f' : 'ves'} beaten.</p>` : ''}
       <p class="muted">Every boss fight leaves a box with one thing in it. Win without a miss and there are two. Three things from one person open a secret letter.</p>
       ${sets().filter(f => itemsOf(f).some(has) || (met(f) && f.id !== 'x')).map(f => `<div class="card find-set"><b lang="ja">${esc(f.owner)}</b> <small class="muted">${esc(f.en)}</small>${setHtml(f)}
         ${itemsOf(f).filter(has).map(x => `<details><summary><span lang="ja">${plainFuri(x.ja)}</span> · ${esc(x.en)}</summary><p class="find-note" lang="ja">${glossHtml(x.note[0])} ${sayBtn(x.note[0])}</p><p class="muted">${esc(x.note[1])}</p></details>`).join('')}
@@ -124,27 +126,32 @@ const Quest = (() => {
   const cardOf = key => appData.cards[key];
   const canGrade = key => { const c = cardOf(key); return !!c && c.due <= today() && (!c.reps || c.lastReview !== today()); };
   const wordOf = key => BY_WORD[key.slice(2)];
-  // One game answer on one word. Picking an answer proves less than recalling it, so after a right one the word comes
-  // back a little sooner than after a recall.
-  function credit(key, ok, by, ms) {
+  // One game answer on one word. by: 'recall' (said from memory, then checked) counts like any recall. 'm' and 'r' are
+  // picked from options: that proves less, so the word comes back sooner, and it never teaches the scheduler how good
+  // your memory is (schedule() leaves "game" choices out of the calibration).
+  function credit(key, ok, by, ms, extra = {}) {
     if (!canGrade(key)) return;
-    const it = { type: 'vocab', x: wordOf(key), mode: 'quiz', task: by === 'r' ? 'readOnly' : 'meaningOnly', opts: [1], rt: Math.round(ms), game: true };
-    const g = ok ? 3 : 1, event = recordAnswer(it, g, key);
+    const x = wordOf(key), pick = by !== 'recall';
+    const it = { type: 'vocab', x, mode: 'quiz', task: by === 'r' ? 'readOnly' : by === 'm' ? 'meaningOnly' : RailPath.practiceCard('vocab', x).task, rt: Math.round(ms), game: true, ...(pick ? { opts: [1] } : {}), ...extra };
+    const hard = (cardOf(key).lapses || 0), g = ok && !it.hinted && !it.partial ? 3 : 1, event = recordAnswer(it, g, key);
     schedule(key, g, it, event);
     const c = cardOf(key), gap = daysBetween(today(), c.due);
-    if (ok && gap > 1) c.due = addDays(today(), Math.max(1, Math.round(gap * 0.7)));
-    logReview(ok);
+    if (g > 1 && !pick) proud(x, hard);
+    if (pick && ok && gap > 1) c.due = addDays(today(), Math.max(1, Math.round(gap * 0.7)));
+    logReview(g > 1);
     session.done++;
     session.tally ||= { n: 0, ok: 0 };
-    session.tally.n++; if (ok) session.tally.ok++;
+    session.tally.n++; if (g > 1) session.tally.ok++;
   }
+  // The end screen opens with the hardest thing you remembered.
+  function proud(x, lapses) { if (lapses >= 3 && lapses > (session.proud?.n || 0)) session.proud = { w: x.w || x.kanji, r: x.w ? x.r : '', n: lapses }; }
   // Another tab may have moved on: take its answers in before grading. False: the page is about to reload.
   function fresh() { try { return readOtherTab() !== false; } catch { storageOk = false; return true; } }
 
   // ---------- what a card shows in a game ----------
   const front = v => vform(v) === 'kanji' ? esc(v.w) : soundFront(v);
   const short = v => {
-    const m = v.m.split(/[;/]/)[0].replace(/^\s*\([^)]*\)\s*/, '').replace(/\s*\((v\.[ti]\.|written expression)\)/g, '').trim() || v.m;
+    const m = v.m.replace(/\s*\([^()]*[\u3040-\u30ff\u4e00-\u9fff](?:[^()]|\([^()]*\))*\)/g, '').split(/[;/]/)[0].replace(/^\s*\([^)]*\)\s*/, '').replace(/\s*\((v\.[ti]\.|written expression)\)/g, '').trim() || v.m;
     if (m.length <= 36) return m;
     let out = '';   // a long list of synonyms: the first few say it
     for (const x of m.split(/,\s+(?![^(]*\))/)) { if (out && out.length + x.length > 34) break; out += (out ? ', ' : '') + x; }
@@ -165,7 +172,9 @@ const Quest = (() => {
     }
     if (out.length < 3) return null;
     const keys = out.map(r => r.key), idx = keys.map((_, i) => i);
-    return { rows: out, it: { type: 'match', mode: 'play', by, keys, left: shuffle(idx), right: shuffle(idx), ok: [], miss: [], ms: 0 } };
+    // One extra answer that belongs to no word: the last pair isn't free.
+    const extra = shuffle(studiedWords()).find(v => (by === 'r' ? vform(v) === 'kanji' && v.r !== v.w && !out.some(o => o.x.r === v.r) : !out.some(o => clash(o.x, v))));
+    return { rows: out, it: { type: 'match', mode: 'play', by, keys, extra: extra ? 'v:' + extra.w : null, left: shuffle(idx), right: shuffle(extra ? [...idx, idx.length] : idx), ok: [], miss: [], ms: 0 } };
   }
   // New words come from the scenes ahead first (nearest first), so you learn a word before you read it. Only the order
   // of new cards changes: words still wait for their kanji, as everywhere.
@@ -210,27 +219,36 @@ const Quest = (() => {
     const hard = left.filter(r => r.type === 'vocab').sort((a, b) => (b.c.lapses || 0) - (a.c.lapses || 0) || a.p - b.p).slice(0, 8);
     if (hard.length >= 4) cut(hard);
     // Match boards: words you are likely to get, but not the ones you could match in your sleep. (Sorted most familiar first.)
-    const steady = () => { const ok = left.filter(r => r.type === 'vocab' && !needsRepair(r.c)); const from = Math.floor(ok.length * 0.15), band = ok.slice(from, from + Math.max(30, Math.floor(ok.length * 0.3)));
+    // A word you have missed three times or more is never settled by tapping: it goes to recall or to the boss. Basic (N5, N4)
+    // words are the ones for the boards, which are quick; recall time is for the rest.
+    const steady = () => { let ok = left.filter(r => r.type === 'vocab' && (r.c.lapses || 0) < 3 && !needsRepair(r.c)); const basic = ok.filter(r => ['n5', 'n4'].includes(r.x.jl)); if (basic.length >= 15) ok = basic; const from = Math.floor(ok.length * 0.15), band = ok.slice(from, from + Math.max(30, Math.floor(ok.length * 0.3)));
       return [...shuffle(band), ...ok.slice(0, from).reverse(), ...ok]; };
     const m = board(steady(), 'm'); if (m) cut(m.rows);
     const r = board(steady(), 'r'); if (r) cut(r.rows);
     // Sentences: grammar points that are due, put in order piece by piece.
     const gates = left.filter(x => x.type === 'grammar' && x.x.order).slice(0, 2); cut(gates);
     // Recall: some you know, some in between, some about to go. (The pool is sorted most familiar first.)
-    const pick = at => { const x = left[Math.min(left.length - 1, Math.floor(left.length * at))]; if (x) cut([x]); return x; };
+    const pick = at => { const deep = left.filter(r => !(r.type === 'vocab' && r.x.jl === 'n5')), from = deep.length >= 8 ? deep : left, x = from[Math.min(from.length - 1, Math.floor(from.length * at))]; if (x) cut([x]); return x; };
     const recall = [0.05, 0.4, 0.9, 0.2, 0.6, 0.1, 0.95, 0.3].map(pick).filter(Boolean).map(x => RailPath.practiceCard(x.type, x.x));
     const fresh = lessons(4, n * 4), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice(n);
     const gate = gates.map(x => Object.assign(grammarQuiz(x.x, 'order'), { gate: true }));
     const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 2), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it,
       ...recall.slice(4), ...fresh.slice(2), ...gate.slice(1), ...verbs.slice(1), test].filter(Boolean);
-    if (hard.length >= 4) queue.push({ type: 'boss', mode: 'play', boss: n % 3 + 1, keys: shuffle(hard.map(x => x.key)), hp: hard.length, max: hard.length, hearts: 5, miss: [], again: [] });
+    if (hard.length >= 4) queue.push({ type: 'boss', mode: 'play', boss: played() % 3 + 1, keys: shuffle(hard.map(x => x.key)), hp: hard.length, max: hard.length, hearts: 5, miss: [], again: [] });
     queue.push({ type: 'find', mode: 'play', n: 1 });
     return queue;
+  }
+  // After three days or more away: one easy board, four words you know well, the box and the scene. No boss, nothing hard.
+  const easing = () => away() >= 3 && !legs() && !appData.history[today()];
+  function gentle(pool) {
+    const m = board(pool.filter(r => r.type === 'vocab' && !r.c.lapses), 'm') || board(pool, 'm'), used = new Set(m ? m.it.keys : []);
+    const known = pool.filter(r => !used.has(r.key) && !needsRepair(r.c)).slice(0, 4).map(x => RailPath.practiceCard(x.type, x.x));
+    return [m && m.it, ...known, { type: 'find', mode: 'play', n: 1 }].filter(Boolean);
   }
   function start() {
     if (session || parked?.path || progressGate()) return;
     const held = new Set((parked?.queue.slice(parked.i) || []).filter(it => [...TYPES, 'part'].includes(it.type) && it.x).map(it => keyOf(it.type, it.x)));
-    const n = legs(), queue = build(RailPath.duePool().filter(r => !held.has(r.key)), n);
+    const n = legs(), pool = RailPath.duePool().filter(r => !held.has(r.key)), queue = easing() ? gentle(pool) : build(pool, n);
     queue.push({ type: 'story', mode: 'play', at: 0, leg: true });
     session = { queue, i: 0, revealed: false, done: 0, kind: 'study', type: 'all', small: 4, lessonLimit: 4, path: true, leg: n + 1, missed: 0, held: parked };
     openSheet();
@@ -261,7 +279,7 @@ const Quest = (() => {
   function drawMatch(it, frame) {
     const done = it.ok.length === it.keys.length, best = data().best[it.by];
     it.t0 = Date.now() - it.ms;
-    const tile = (side, i) => { const v = wordOf(it.keys[i]), got = it.ok.includes(i), sel = it.sel && it.sel[0] === side && it.sel[1] === i;
+    const tile = (side, i) => { const v = wordOf(it.keys[i] || it.extra), got = it.ok.includes(i), sel = it.sel && it.sel[0] === side && it.sel[1] === i;
       const text = side === 'l' ? '' : it.by === 'r' ? v.r : short(v);
       return `<button class="tile${got ? ' got' : ''}${got && it.pop === i ? ' pop' : ''}${text.length > 26 ? ' long' : ''}${sel ? ' sel' : ''}" data-tile="${side}${i}" ${got ? 'disabled' : ''} ${side === 'l' || it.by === 'r' ? 'lang="ja"' : ''}><span>${side === 'l' ? front(v) : esc(text)}</span></button>`; };
     const combo = it.combo > 1 && !done ? `<b class="combo">${it.combo} in a row</b>` : '';
@@ -276,7 +294,7 @@ const Quest = (() => {
   }
   function tapTile(code) {
     const it = session?.queue[session.i], side = code[0], i = +code.slice(1);
-    if (it?.type !== 'match' || it.ok.includes(i) || !(i < it.keys.length)) return;
+    if (it?.type !== 'match' || it.ok.includes(i) || !(i < it.keys.length || (side === 'r' && it.extra && i === it.keys.length))) return;
     if (!it.sel || it.sel[0] === side) { it.sel = it.sel && it.sel[1] === i ? null : [side, i]; it.ms = Date.now() - it.t0; it.pop = null; return renderSession(); }
     const word = side === 'l' ? i : it.sel[1], other = side === 'l' ? it.sel[1] : i;
     it.ms = Date.now() - it.t0; it.sel = null; it.pop = word === other ? word : null;
@@ -303,24 +321,33 @@ const Quest = (() => {
   }
 
   const BOSSES = { 1: ['すみまる', 'Sumimaru, the ink ghost'], 2: ['かさじい', 'Kasajii, the old umbrella'], 3: ['よるぎつね', 'Yorugitsune, the night fox'] };
+  // How each thief fights. All of them ask you to remember, not to choose: say it to yourself, look, and be honest.
+  //   Sumimaru splashes ink over the word; it clears in a moment.
+  //   Kasajii turns it round: he shows the meaning, you say the Japanese.
+  //   Yorugitsune's lantern burns for ten seconds, then the answer shows.
+  // Only a word you missed comes back with four answers to choose from: that is how you win it back, and it never counts.
+  const TAUNT = { 1: 'He splashes ink. Say the reading and the meaning.', 2: 'He turns it round. Say the word in Japanese.', 3: 'Answer before her lantern burns out.' };
+  let lantern = 0, lit = null;
   function ask(it) {   // the question on screen, made once so a redraw or a resume shows the same one
     const key = it.keys[0], v = wordOf(key);
     if (it.q?.key === key) return it.q;
+    if (!it.again.includes(key)) return it.q = { key, by: it.boss === 2 ? 'say' : 'recall', t0: Date.now() };
     let by = vform(v) === 'kanji' && (it.max + it.keys.length) % 2 ? 'r' : 'm', wrong = null;
     if (by === 'r') { wrong = readingTraps(v.r, v.w); if (!wrong) by = 'm'; }
     if (by === 'm') {
       wrong = [];
-      // Verbs against verbs, nouns against nouns: the shape of the answer shouldn't give it away.
-      const verb = w => /^to /.test(short(w)), pool = shuffle(studiedWords()), like = pool.filter(o => verb(o) === verb(v));
-      for (const o of [...like, ...pool]) { if (!clash(o, v) && !wrong.some(x => clash(x, o))) wrong.push(o); if (wrong.length === 3) break; }
+      // Verbs against verbs, nouns against nouns, about as advanced: the shape of the answer shouldn't give it away.
+      const verb = w => /^to /.test(short(w)), pool = shuffle(studiedWords()), near = w => (verb(w) === verb(v) ? 0 : 2) + (w.jl === v.jl ? 0 : 1);
+      for (const o of pool.map((w, i) => [w, near(w), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(a => a[0])) { if (!clash(o, v) && !wrong.some(x => clash(x, o))) wrong.push(o); if (wrong.length === 3) break; }
       wrong = wrong.map(short);
     }
     const right = by === 'r' ? v.r : short(v);
-    it.q = { key, by, right, opts: shuffle([right, ...wrong]), t0: Date.now() };
-    return it.q;
+    return it.q = { key, by, right, opts: shuffle([right, ...wrong]), t0: Date.now() };
   }
+  const picks = q => !!q.opts, answered = it => it.chosen != null || it.said != null;
   function drawBoss(it, frame) {
-    const [jp, en] = BOSSES[it.boss] || BOSSES[1], over = it.chosen == null && (it.hp <= 0 || it.hearts <= 0 || !it.keys.length);   // the last answer is shown first
+    clearTimeout(lantern);
+    const [jp, en] = BOSSES[it.boss] || BOSSES[1], over = !answered(it) && !it.shown && (it.hp <= 0 || it.hearts <= 0 || !it.keys.length);   // the last answer is shown first
     const scene = cls => `<div class="boss ${cls}"><img src="images/story/boss${it.boss}.jpg" alt="${esc(en)}"><div><b lang="ja">${esc(jp)}</b><small>${esc(en)}</small>
       <div class="boss-hp" role="progressbar" aria-label="Words left to win back" aria-valuemin="0" aria-valuemax="${it.max}" aria-valuenow="${it.hp}"><i style="width:${it.hp / it.max * 100}%"></i></div>
       <span class="hearts" aria-label="${it.hearts} hearts left">${'♥'.repeat(it.hearts)}<i>${'♥'.repeat(5 - it.hearts)}</i></span></div></div>`;
@@ -334,31 +361,57 @@ const Quest = (() => {
         ${it.miss.length ? `<div class="match-list">${it.miss.map(k => { const v = wordOf(k); return `<div><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span></div>`; }).join('')}</div>` : ''}`,
         '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>');
     }
-    const q = ask(it), v = wordOf(q.key), shown = it.chosen != null, ok = shown && q.opts[it.chosen] === q.right;
-    frame(`${scene(shown ? (ok ? 'hit' : 'laugh') : '')}
-      <div class="rail-glyph boss-word" lang="ja" style="--letters:${Math.max(3, Math.min(9, [...v.w].length))}">${shown ? furiHtml(v.w, v.r) : q.by === 'r' ? esc(v.w) : front(v)}</div>
-      <p>${shown ? `<span lang="ja">${esc(v.r)}</span> · <b>${esc(short(v))}</b>` : it.again.includes(q.key) ? 'One more try: win it back!' : q.by === 'r' ? 'How do you read it?' : 'What does it mean?'}</p>
-      <div class="boss-opts">${q.opts.map((o, i) => `<button class="tile${shown ? (o === q.right ? ' got' : i === it.chosen ? ' bad' : '') : ''}" data-boss="${i}" ${shown ? 'disabled' : ''} ${q.by === 'r' ? 'lang="ja"' : ''}><span>${esc(o)}</span></button>`).join('')}</div>
-      ${shown && !ok ? RailPath.hookFor({ type: 'vocab', x: v }) : ''}`,
-      shown ? `<div class="row one"><button class="ans ${ok ? 'good' : 'again'}" id="boss-next">${ok ? 'Hit! · next' : it.hearts > 0 ? 'It comes back at the end · next' : 'Next'}</button></div>` : '');
+    const q = ask(it), v = wordOf(q.key), word = (html, cls = '') => `<div class="rail-glyph boss-word ${cls}" lang="ja" style="--letters:${Math.max(3, Math.min(9, [...v.w].length))}">${html}</div>`;
+    const full = `${word(furiHtml(v.w, v.r))}<p><span lang="ja">${esc(v.r)}</span> · <b>${esc(short(v))}</b> ${sayBtn(sayText(v.w, v.r))}</p>`;
+    if (picks(q)) {   // winning a word back
+      const shown = it.chosen != null, ok = shown && q.opts[it.chosen] === q.right;
+      return frame(`${scene(shown ? (ok ? 'hit' : 'laugh') : '')}${shown ? full : `${word(q.by === 'r' ? esc(v.w) : front(v))}<p>Win it back: ${q.by === 'r' ? 'how do you read it?' : 'what does it mean?'}</p>`}
+        <div class="boss-opts">${q.opts.map((o, i) => `<button class="tile${shown ? (o === q.right ? ' got' : i === it.chosen ? ' bad' : '') : ''}" data-boss="${i}" ${shown ? 'disabled' : ''} ${q.by === 'r' ? 'lang="ja"' : ''}><span>${esc(o)}</span></button>`).join('')}</div>`,
+        shown ? `<div class="row one"><button class="ans ${ok ? 'good' : 'again'}" id="boss-next">${ok ? 'Won back · next' : it.hearts > 0 ? 'It comes back at the end · next' : 'Next'}</button></div>` : '');
+    }
+    const say = q.by === 'say', kana = [...v.r], pic = it.hint ? RailPath.pictureFor({ type: 'vocab', x: v }) : '';
+    if (!it.shown) {
+      frame(`${scene('')}${say ? `<h2 class="boss-ask">${esc(short(v))}</h2><p lang="ja" class="boss-kana">${esc(kana[0])}${'＿'.repeat(kana.length - 1)}</p>` : word(front(v), it.boss === 1 && !it.inked ? 'inked' : '')}
+        <p>${TAUNT[it.boss] || TAUNT[1]}</p>${it.boss === 3 ? '<div class="lantern"><i></i></div>' : ''}${pic}
+        ${!it.hint && RailPath.pictureFor({ type: 'vocab', x: v }) && (cardOf(q.key)?.lapses || 0) >= 3 ? '<button class="small-btn" id="boss-pic">Show my picture <small>(then it counts as a miss)</small></button>' : ''}`,
+        '<div class="row one"><button class="ans reveal" id="boss-show">Show the answer</button></div>');
+      it.inked = true;
+      if (lit?.q !== q) lit = { q, at: Date.now() };   // a paused fight starts its ten seconds again
+      if (it.boss === 3) lantern = setTimeout(() => { if (session?.queue[session.i] === it && it.q === q && !it.shown) reveal(); }, Math.max(0, 10000 - (Date.now() - lit.at)));
+      return;
+    }
+    const partial = !say && !it.hint && vform(v) === 'kanji';
+    frame(`${scene('')}${full}${RailPath.hookFor({ type: 'vocab', x: v })}`,
+      `${partial ? '<div class="row two partial"><button class="small-btn" id="boss-reading">Only knew reading</button><button class="small-btn" id="boss-meaning">Only knew meaning</button></div>' : ''}<div class="row two"><button class="ans skip" id="boss-miss">Missed it</button><button class="ans good" id="boss-hit">Hit!</button></div>`);
   }
-  function strike(i) {
+  function reveal() { const it = session?.queue[session.i]; if (it?.type !== 'boss' || it.shown || !it.q || picks(it.q)) return; it.shown = true; it.took = Date.now() - it.q.t0; drawnItem = null; renderSession(); }
+  function hintBoss() { const it = session?.queue[session.i]; if (it?.type !== 'boss' || it.shown || !it.q) return; it.hint = true; renderSession(); }
+  // Your own verdict after looking. It counts like any recall. Turned round (Kasajii), only a word you could say counts:
+  // not finding the Japanese is no lapse, so that word simply stays due.
+  function judge(hit, partial) {
     const it = session?.queue[session.i];
-    if (it?.type !== 'boss' || it.chosen != null || !it.q || !(i >= 0 && i < it.q.opts.length)) return;
+    if (it?.type !== 'boss' || !it.shown || !it.q || picks(it.q)) return;
     if (!fresh()) return;
-    const ok = it.q.opts[i] === it.q.right, key = it.q.key;
+    const key = it.q.key, say = it.q.by === 'say', ok = hit && !it.hint;
+    if (!say || ok) credit(key, hit, 'recall', Math.min(90000, it.took || 0), { ...(it.hint ? { hinted: true } : {}), ...(partial ? { partial } : {}) });
+    it.keys.shift();
+    if (hit) it.hp--; else { it.hearts--; it.again.push(key); it.keys.push(key); }
+    if (!ok && !it.miss.includes(key)) it.miss.push(key);
+    Object.assign(it, { q: null, shown: false, hint: false, inked: false }); drawnItem = null;
+    saveData(); renderSession();
+  }
+  function strike(i) {   // one of four answers, for a word missed earlier in this fight: practice only
+    const it = session?.queue[session.i];
+    if (it?.type !== 'boss' || it.chosen != null || !it.q || !picks(it.q) || !(i >= 0 && i < it.q.opts.length)) return;
     it.chosen = i;
-    // The first answer is the one that counts; winning a word back later doesn't change its schedule.
-    if (!it.again.includes(key)) credit(key, ok, it.q.by, Math.min(90000, Date.now() - it.q.t0));
-    if (ok) it.hp--; else { it.hearts--; if (!it.miss.includes(key)) it.miss.push(key); }
-    saveData();
-    renderSession();
+    if (it.q.opts[i] === it.q.right) it.hp--; else it.hearts--;
+    saveData(); renderSession();
   }
   function strikeNext() {
     const it = session?.queue[session.i];
     if (it?.type !== 'boss' || it.chosen == null) return;
     const key = it.keys.shift();
-    if (it.q.opts[it.chosen] !== it.q.right) { it.keys.push(key); if (!it.again.includes(key)) it.again.push(key); }
+    if (it.q.opts[it.chosen] !== it.q.right) it.keys.push(key);
     it.chosen = null; it.q = null; drawnItem = null;   // the next word starts at the top
     renderSession();
   }
@@ -368,6 +421,7 @@ const Quest = (() => {
   // The scene as this reader sees it: earlier choices decide some lines, this one's choice the rest.
   function script(s) {
     const pick = data().picks[s.id]?.[0], before = s.lines.filter(l => shows(l[3]));
+    if (pick == null && s.check && !data().check[s.id]) return [...before, 'check'];   // first, one question on what you just read
     return pick == null ? [...before, 'ask'] : [...before, { pick }, ...s.choices[pick].lines, ...s.end];
   }
   const voiceOn = () => { try { return localStorage.getItem('kanji_srs_voice') === '1'; } catch { return false; } };
@@ -395,19 +449,39 @@ const Quest = (() => {
     const s = it.id ? byId(it.id) : unread();
     if (!s) { session.i++; return renderSession(); }
     it.id = s.id;
-    const lines = script(s), at = Math.min(it.at, lines.length - 1), cur = lines[at], asking = cur === 'ask', last = !asking && at === lines.length - 1;
+    const meet = it.prep ? [] : ahead(s);
+    if (meet.length >= 3 && !it.at && data().picks[s.id] == null) return drawAhead(s, meet, frame);
+    const lines = script(s), at = Math.min(it.at, lines.length - 1), cur = lines[at], checking = cur === 'check', asking = cur === 'ask' || checking, last = !asking && at === lines.length - 1;
     if (last && !data().read[s.id]) { data().read[s.id] = today(); saveData(); }
-    frame(`<div class="story-scene${it.en ? ' en' : ''}"><div class="eyebrow">${chapter(s)}</div><h2 lang="ja">${glossHtml(s.t)}</h2>
+    frame(`<div class="story-scene${it.en && !checking ? ' en' : ''}"><div class="eyebrow">${chapter(s)}</div><h2 lang="ja">${glossHtml(s.t)}</h2>
       <img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}" onerror="this.hidden=true">
       <div class="story-tools"><button class="small-btn" id="story-en" aria-pressed="${!!it.en}">${it.en ? 'Hide English' : 'Show English'}</button>
         <button class="small-btn" id="story-voice" aria-pressed="${voiceOn()}">${voiceOn() ? '🔊 Reads aloud' : '🔈 Read aloud'}</button></div>
-      <div class="lines">${lines.slice(0, at + 1).map((l, j) => l === 'ask' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l, j === at)).join('')}</div>
-      ${asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => `<div class="story-pick"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button><span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>` : ''}
+      <div class="lines">${lines.slice(0, at + 1).map((l, j) => l === 'ask' || l === 'check' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l, j === at)).join('')}</div>
+      ${checking ? `<div class="story-ask"><small>Did you catch it? The answer is in the Japanese.</small><b>${esc(s.check[0])}</b>${options(s).map(i => `<button class="tile${(it.tried || []).includes(i) ? ' bad' : ''}" data-check="${i}" ${(it.tried || []).includes(i) ? 'disabled' : ''}><span>${esc(s.check[1][i])}</span></button>`).join('')}${it.tried?.length ? '<small>Not that one. Read it once more; tap a word for its meaning.</small>' : ''}</div>`
+        : asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => `<div class="story-pick"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button><span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>` : ''}
       ${last ? `${verdict(s)}<p class="story-more" lang="ja">つづく</p>` : ''}</div>`,
       asking ? '' : `<div class="row one"><button class="ans next" id="${last ? 'game-next' : 'story-next'}">${last ? 'To be continued…' : 'Next'}</button></div>`);
     const el = document.querySelector('.line.new') || document.querySelector('.story-ask');
     if (at > 0 && el) (asking ? document.querySelector('.story-ask') : el).scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
     if (it.spoken !== at && Array.isArray(cur)) { it.spoken = at; if (voiceOn()) autoSpeak(cur[1]); }
+  }
+  // Words of the scene you have no card for yet: the five that matter most, before you read.
+  function ahead(s) {
+    const n = new Map(), pick = data().picks[s.id]?.[0];
+    for (const l of [...s.lines, ...s.end, ...(pick == null ? s.choices.flatMap(c => c.lines) : s.choices[pick].lines)]) if (shows(l[3])) for (const w of story.gl[l[1]] || [])
+      if (BY_WORD[w[3]] && /[\u4e00-\u9fff]/.test(w[3]) && !cardOf('v:' + w[3])) n.set(w[3], { w, k: (n.get(w[3])?.k || 0) + 1 });
+    return [...n.values()].sort((a, b) => b.k - a.k || (BY_WORD[a.w[3]].p || 9999) - (BY_WORD[b.w[3]].p || 9999)).slice(0, 5).map(x => x.w);
+  }
+  function drawAhead(s, words, frame) {
+    frame(`<div class="eyebrow">${chapter(s)}</div><h2>Words you’ll meet</h2><div class="match-list ahead">${words.map(w => `<div><b lang="ja">${rubyHtml(w[3], w[4])}</b><span>${esc(w[5].replace(/;? ?\([^)]*[\u3040-\u30ff\u4e00-\u9fff][^)]*\)[^;]*/g, '').trim() || short(BY_WORD[w[3]]))}</span>${sayBtn(sayText(w[3], w[4]))}</div>`).join('')}</div><p>New to you, and in this scene. Your cards will teach them soon.</p>`,
+      '<div class="row one"><button class="ans next" id="story-prep">Read the scene</button></div>');
+  }
+  function answerCheck(i) {
+    const it = session?.queue[session.i], s = it?.type === 'story' && byId(it.id);
+    if (!s?.check || data().check[s.id] || (it.tried || []).includes(i)) return;
+    if (i === 0) { data().check[s.id] = [it.tried?.length ? 0 : 1, Date.now()]; it.tried = null; saveData(); } else (it.tried ||= []).push(i);
+    renderSession();
   }
   // Furigana without tap meanings: for text inside a button.
   function plainFuri(t) {
@@ -429,7 +503,7 @@ const Quest = (() => {
     if (!read.length) return;
     $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2>${s ? `<span lang="ja">${esc(s.t)}</span>` : 'Story so far'}</h2>
       <button class="small-btn" id="${s ? 'go-story' : 'modal-close'}">${s ? '‹ All scenes' : 'Close'}</button></div>
-      ${s ? `<img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}"><div class="story-scene en"><div class="lines">${script(s).map(l => l === 'ask' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l)).join('')}</div></div>`
+      ${s ? `<img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}"><div class="story-scene en"><div class="lines">${script(s).map(l => l === 'ask' || l === 'check' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l)).join('')}</div></div>`
         : `<p class="muted">${read.length} of ${scenes().length} scenes</p>${read.map((x, i) => `${(story.books || []).filter(b => b[2] <= x.ch && (!i || read[i - 1].ch < b[2])).slice(-1).map(b => `<div class="section-label">Book ${story.books.indexOf(b) + 1} · <span lang="ja">${esc(b[0])}</span> · ${esc(b[1])}</div>`).join('')}<button class="btn story-row" data-story="${x.id}"><img src="images/story/${x.id}.jpg" alt="" loading="lazy"><span class="label"><b lang="ja">${plainFuri(x.t)}</b><small>${chapter(x)} · ${esc(x.en)}</small></span><span aria-hidden="true">→</span></button>`).join('')}`}</div>`;
     $('modal').hidden = false; $('modal').scrollTop = 0;
   }
@@ -438,6 +512,7 @@ const Quest = (() => {
   function click(t) {
     if (t.dataset.tile) return tapTile(t.dataset.tile), true;
     if (t.dataset.boss) return strike(+t.dataset.boss), true;
+    if (t.dataset.check) return answerCheck(+t.dataset.check), true;
     if (t.dataset.path) return choose(+t.dataset.path), true;
     if (t.dataset.story) return open(t.dataset.story), true;
     if (t.dataset.letter) return openLetter(t.dataset.letter), true;
@@ -452,6 +527,12 @@ const Quest = (() => {
       case 'letter-open': return openLetter(), true;
       case 'letter-close': $('modal').hidden = true; if (session) renderSession(); return true;
       case 'game-next': if (mine(it)) next(); return true;
+      case 'boss-show': return reveal(), true;
+      case 'boss-pic': return hintBoss(), true;
+      case 'boss-hit': return judge(true), true;
+      case 'boss-miss': return judge(false), true;
+      case 'boss-reading': case 'boss-meaning': return judge(false, t.id.slice(5)), true;
+      case 'story-prep': if (it?.type === 'story') { it.prep = true; renderSession(); } return true;
       case 'boss-next': return strikeNext(), true;
       case 'story-next': if (it?.type === 'story') { it.at++; stopAudio(); renderSession(); } return true;
       case 'story-en': if (it?.type === 'story') { it.en = !it.en; const y = $('sheet').scrollTop; renderSession(); $('sheet').scrollTop = y; } return true;
@@ -477,25 +558,26 @@ const Quest = (() => {
     const boss = session.history?.find(x => x.type === 'boss');
     frame(`<div class="eyebrow">Session ${n} complete</div>
       ${won.length ? Rally.won(won) : `<h2>${full ? 'That’s today done' : n === 1 ? 'One session down' : 'Nicely played'}</h2>`}
+      ${session.proud ? `<div class="proud"><b lang="ja">${session.proud.r ? furiHtml(session.proud.w, session.proud.r) : esc(session.proud.w)}</b><span>Missed ${session.proud.n} times before.<br>Remembered today.</span></div>` : ''}
       ${dots(n)}
       <div class="leg-sum"><div><b>${session.done}</b><small>answers</small></div>${t?.n ? `<div><b>${Math.round(t.ok / t.n * 100)}%</b><small>right in games</small></div>` : ''}${boss ? `<div><b>${boss.max - boss.hp}/${boss.max}</b><small>words won back</small></div>` : ''}</div>
-      ${next ? `<div class="next-up"><img src="images/story/${next.id}.jpg" alt=""><div><small>${full ? 'Tomorrow' : 'Next'} · ${chapter(next)}</small><b lang="ja">${plainFuri(next.t)}</b></div></div>${guessHtml(next)}` : scenes().length ? '<p>You’ve reached the end of this part of the story. Your sessions go on; new scenes are added in an update.</p>' : ''}
+      ${next ? `<div class="next-up"><img src="images/story/${next.id}.jpg" alt=""><div><small>${full ? 'Tomorrow' : 'Next'} · ${chapter(next)}</small><b lang="ja">？？？</b></div></div>${guessHtml(next)}` : scenes().length ? '<p>You’ve reached the end of this part of the story. Your sessions go on; new scenes are added in an update.</p>' : ''}
       <p role="status">${!storageOk ? 'Storage unavailable. Back up from More.' : full ? 'You can stop here. Anything more is a bonus.' : `You can stop here: today counts. ${g - n} more for the full day.`}</p>`,
       full ? '<div class="row two"><button class="ans skip" id="leg-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
         : `<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="leg-again">Session ${n + 1}</button></div>`, true);
   }
   function home(rally, quiet, message) {
-    const paused = parked?.path, n = legs(), g = goal(), full = n >= g, waiting = unread(), next = waiting || upcoming(), gap = away();
+    const paused = parked?.path, n = legs(), g = goal(), full = n >= g, waiting = unread(), next = waiting || upcoming();
     const letter = letterReady(), found = allItems().filter(has).length;
     const picture = next || lastRead(), recap = teaser(), trip = !!appData.night.days[today()]?.trip;
-    const title = paused ? 'Pick up where you left off' : waiting ? 'Your next scene is ready' : full ? 'Today is done ✓' : gap >= 3 && !n && !trip ? 'Welcome back' : `Session ${n + 1} of ${g}`;
+    const title = paused ? 'Pick up where you left off' : waiting ? 'Your next scene is ready' : full ? 'Today is done ✓' : easing() ? 'Welcome back' : `Session ${n + 1} of ${g}`;
     const sub = paused ? (parked.leg ? `Session ${parked.leg} is waiting, saved where you stopped.` : 'Your trip is saved where you stopped.') : waiting ? 'You unlocked it in your last session.'
-      : full ? 'You can stop here. Anything more is a bonus.' : trip && !n ? 'Today already counts. A session unlocks the next scene.' : 'About 15 min · games, new words, then the story.';
-    const cta = paused ? ['go-resume', 'Continue'] : waiting ? ['scene-start', 'Read the scene'] : ['leg-start', full ? 'One more session' : n ? `Start session ${n + 1}` : 'Start'];
+      : full ? 'You can stop here. Anything more is a bonus.' : easing() ? 'Your words are safe. They come back a few at a time.' : trip && !n ? 'Today already counts. A session unlocks the next scene.' : 'About 15 min · games, new words, then the story.';
+    const cta = paused ? ['go-resume', 'Continue'] : waiting ? ['scene-start', 'Read the scene'] : ['leg-start', full ? 'One more session' : easing() ? 'Ease back in · 5 min' : n ? `Start session ${n + 1}` : 'Start'];
     return `<section class="rail-home" lang="en">
       <header><b><span lang="ja">旅</span> Kanji</b><button id="path-more">More <span aria-hidden="true">···</span></button></header>
       <div class="rail-body">
-        ${picture ? `<div class="quest-art${next && !waiting ? ' veiled' : ''}"><img src="images/story/${picture.id}.jpg" alt=""><div><small>${next ? chapter(next) : 'Story so far'}</small><b lang="ja">${plainFuri(picture.t)}</b>${next?.guess && !waiting ? `<em>${esc(next.guess[0])}</em>` : ''}</div></div>` : ''}
+        ${picture ? `<div class="quest-art${next && !waiting ? ' veiled' : ''}"><img src="images/story/${picture.id}.jpg" alt=""><div><small>${next ? chapter(next) : 'Story so far'}</small><b lang="ja">${next && !waiting && next.guess ? '？？？' : plainFuri(picture.t)}</b>${next?.guess && !waiting ? `<em>${esc(next.guess[0])}</em>` : ''}</div></div>` : ''}
         ${recap && next ? `<p class="quest-recap"><small>Last time</small><span lang="ja">${recap}</span></p>` : ''}
         <div class="rail-start"><h1>${title}</h1><p>${sub}</p>${dots()}</div>
         <button id="${cta[0]}" class="rail-cta">${cta[1]} <span aria-hidden="true">→</span></button>
@@ -507,5 +589,5 @@ const Quest = (() => {
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
+  return { blank, merge, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
 })();

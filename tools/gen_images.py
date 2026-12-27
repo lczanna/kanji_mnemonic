@@ -133,6 +133,16 @@ DEPICT = {
 }
 # Words whose hook the image filter refuses as written: a plainer scene for the picture only (the app shows the hook).
 PICTURE = {
+    "黙る": "High on top of a cracking stone dam wall above a wild river, a small kangaroo stands frozen stiff, cheeks puffed out, holding its breath with both paws pressed over its mouth; water squirts through cracks in the dam below it.",
+    "嵐": "A violent storm on an empty beach: sheets of rain lash sideways like whips, palm trees bend flat, a deckchair and an umbrella fly through the air, huge dark waves. No people.",
+    "故障": "A black-and-white collie dog barks at an old car with its bonnet open and thick smoke pouring out, stranded on a country road, while a showman in a red tailcoat and top hat kicks the wheel in frustration.",
+    "候補": "Two rivals for mayor at two speaking stands on a village green: a sports coach in a tracksuit with a whistle, and a tiny barefoot hobbit with big hairy feet standing on a stool, both waving to the crowd and glaring at each other.",
+    "補償": "A circus elephant sits on a completely flattened hat; a small barefoot hobbit with hairy feet looks at it sadly while a showman in a red tailcoat, embarrassed, hands him a fat bag of gold coins.",
+    "趣味": "A strict librarian with a finger to her lips, surrounded by quiet bookshelves at the weekend, happily building a tiny model roller coaster on her desk, with a cheerful little mouse riding it with arms up.",
+    "覆う": "Big white hailstones pelt down on a street market; a person winces as they bounce off, holding a giant frying pan over their whole head and shoulders like a roof.",
+    "既に": "A man in shorts with big fuzzy brown suede knee pads skids on his knees along a railway platform, arms stretched out, as the last train is already far away down the track.",
+    "結局": "At dawn in a diner, an exhausted ketchup bottle character with arms and legs and an exhausted karate master in a white uniform sit side by side with bruises and bandages, peacefully sharing one small plate of fries.",
+    "提案": "A tailor with a tape measure round his neck proudly unrolls a big drawing of a suit with four sleeves in front of an antelope standing at the shop mirror, who tilts its head, considering it.",
     '殺到': 'A happy crowd of shoppers hurrying through a shop door toward a big cartoon toad who is handing out free cake.',
     '嵐': 'A boy band of five young cartoon men in matching suits performing on an outdoor stage in a violent thunderstorm, rain and wind lashing, lightning across the sky, still singing.',
     '断つ': 'A cheerful tattoo artist in a studio snips a long red thread in two with big scissors.',
@@ -403,6 +413,11 @@ def main():
         VOCAB.write_text(json.dumps(vocab, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
     elif not a.test:
         DECK.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+    if not a.test and not a.parts and not a.groups and not a.features and done:   # remember which hook each picture shows
+        import hook_pictures
+        lost = {k for k, _ in failed}
+        drawn = {('g:' + j[0]['id']) if a.grammar else ('v:' + j[0]['w']) if (a.words or a.word) else j[0]['kanji'] for j in jobs if (j[0].get('id') if a.grammar else j[0].get('w') or j[0].get('kanji')) not in lost}
+        hook_pictures.accept(drawn)
     print(f'done: {done}, failed: {len(failed)}')
     if a.test:
         print('Compare the -medium and -high files in images/n3/ on your phone at full size.')
