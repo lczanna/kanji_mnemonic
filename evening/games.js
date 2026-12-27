@@ -245,9 +245,9 @@ const Quest = (() => {
   // One question in the exam's own format a session. The kind is chosen first, then the item: dialogues and texts take
   // turns (that is where the points are), with a quick reply now and then. Long texts wait for the weekend.
   const KINDS = ['dlg', 'read', 'dlg', 'read', 'dlg', 'qr'];
-  function practice(n = played()) {
+  function practice(n = played(), quiet = isQuiet()) {
     const texts = mixKinds(hardFirst(EXAM.read)).filter(x => x.kind !== 'long' || isWeekend(today())), from = { dlg: hardFirst(EXAM.dlg), qr: EXAM.qr, read: texts };
-    for (const kind of isQuiet() ? ['read'] : [KINDS[n % KINDS.length], 'dlg', 'read', 'qr']) {
+    for (const kind of quiet ? ['read'] : [KINDS[n % KINDS.length], 'dlg', 'read', 'qr']) {
       const x = nextPractice(from[kind] || [], 1, new Set())[0];
       if (x) return { type: 'exam', x, mode: 'exam', answers: [] };
     }
@@ -259,14 +259,18 @@ const Quest = (() => {
     const at = session.queue.findIndex((q, j) => j > session.i && ['boss', 'find', 'story'].includes(q.type)), it = at > 0 && practice();
     if (it) { session.queue.splice(at, 0, it); saveSession(); }
   }
-  // Cards learned but not yet checked on a later day. That first check is where most forgetting happens, so it can't wait for luck.
-  const unchecked = r => (r.c.reps || 0) <= 1 && !r.c.triaged, lately = r => (r.c.lastReview || r.c.due || '') >= addDays(today(), -10);
+  // A new card needs three checks on later days before it can wait its turn: they can't be left to luck. How late a check is
+  // counts in units of its own interval (a day late after one day is as bad as a week late after a week); the
+  // very first check counts triple.
+  const young = r => (r.c.reps || 0) <= 3 && !r.c.triaged && r.c.due >= addDays(today(), -21);
+  const late = r => { const from = r.c.lastReview || r.c.due; return daysBetween(from, today()) / Math.max(1, daysBetween(from, r.c.due)) * ((r.c.reps || 0) <= 1 ? 3 : 1); };
   function build(pool) {
-    const waiting = pool.filter(r => unchecked(r) && lately(r)).length;
+    const waiting = pool.filter(young).length;
     const left = pool.slice(), cut = rows => rows.forEach(r => left.splice(left.indexOf(r), 1));
-    // First checks come before anything else: the newest first (an older one is mostly forgotten already, the boss takes
-    // those), kanji and grammar before words, which have the boss too.
-    const checks = left.filter(r => unchecked(r) && lately(r)).sort((a, b) => (a.type === 'vocab') - (b.type === 'vocab') || (b.c.lastReview || '').localeCompare(a.c.lastReview || '')).slice(0, waiting > 10 ? 5 : 4); cut(checks);
+    // Four places are for new cards' checks, the latest first. (More places, or a harder brake on new cards, left fewer
+    // words known on exam day in a simulation of 189 days.) At least two places are for kanji and grammar: words have the boss too.
+    const fresher = left.filter(young).sort((a, b) => late(b) - late(a)), places = 4, signs = fresher.filter(r => r.type !== 'vocab');
+    const checks = [...new Set([...signs.slice(0, Math.max(2, places - fresher.filter(r => r.type === 'vocab').length)), ...fresher])].slice(0, places); cut(checks);
     // The boss holds the words you miss most, then the ones closest to being forgotten.
     // Four of the first and four of the others, so a fight is hard but usually won, and nobody meets the same word in
     // more than two fights a week.
@@ -285,11 +289,11 @@ const Quest = (() => {
     const gates = left.filter(x => x.type === 'grammar' && x.x.order).slice(0, 2); cut(gates);
     // Recall: some you know, some in between, some about to go. (The pool is sorted most familiar first.)
     const pick = at => { const deep = left.filter(r => !(r.type === 'vocab' && r.x.jl === 'n5')), from = deep.length >= 8 ? deep : left, x = from[Math.min(from.length - 1, Math.floor(from.length * at))]; if (x) cut([x]); return x; };
-    const mixed = [0.05, 0.4, 0.9, 0.6, 0.2, 0.95, 0.1, 0.3].slice(0, 8 - checks.length).map(pick).filter(Boolean), rows = mixed.slice(0, 1);
-    for (let i = 0; i < 8; i++) { if (checks[i]) rows.push(checks[i]); if (mixed[i + 1]) rows.push(mixed[i + 1]); }
+    const mixed = [0.05, 0.4, 0.9, 0.6, 0.2, 0.95, 0.1, 0.3, 0.7, 0.8, 0.5, 0.15].slice(0, 12 - checks.length).map(pick).filter(Boolean), rows = mixed.slice(0, 1);
+    for (let i = 0; i < 12; i++) { if (checks[i]) rows.push(checks[i]); if (mixed[i + 1]) rows.push(mixed[i + 1]); }
     const recall = rows.map(x => RailPath.practiceCard(x.type, x.x));
-    // Fewer new cards while many are still waiting for their first check.
-    const fresh = lessons(waiting > 12 ? 3 : 5, 0), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice();
+    // Fewer new cards while many are still waiting for a check.
+    const fresh = lessons(waiting > 25 ? 4 : 5, 0), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice();
     const gate = gates.map(x => Object.assign(grammarQuiz(x.x, 'order'), { gate: true }));
     const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 3), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it,
       ...recall.slice(4), ...fresh.slice(3), ...gate.slice(1), ...verbs.slice(1), test].filter(Boolean);

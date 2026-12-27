@@ -77,29 +77,40 @@ const RailPath = (() => {
     // planner has optional listening enabled.
     const c = appData.cards[keyOf(type,x)];
     // Grammar is tested the way the exam does: a sentence with a gap. You think first, then see the choices.
-    if (type === 'grammar' && x.fill?.length) return {...grammarQuiz(x,'fill'), f:x.fill[(c?.reps || 0) % x.fill.length], think:true};
+    if (type === 'grammar' && x.fill?.length) return {...grammarQuiz(x,'fill'), f:x.fill[((c?.reps || 0) + daysBetween('2026-01-01',c?.lastReview || today())) % x.fill.length], think:true};
     const task = type === 'vocab' ? (vform(x) === 'kanji' ? 'read' : 'meaning') :
       type === 'grammar' ? 'pattern' : type, it = {type,x,task,mode:'quiz'};
     // A word that has settled is asked inside a sentence every other time: you say the word that is missing.
-    if (type === 'vocab' && c && (c.stability || 0) >= 7 && c.reps >= 3 && c.reps % 2 && !needsRepair(c)) { const gap = gapFor(x,c.reps); if (gap) it.gap = gap; }
+    // (Not the day after it came back only on sight: then the plain word is asked.)
+    if (type === 'vocab' && c && (c.stability || 0) >= 7 && c.reps >= 3 && c.reps % 2 && daysBetween(c.lastReview,c.due) >= 3 && !needsRepair(c)) { const gap = gapFor(x,c.reps); if (gap) it.gap = gap; }
     return it;
+  }
+  // The part of a word in a sentence that the gap hides: the word itself, or the stem of an inflected one, so the ending
+  // stays in view (（　）きます for 続く). Zero when the two share too little to ask for (来る in 来ます is read differently).
+  function hides(ja,g,v) {
+    const said = ja.slice(g[0],g[0]+g[1]);
+    if (said.startsWith(v.w)) return v.w.length;
+    if (v.w === '来る' || said.startsWith('済みません')) return 0;
+    let n = 0; while (n < said.length && said[n] === v.w[n]) n++;
+    return /[㐀-鿿]/.test(said.slice(0,n)) ? n : 0;
   }
   // One of the word's own sentences, short and with few words you haven't met: [sentence, English, index of the word in it].
   function gapFor(v,n) {
     if (typeof EXAMPLES !== 'object' || !EXAMPLES) return null;
     const rows = (EXAMPLES[v.w] || []).map(([ja,en,gl])=>{
-      const at = (gl || []).findIndex(g=>g[3] === v.w && g[4] === v.r);
+      const at = (gl || []).findIndex(g=>g[3] === v.w && g[4] === v.r && hides(ja,g,v));
       const unknown = (gl || []).filter(g=>BY_WORD[g[3]] && g[3] !== v.w && !appData.cards['v:'+g[3]] && BY_WORD[g[3]].jl !== 'n5').length;
       return at >= 0 && en && [...ja].length <= 32 && unknown <= 2 && gl.filter(g=>g[3] === v.w).length === 1 ? [ja,en,at] : null;
     }).filter(Boolean);
     return rows.length ? rows[n % rows.length] : null;
   }
   const GAP = '（　　）';
-  function gapHtml([ja,,at]) {
-    const [start,len] = GL[ja]?.[at] || [0,0], text = ja.slice(0,start)+GAP+ja.slice(start+len);
+  function gapHtml([ja,,at],v) {
+    const g = GL[ja]?.[at] || [0,0], start = g[0], len = hides(ja,g,v) || g[1], text = ja.slice(0,start)+GAP+ja.slice(start+len);
     if (!GL[text]) GL[text] = GL[ja].filter((_,i)=>i !== at).map(g=>g[0] > start ? [g[0]+GAP.length-len,...g.slice(1)] : g);
     return glossHtml(text).replace(GAP,`<span class="blank">${GAP}</span>`);
   }
+  const bent = ([ja,,at],v) => { const g = GL[ja]?.[at]; return !!g && !ja.slice(g[0],g[0]+g[1]).startsWith(v.w); };
   function duePool() {
     const t = today(), pool = [];
     for (const type of [...TYPES,'part']) for (const x of deckOf(type)) {
@@ -238,7 +249,7 @@ const RailPath = (() => {
     const step = queue[i], pending = step?.mode === 'learn' ? 1 : 0;
     const total = queue.length+pending;
     const y = scrollFor(end ? null : step);
-    $('sheet').innerHTML = `<div class="sheet-inner rail-round${!end && step?.x && step.type !== 'exam' ? ' steady' : ''}" lang="en">
+    $('sheet').innerHTML = `<div class="sheet-inner rail-round${!end && (step?.type === 'boss' || step?.x && step.type !== 'exam') ? ' steady' : ''}" lang="en">
       ${end ? '' : `<div class="sheet-top">
         <span class="sheet-btns"><button class="small-btn" id="s-close">Pause</button>${session.last?.i === i-1 ? '<button class="small-btn" id="path-undo" aria-label="Undo the last answer">↶ Undo</button>' : ''}</span>
         <div class="rail-dots" aria-hidden="true">${Array.from({length:total},(_,j)=>`<i class="${j<i?'past':j===i?'here':''}"></i>`).join('')}</div>
@@ -294,8 +305,8 @@ const RailPath = (() => {
       <details><summary>See the full card</summary>${backFor(it)}</details>`;
     if (it.gap) {
       return frame(`<div class="eyebrow">Word in a sentence</div>
-        <div class="g-q gap" lang="ja">${shown ? glossHtml(it.gap[0]) : gapHtml(it.gap)}</div><p>${esc(it.gap[1])}</p>
-        ${shown ? answer.replace('<div class="rail-solution">',`<div class="rail-solution"><div class="gap-word" lang="ja">${furiHtml(x.w,x.r)}</div>`) : '<p><b>Which word is missing? Say it in Japanese.</b></p>'+`<p lang="ja" class="boss-kana">${esc([...x.r][0])}${'＿'.repeat([...x.r].length-1)}</p>`}`,
+        <div class="g-q gap" lang="ja">${shown ? glossHtml(it.gap[0]) : gapHtml(it.gap,x)}</div><p>${esc(it.gap[1])}</p>
+        ${shown ? answer.replace('<div class="rail-solution">',`<div class="rail-solution"><div class="gap-word" lang="ja">${furiHtml(x.w,x.r)}</div>`) : `<p><b>Which word is missing? Say it in Japanese${bent(it.gap,x) ? ', in its dictionary form' : ''}.</b></p>${[...x.r].length > 1 ? `<p lang="ja" class="boss-kana">${esc([...x.r][0])}${'＿'.repeat([...x.r].length-1)}</p>` : ''}`}`,
         shown ? `<div class="row two partial"><button class="small-btn" id="gap-saw">I knew it once I saw it</button></div>
           <div class="row two"><button class="ans skip" data-g="1">Missed it</button><button class="ans good" data-g="3">Got it</button></div>`
           : '<div class="row one"><button class="ans reveal" id="a-reveal">Show answer</button></div>');
@@ -351,5 +362,5 @@ const RailPath = (() => {
       quest ? '<div class="row two"><button class="ans skip" id="s-finish">Done for now</button><button class="ans next" id="trip-again">Another 2 min</button></div>' : goal.reached ? '<div class="row two"><button class="ans skip" id="trip-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
         : '<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="trip-again">Next trip</button></div>',true);
   }
-  return {home,start,duePool,hookFor,pictureFor,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
+  return {home,start,duePool,gapHtml,hookFor,pictureFor,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
 })();
