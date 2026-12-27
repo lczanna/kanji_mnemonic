@@ -18,7 +18,7 @@ Progress must survive every app update. Before changing `index.html` or the deck
   If a format change is unavoidable, migrate in `loadData` and bump `version`.
 - **Test on old data** before publishing: load an existing backup (More → Download progress) and check the
   card count is unchanged.
-- **Run `node tests/regression.mjs`** before every publish: loading progress from the account on an empty device,
+- **Run `node tests/regression.mjs`** before every publish (faster in parallel: `for i in 1 2 3 4; do SHARD=$i/4 node tests/regression.mjs & done; wait`): loading progress from the account on an empty device,
   waiting for it before studying, the merge rule (more reviews wins), never overwriting a reviewed card, old data.
   Add a test for every progress bug found.
 

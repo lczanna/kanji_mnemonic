@@ -11,7 +11,9 @@ const { chromium } = createRequire(import.meta.url)('playwright');   // global i
 
 createRequire(import.meta.url)('./scheduler.cjs');
 const ROOT = new URL('..', import.meta.url).pathname;
-const PORT = 8790 + Math.floor(Math.random() * 100);
+// SHARD=2/4 runs the 2nd quarter of the tests on its own port range, so four can run at once.
+const [SHARD, SHARDS] = (process.env.SHARD || '1/1').split('/').map(Number);
+const PORT = 8690 + SHARD * 100 + Math.floor(Math.random() * 100);
 const URL_ = `http://localhost:${PORT}/index.html`;
 const T = new Date(); const ymd = d => d.toISOString().slice(0, 10);
 const daysAgo = n => ymd(new Date(Date.now() - n * 86400000));
@@ -59,7 +61,9 @@ async function page(opts = {}, local) {
   await p.waitForFunction(() => typeof DECK !== 'undefined' && DECK.length > 0);
   return p;
 }
+let testNo = 0;
 async function test(name, fn) {
+  if (testNo++ % SHARDS !== SHARD - 1) return;
   try { await fn(); console.log('ok  ', name); }
   catch (e) { failed++; console.log('FAIL', name, '\n     ', e.message.slice(0, 430)); }
   finally { await Promise.all(browser.contexts().map(c => c.close())); }
@@ -1532,6 +1536,29 @@ await test('scenes, mysteries and postcards show hiragana over kanji you have no
   const r = await p.evaluate(() => { const q = NIGHT_SCENES.find(s => s.word === '故障'); const h = jaHtml(q.ja);
     return { word: h.includes('<ruby>故障<rt>こしょう</rt></ruby>'), known: !/<ruby>中/.test(h) }; });
   eq(r.word, true, '故障 gets its reading'); eq(r.known, true, 'a kanji you know well stays bare');
+});
+
+await test('no headphones: one tap skips audio questions for 20 minutes, uncounted, then they come back', async () => {
+  const p = await page({ cloud: false }, { version: 3, cards: { 'v:健康': { stability: 5, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(9), due: daysAgo(1) } }, stats: {}, settings: { audioReviews: true }, history: {}, newByDay: {}, triaged: {} });
+  await p.waitForFunction(() => EXAM.qr.length > 0);
+  const r = await p.evaluate(() => {
+    window.said = []; speak = t => said.push(t);
+    const listening = () => practiceItems(true).filter(isListening).length, before = listening();
+    const word = { type: 'vocab', x: BY_WORD['健康'], mode: 'quiz', task: 'hear' };
+    session = { queue: [...practiceItems(true), word], i: 0, revealed: false, done: 0, kind: 'study', type: 'all' };
+    openSheet(); const shown = !!$('quiet-skip'); $('quiet-skip').click();
+    const left = session.queue.map(it => isListening(it) ? 'LISTEN' : it.type + ':' + (it.task || '')).join();
+    session.i = session.queue.length - 1; session.revealed = true; renderSession(); const auto = said.length;
+    const practice = Object.keys(appData.practice).length; closeSheet();
+    const quiet = { shown, left, auto, practice, now: listening(), reading: practiceItems(true).length, ear: canHear(BY_WORD['健康']), note: !!$('quiet-off'), min: Math.round((quietUntil - Date.now()) / 60000) };
+    $('quiet-off').click(); const on = { listen: listening(), note: !!$('quiet-off') };
+    setQuiet(20); quietUntil = Date.now() - 1; return { before, ...quiet, on, expired: listening() };
+  });
+  yes(r.before > 0 && r.shown, 'the button is on a listening question'); eq(r.left.includes('LISTEN') || r.left.includes('hear'), false, 'no audio left in the session: ' + r.left);
+  eq(r.auto, 0, 'nothing plays by itself'); eq(r.practice, 0, 'skipped questions are not counted');
+  eq(r.now, 0, 'new sessions have none'); yes(r.reading > 0, 'reading still offered'); eq(r.ear, false, 'no word by ear'); eq(r.note, true, 'home says so'); eq(r.min, 20, 'for 20 minutes');
+  eq(r.on.listen, r.before, 'back on with a tap'); eq(r.on.note, false, 'note gone'); eq(r.expired, r.before, 'back on by itself');
+  eq(p.errors.join(), '', 'browser errors');
 });
 
 await test('Today offers one short path, one ungraded question and More on a small phone', async () => {
