@@ -93,7 +93,7 @@ pitch. For the Claude link, read the published `audio/packs/clips.json` and run
 `python3 tools/pack_audio.py <scratch dir> --keep <that index> --speech-kbps 20`: clips stay in their published packs, so only the packs
 holding re-recorded clips need publishing. Packs are plain MP3 bytes (`c00.mp3`…), not base64: the link holds at most
 256 MB a version: with --quality 60 and --speech-kbps 20 (word and sentence clips; listening items stay as recorded)
-it was ~212 MB in Nov 2026 (pictures 116, audio 84). One publish sends at most 64 MB, so a full repack goes up in parts.
+it was ~249 MB with story book 4 (limit 256 MB): make room (lower quality, drop unused clips) before adding a fifth book. One publish sends at most 64 MB, so a full repack goes up in parts.
 
 ## Conjugation drill
 
