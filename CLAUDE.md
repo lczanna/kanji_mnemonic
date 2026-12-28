@@ -112,7 +112,7 @@ A fight asks four hard words and four fading ones, all of them even with no hear
 Seeing the picture first and then remembering is no lapse: the card comes back tomorrow, unchanged (`tomorrow`). Never reward a perfect
 self-graded score. `basicTodo`: N5/N4 words sorted "not known" are taught too (481 were once locked out behind the top 1,200), with furigana
 until their kanji have cards. The learner's own hooks are in `quest.hooks`, shown above the deck's.
-Every session carries one exam question (`practice`: dialogues and texts in turn, a quick reply one time in six, long texts at weekends; `examReady`
+Every session carries one exam question (`practice`: dialogues and texts in turn, a quick reply one time in six, whole long texts only at weekends; `examReady`
 adds it if exam.json came late). A session has 12 recall questions: four places for cards with three reviews or fewer (`young`, the latest relative
 to their interval first, two of them kanji or grammar), the rest spread over what is due; the bosses take the words closest to being forgotten. 5 new cards, 4 while more than 25
 checks wait. Simulated over 189 days at the learner's real accuracy (67% where the app predicts 82%), this keeps 20–35% more words and kanji known on exam day than 8 recalls
@@ -121,6 +121,9 @@ Grammar recall is a gap to fill: you think, ask for the choices (`think`), pick,
 inside its own sentence every other time (`gapFor`: the ending of an inflected word stays in view). Right only on sight is no lapse: back tomorrow. A wrong grammar answer opens the full card (hook, picture, examples).
 Every grammar point has a hook and a picture (`mn` in grammar.json: `hook`, `picture`, `contrast` for a mix-up or `tip` for a form); keep the cast: なる Narwhal, する Surfer, こと Coat, よう Yo-yo, もらう More, くれる Cooler. With no headphones a text takes the dialogue's place.
 The last answer can be undone (`rememberForUndo`), and a tap within 450 ms of the reveal is ignored. Door sentences with several right orders list them in `order.alt`.
+Reading is a climb (`readOrder`, `readLevel` in index.html): each text is a little longer than the last one managed; from 300 characters on, long texts come too, first a paragraph at a time,
+then in halves, then whole (`examItem`, `readParts`; a new long text needs its line in `LONG_AT`). Any text of 200 characters or more can be cut into parts by the reader. Four long texts too soon,
+all missed, made the learner want to give up. Records: `practice[id]` = `{d, ok, q: [right, of], n: parts}`.
 Judge changes by recall a day or more later in the event log, never by in-game scores.
 Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
 

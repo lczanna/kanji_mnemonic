@@ -243,13 +243,13 @@ const Quest = (() => {
     return out;
   }
   // One question in the exam's own format a session. The kind is chosen first, then the item: dialogues and texts take
-  // turns (that is where the points are), with a quick reply now and then. Long texts wait for the weekend.
+  // turns (that is where the points are), with a quick reply now and then. Texts grow a little at a time (readOrder in index.html).
   const KINDS = ['dlg', 'read', 'dlg', 'read', 'dlg', 'qr'];
   function practice(n = played(), quiet = isQuiet()) {
-    const texts = mixKinds(hardFirst(EXAM.read)).filter(x => x.kind !== 'long' || isWeekend(today())), from = { dlg: hardFirst(EXAM.dlg), qr: EXAM.qr, read: texts };
+    const from = { dlg: hardFirst(EXAM.dlg), qr: EXAM.qr, read: readOrder(EXAM.read) };
     for (const kind of quiet ? ['read'] : [KINDS[n % KINDS.length], 'dlg', 'read', 'qr']) {
       const x = nextPractice(from[kind] || [], 1, new Set())[0];
-      if (x) return { type: 'exam', x, mode: 'exam', answers: [] };
+      if (x) return examItem(x);
     }
     return null;
   }

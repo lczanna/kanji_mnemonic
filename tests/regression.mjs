@@ -260,10 +260,10 @@ await test('exam conditions: no tap meanings until answered, long texts come up 
     const after = examScreen(it, []).inner.front;
     appData.settings.examMode = false; session = null;
     return { longs: EXAM.read.filter(r => r.kind === 'long').length, open: /class="gl"/.test(open), strict: /class="gl"/.test(strict),
-      after: /class="gl"/.test(after), firstKinds: mixKinds(EXAM.read).slice(0, 4).map(r => r.kind).join(' '), def: emptyData().settings.examMode };
+      after: /class="gl"/.test(after), firstKinds: readOrder(EXAM.read).slice(0, 4).every(r => readLen(r) < 180), def: emptyData().settings.examMode };
   });
   yes(r.longs >= 8, 'long texts: ' + r.longs); eq(r.open, true, 'taps normally'); eq(r.strict, false, 'no taps under exam conditions');
-  eq(r.after, true, 'taps after answering'); eq(r.firstKinds, 'short info short info', 'a beginner starts on the short kinds (the ladder)'); eq(r.def, false, 'off by default');
+  eq(r.after, true, 'taps after answering'); eq(r.firstKinds, true, 'a beginner starts on the short ones'); eq(r.def, false, 'off by default');
 });
 
 await test('underlined phrases ①②③ in reading texts: underlined with and without tap meanings, the number itself not', async () => {
@@ -1471,17 +1471,26 @@ await test('Study now with a backlog: one easy card then the most-forgotten, and
   eq(r.cards, 40, 'nothing changed until answered');
 });
 
-await test('reading practice is a ladder: long texts wait until medium passages mostly go right', async () => {
-  const exam = JSON.parse(fs.readFileSync(ROOT + 'exam.json', 'utf8')), ids = k => exam.read.filter(x => x.kind === k).map(x => x.id);
-  const practice = {}; ids('short').slice(0, 6).forEach(id => { practice[id] = { d: daysAgo(3), ok: true }; });
-  ids('medium').slice(0, 5).forEach((id, i) => { practice[id] = { d: daysAgo(2), ok: i < 3 }; });
+await test('reading is a climb: each text a little longer than the last one managed, long texts first in parts, a miss steps down', async () => {
+  const exam = JSON.parse(fs.readFileSync(ROOT + 'exam.json', 'utf8')), practice = {}, put = (k, n, d, ok) => exam.read.filter(x => x.kind === k).slice(0, n).forEach(x => { practice[x.id] = { d: daysAgo(d), ok }; });
+  put('short', 15, 40, true); put('medium', 2, 20, true); put('long', 4, 10, false);   // the learner's own history: four long texts too soon
   const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {}, practice });
   await p.waitForFunction(() => EXAM.read.length);
-  const r = await p.evaluate(() => { const a = readKindsOpen().join(), k1 = [...new Set(mixKinds(EXAM.read).map(x => x.kind))].sort().join();
-    for (const [id, x] of Object.entries(appData.practice)) x.ok = true;
-    return { a, k1, b: readKindsOpen().join() }; });
-  eq(r.a, 'short,info,medium', 'medium at 60%: long stays closed'); eq(r.k1, 'info,medium,short', 'no long text offered');
-  eq(r.b, 'short,info,medium,long', 'opens once medium goes well');
+  const r = await p.evaluate(() => { const out = { lv: readLevel(), bad: [] }; const sizes = []; let last = readLevel(), longs = [];
+    for (let n = 0; n < 36; n++) { const x = readOrder(EXAM.read)[0], it = examItem(x), seen = !!appData.practice[x.id]; if (seen) break; const len = it.how ? Math.max(...readParts(x, it.how).map(q => readLen(q))) : readLen(x);
+      if (len > readLevel() * 1.2 + 15) out.bad.push(x.id + ' ' + len + ' at ' + readLevel()); if (x.kind === 'long') longs.push(it.how || 'whole'); else sizes.push(len);
+      appData.practice[x.id] = Object.assign({ d: addDays(today(), n - 40 + 40), ok: true, q: [2, 2] }, it.how ? { n: readParts(x, it.how).length } : {}); }
+    out.sizes = sizes.join(); out.longs = longs.slice(0, 4).join(); out.top = readLevel();
+    const miss = EXAM.read.find(x => x.kind === 'medium' && readLen(x) > 300); appData.practice = { [miss.id]: { d: today(), ok: false, q: [0, 2] } }; out.floor = readLevel(); appData.practice = {}; out.start = readLen(readOrder(EXAM.read)[0]); return out; });
+  yes(r.lv >= 280 && r.lv <= 310, 'level from what went right: ' + r.lv); eq(r.bad.join(' / '), '', 'no jump'); eq(r.longs, 'steps,steps,halves,halves', 'long texts by paragraph, then in halves'); yes(r.top >= 320, 'it climbs: ' + r.top); yes(r.start < 140, 'a beginner starts low');
+  const s = await p.evaluate(() => { const out = {}, q = x => document.querySelector(x), open = x => { session = { queue: [Object.assign(examItem(x)), { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); return session.queue[0]; }; appData.practice = {};
+    const x = EXAM.read.find(x => x.kind === 'long'), it = open(x), parts = readParts(x, 'steps'); out.all = parts.flatMap(p => p.qs).join() === x.questions.map((_, i) => i).join() && parts.map(p => p.text).join('\n') === x.text.split('\n').filter(l => l.trim()).join('\n');
+    out.first = q('.passage').textContent.length < 260; let n = 0; while (!session.revealed && n++ < 20) { const at = readParts(x, 'steps')[it.step || 0].qs.find(i => it.answers[i] == null); if (at != null) q(`[data-eopt="${at}:${x.questions[at].answer}"]`).click(); else $('read-next').click(); }
+    out.rec = JSON.stringify(appData.practice[x.id]); out.note = q('.climb').textContent.includes('part by part'); const packed = packItem(it), back = unpackItem(JSON.parse(JSON.stringify(packed))); out.kept = back.how === 'steps' && back.x === x;
+    const m = EXAM.read.find(x => x.kind === 'medium'), im = open(m); $('read-parts').click(); out.parts = im.how; n = 0; while ($('read-next') && n++ < 9) $('read-next').click(); out.qs = document.querySelectorAll('[data-eopt]').length === m.questions.length * 4 && q('.passage').textContent.length > 260;
+    session = null; $('sheet').hidden = $('answer-bar').hidden = true; return out; });
+  yes(s.all, 'every paragraph and question once, in order'); yes(s.first, 'one paragraph at a time'); yes(/"q":\[4,4\],"n":[3-5]/.test(s.rec), 'recorded: ' + s.rec); yes(s.note && s.kept, 'and shown, and kept over a pause'); eq(s.parts, 'steps', 'any longer text can be cut'); yes(s.qs, 'then the questions with the whole text'); eq(p.errors.join(), '', 'browser errors');
+  for (const x of exam.read.filter(x => x.kind === 'long')) yes(fs.readFileSync(ROOT + 'index.html', 'utf8').includes(x.id + ': ['), 'long text without its paragraph map: ' + x.id);
 });
 
 await test('the day has a clear goal: reviews done of a fixed target, trips left, and a stop signal once it is reached', async () => {
@@ -1980,12 +1989,12 @@ await test('a guess waits for its scene, the box after a boss holds a surprise, 
 await test('exam practice in a session: dialogues and texts take turns, long texts wait for the weekend, a late file still gives its question', async () => {
   const p = await legPage();
   const r = await p.evaluate(() => { const kinds = [], long = [];
-    for (let n = 0; n < 30; n++) { const it = Quest.practice(n), k = EXAM.dlg.includes(it.x) ? 'dlg' : EXAM.qr.includes(it.x) ? 'qr' : 'read'; kinds.push(k); if (it.x.kind === 'long') long.push(it.x.id); appData.practice[it.x.id] = { d: today(), ok: 1, n: 1 }; }
+    for (let n = 0; n < 30; n++) { const it = Quest.practice(n), k = EXAM.dlg.includes(it.x) ? 'dlg' : EXAM.qr.includes(it.x) ? 'qr' : 'read'; kinds.push(k); if (it.x.kind === 'long' && !it.how) long.push(it.x.id); appData.practice[it.x.id] = { d: today(), ok: 1, n: 1 }; }
     const count = k => kinds.filter(x => x === k).length, weekend = isWeekend(today());
     const exam = EXAM; EXAM = { qr: [], dlg: [], read: [], vocab: {} }; Quest.start(); const before = session.queue.some(it => it.type === 'exam'); EXAM = exam; Quest.examReady(); Quest.examReady();
     const at = session.queue.findIndex(it => it.type === 'exam'), n = session.queue.filter(it => it.type === 'exam').length;
     return { d: count('dlg'), t: count('read'), q: count('qr'), first: kinds.slice(0, 3).join(), long: weekend ? 0 : long.length, before, n, ok: at > 0 && session.queue[at + 1].type === 'boss' }; });
-  eq([r.d, r.t, r.q].join(), '15,10,5', 'half dialogues, a third texts'); eq(r.first, 'dlg,read,dlg', 'the first day has both'); eq(r.long, 0, 'no long text on a weekday');
+  eq([r.d, r.t, r.q].join(), '15,10,5', 'half dialogues, a third texts'); eq(r.first, 'dlg,read,dlg', 'the first day has both'); eq(r.long, 0, 'no whole long text on a weekday');
   eq(r.before, false, 'no question without the file'); eq(r.n, 1, 'one question once it is there'); yes(r.ok, 'before the boss'); eq(p.errors.join(), '', 'browser errors');
 });
 
