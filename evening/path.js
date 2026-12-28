@@ -281,10 +281,11 @@ const RailPath = (() => {
   function draw(it) {
     if (it.type === 'outing') return drawScene(it);
     if (typeof Quest === 'object' && Quest.mine(it)) return Quest.draw(it, frame);
+    // Grammar you got wrong opens its full card: the hook, what not to confuse it with and the examples are what you need then.
     if (it.type === 'exam' || (it.type === 'grammar' && ['order','fill'].includes(it.task))) {
       const tags = [], {inner,bar} = it.type === 'exam' ? examScreen(it,tags) : grammarScreen(it,tags);
       const head = it.gate ? `<div class="eyebrow">Open the door</div>${session.revealed ? '' : '<p>Put the parts in order to unlock it.</p>'}<div class="gate${session.revealed ? it.correct ? ' open' : ' shut' : ''}" aria-hidden="true"><i></i><i></i></div>` : `<div>${tags.join('')}</div>`;
-      return frame(`${head}<div class="rail-drill">${inner.front}</div>${(it.gate || it.think) && inner.back ? `${it.think && !it.correct ? hookFor(it) : ''}<details><summary>See the full card</summary>${inner.back}</details>` : ''}`,bar);
+      return frame(`${head}<div class="rail-drill">${inner.front}</div>${(it.gate || it.think) && inner.back ? `${it.correct ? '' : Quest.ownHook(keyOf(it.type,it.x),appData.cards[keyOf(it.type,it.x)])}<details${it.correct ? '' : ' open'}><summary>${it.correct ? 'See the full card' : 'The full card'}</summary>${inner.back}</details>` : ''}`,bar);
     }
     if (it.type === 'conj') { const tags = [], {inner,bar} = conjScreen(it,tags); return frame(`<div class="rail-drill">${tags.join('')}${inner.front}</div>`,bar); }
     const {x,type} = it;
