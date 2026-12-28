@@ -186,7 +186,7 @@ def main():
     g.add_argument('--plan', action='store_true'); g.add_argument('--run', action='store_true')
     g.add_argument('--accent', action='store_true', help='find recorded clips that sound foreign and record them again')
     g.add_argument('--readings', metavar='JMDICT', help='find sentences read with a wrong reading and record them again')
-    ap.add_argument('--redo', metavar='FILE', help='with --readings: record exactly these sentences again (a JSON list), without listening to the rest')
+    ap.add_argument('--redo', metavar='FILE', help='with --run or --readings: record exactly these texts (a JSON list) and nothing else')
     ap.add_argument('--max-len', type=int, default=0, help='--accent: only texts up to this many characters')
     ap.add_argument('--limit', type=int, default=0)
     ap.add_argument('--workers', type=int, default=6)
@@ -201,6 +201,8 @@ def main():
     idx_path = OUT / 'index.json'
     index = json.loads(idx_path.read_text(encoding='utf8')) if idx_path.exists() else {}
     todo = [t for t in texts if t not in index or not (OUT / f'{index[t]}.mp3').exists()]
+    if a.redo and a.run:   # just these texts (about 870 others are left out on purpose: they never passed the check)
+        todo = json.loads(Path(a.redo).read_text(encoding='utf8'))
     spoken = {}
     if a.readings:
         def misread(t):

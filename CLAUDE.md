@@ -85,7 +85,8 @@ recorded (`gen_story.py --audio`); until then the phone's voice reads them.
 
 `tools/gen_speech.py` records words and sentences; after recording sentences run `--readings JMdict_e.gz`: it checks each
 sentence against the tap readings (the voice guesses readings: 古家 came out こいえ, not ふるや) and records misread ones
-again with ambiguous words in kana (`--redo list.json`: exactly those sentences, after changing tap readings). `--accent` does the same for single words that sound foreign.
+again with ambiguous words in kana (`--redo list.json`: exactly those sentences, after changing tap readings). `--accent` does the same for single words that sound foreign. For a new sentence or two use
+`--run --redo list.json`: a bare `--run` also records the 870 clips that were left out on purpose, and costs money.
 
 `tools/gen_audio.py` records the listening items with clearly male and clearly female voices and checks each line's
 pitch. For the Claude link, read the published `audio/packs/clips.json` and run
