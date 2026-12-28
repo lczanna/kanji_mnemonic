@@ -2081,7 +2081,7 @@ await test('new cards teach the words of the scenes ahead first, and every chapt
   yes(r.got.length >= 3, 'new words offered'); eq(r.got.join(), r.nearest.join(), 'the nearest scenes first'); eq(r.known, false, 'never a word you already have'); eq(r.none, 0, 'nothing left once all is read'); eq(r.after, 4, 'and new cards go on as before'); yes(r.same, 'no card touched');
   const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), n3 = new Set(vocab.filter(v => v.jl === 'n3').map(v => v.w));
   eq(story.scenes.map(s => s.id).join(), Array.from({ length: story.scenes.length }, (_, i) => 's' + String(i + 1).padStart(2, '0')).join(), 'scene ids stay in order');
-  for (let ch = 8; ch <= 21; ch++) for (const pick of [0, 1]) { const have = new Set(story.scenes.filter(s => s.ch === ch).flatMap(s => [...s.lines, ...s.choices[pick].lines, ...s.end]).flatMap(l => story.gl[l[1]]).map(w => w[3]).filter(w => n3.has(w))); yes(have.size >= 30, `chapter ${ch}: ${have.size} N3 words`); }
+  for (let ch = 8; ch <= 28; ch++) for (const pick of [0, 1]) { const have = new Set(story.scenes.filter(s => s.ch === ch).flatMap(s => [...s.lines, ...s.choices[pick].lines, ...s.end]).flatMap(l => story.gl[l[1]]).map(w => w[3]).filter(w => n3.has(w))); yes(have.size >= 30, `chapter ${ch}: ${have.size} N3 words`); }
   eq(p.errors.join(), '', 'browser errors');
 });
 
