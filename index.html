@@ -3338,11 +3338,11 @@ function examItem(x) {
   if (x.kind === 'long' && !appData.settings.examMode && longStage() !== 'whole') Object.assign(it, { how: longStage(), step: 0 });
   return it;
 }
-// The texts in the order to read them: the next rung first. Notices take a turn now and then, and once 300 characters
+// The texts in the order to read them: the next rung first (from a little below your level, so it starts comfortably). Notices take a turn now and then, and once 300 characters
 // go well, so does a long text in parts.
 function readOrder(list) {
   const lv = readLevel(), len = new Map(list.map(x => [x, readLen(x)])), up = (xs, from) => { const a = xs.slice().sort((p, q) => len.get(p) - len.get(q)); return [...a.filter(x => len.get(x) >= from), ...a.filter(x => len.get(x) < from).reverse()]; };
-  const done = x => !!appData.practice[x.id], prose = up(list.filter(x => ['short', 'medium'].includes(x.kind)), lv * 0.9), info = up(list.filter(x => x.kind === 'info'), lv * 0.6);
+  const done = x => !!appData.practice[x.id], prose = up(list.filter(x => ['short', 'medium'].includes(x.kind)), lv * 0.75), info = up(list.filter(x => x.kind === 'info'), lv * 0.6);
   const long = lv >= 300 && (longStage() !== 'whole' || isWeekend(today())) ? up(list.filter(x => x.kind === 'long'), 0) : [];
   const lanes = [prose, info, prose, long].map(l => l.filter(x => !done(x))), k = readRecords().length % 4, out = [];
   for (let i = 0; out.length < list.length && i < list.length * 4; i++) { const x = lanes[(i + k) % 4].find(x => !out.includes(x)); if (x) out.push(x); }

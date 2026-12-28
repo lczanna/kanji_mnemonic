@@ -93,7 +93,7 @@ pitch. For the Claude link, read the published `audio/packs/clips.json` and run
 `python3 tools/pack_audio.py <scratch dir> --keep <that index> --speech-kbps 20`: clips stay in their published packs, so only the packs
 holding re-recorded clips need publishing. Packs are plain MP3 bytes (`c00.mp3`…), not base64: the link holds at most
 256 MB a version: with --quality 60 and --speech-kbps 20 (word and sentence clips; listening items stay as recorded)
-it was ~212 MB in Nov 2026 (pictures 116, audio 84). One publish sends at most 64 MB, so a full repack goes up in parts.
+it was ~249 MB with story book 4 (limit 256 MB): make room (lower quality, drop unused clips) before adding a fifth book. One publish sends at most 64 MB, so a full repack goes up in parts.
 
 ## Conjugation drill
 
@@ -131,12 +131,13 @@ What brings the learner back: each scene has a `guess` (question + three answers
 answered only by reading on; the next picture stays veiled until then. After every boss a `find` item gives one random lost object
 (two for a fight without a miss) from `finds` in the story file; three from one person open a secret letter once the scene in `after` is read.
 Never name or show anyone before the scene in `start`. New scenes need a `guess` (true answer first, not the longest; the title stays hidden until read) and a `check`: one question answered
-from the Japanese, first answer true, third entry the exact line that proves it. Put formal words (訪問, 使用, 価格) in narration, letters or Kurokawa's mouth, not in friends' dialogue. Threads book 4 must pick up:
-the seventh station "is in the town of the person reading this story", the phone that rings at the very end is the reader's, and nobody knows who built the silver train. New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
+from the Japanese, first answer true, third entry the exact line that proves it. Put formal words (訪問, 使用, 価格) in narration, letters or Kurokawa's mouth, not in friends' dialogue. Threads book 5 must pick up:
+the stamp book had other owners for a hundred years, the letter "Do not open the eighth page", the map of the sea on that page, and the postman on the flying bicycle. (Book 4: the three children built the silver train out of
+milk cartons one rainy summer and never ended the game; the conductor is their paper doll, now living in the reader's flat, named Haru or Tsuzuki by the reader, so never write his name without `{"s81": n}`.) New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
 
 Books: 1 = chapters 1–7 (easy, 36 N3 words), 2 = chapters 8–14, 3 = chapters 15–21 (32–50 N3 words a chapter, many of them book 2's again, so lighter to read;
-466 of 2,071 in all). Aim for 30 or more N3 words a chapter.
-The link holds 512 files and about 425 are used: before book 5, pack the scene pictures.
+466 of 2,071 in all), 4 = chapters 22–28 (ordinary city life, so everyday words; 605 of 2,071 in all, 140 of them new). Start a book from the list of words the story hasn't used yet. Aim for 30 or more N3 words a chapter.
+The link holds 512 files and about 455 are used: before book 5, pack the scene pictures.
 
 The story is `data/story.json`. Keep scene ids and add new scenes at the end (progress is stored by id). A line is `[speaker, ja, en, {when}]`;
 `{"s15": 1}` shows it only after that choice. After changing text run `python3 tools/gen_story.py --gloss` (readings and meanings; fixes in
