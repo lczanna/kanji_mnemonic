@@ -4749,5 +4749,698 @@
   ],
   "en": "Many people worry that they can't concentrate when studying or working. For them, I'd like to introduce ① a simple method. Here's how. First, set a timer for 25 minutes and focus on just one thing during that time. When the timer rings, rest for five minutes. After repeating this four times, take a longer break of about 30 minutes. That's all. The good thing about this method is that ② you can think 'I'll get to rest soon.' If you try to work hard for a long time, you get sick of it before you even start. But anyone can push on for 25 minutes. Also, since the rest time is fixed, you won't rest too long. However, be careful: looking at your smartphone during breaks doesn't let your brain rest. ③ What matters is cutting time into short blocks and clearly separating focus from rest.",
   "hard": true
+ },
+ {
+  "id": "rd098",
+  "kind": "medium",
+  "title": "The neighbour’s umbrella",
+  "text": "先週の金曜日、会社を出ると、急に雨が降ってきた。わたしは傘を持っていなかったので、駅の入り口で雨がやむのを待っていた。\nすると、同じマンションに住んでいる山本さんが来て、「よかったら、いっしょに入りませんか」と声をかけてくれた。山本さんとは、エレベーターで会っても、あいさつをするだけだった。でも、その日は家まで十五分、いろいろな話をした。二人とも猫が好きだということも、初めて知った。\n今度の日曜日、わたしは山本さんの猫を見に行く約束をしている。",
+  "questions": [
+   {
+    "q": "「わたし」は、どうして駅の入り口で待っていたのですか。",
+    "options": [
+     "山本さんと約束をしていたから",
+     "傘がなくて、雨がやむのを待っていたから",
+     "電車がおくれていたから",
+     "会社に傘をわすれて、とりにもどるから"
+    ],
+    "answer": 1,
+    "why": "傘を持っていなかったので、駅の入り口で雨がやむのを待っていた.",
+    "opts_en": [
+     "Because of an arrangement with Yamamoto",
+     "With no umbrella, waiting for the rain to stop",
+     "Because the train was late",
+     "Going back for an umbrella left at the office"
+    ],
+    "wrong": {
+     "0": "They met by chance; there was no arrangement.",
+     "2": "No train delay is mentioned.",
+     "3": "The writer had no umbrella that day at all."
+    }
+   },
+   {
+    "q": "この日のあと、二人はどうなりましたか。",
+    "options": [
+     "エレベーターで会わなくなった",
+     "毎日いっしょに帰るようになった",
+     "猫を見に行く約束をした",
+     "同じ会社で働くようになった"
+    ],
+    "answer": 2,
+    "why": "今度の日曜日、わたしは山本さんの猫を見に行く約束をしている.",
+    "opts_en": [
+     "They stopped meeting in the lift",
+     "They began going home together every day",
+     "They arranged a visit to see the cat",
+     "They began working at the same company"
+    ],
+    "wrong": {
+     "0": "They met in the lift before too; nothing says that stopped.",
+     "1": "They walked home together once.",
+     "3": "They live in the same building; the company is not shared."
+    }
+   }
+  ],
+  "en": "Last Friday it suddenly started raining as I left the office. I had no umbrella, so I waited at the station entrance for the rain to stop.\nThen Yamamoto, who lives in my building, came and said, \"Would you like to share mine?\" Until then we had only said hello in the lift. But that day we talked about all sorts of things for the fifteen minutes home. I learned for the first time that we both like cats.\nNext Sunday I am going to see Yamamoto’s cat."
+ },
+ {
+  "id": "rd099",
+  "kind": "medium",
+  "title": "A morning without an alarm",
+  "text": "わたしは朝が苦手で、目覚まし時計を三つも使っていた。それでも、毎朝なかなか起きられなくて、朝ご飯を食べる時間もなかった。\nある日、姉に「寝る前に、スマホを見るのをやめてみたら」と言われた。そこで、夜十時になったら、スマホを台所に置いて、本を読むことにした。はじめの二、三日は、友だちからメールが来ていないか気になって、落ち着かなかった。\nしかし、一週間たつと、早く眠くなるようになった。今では、時計が鳴る前に目が覚める。朝ご飯も、ゆっくり食べられるようになった。",
+  "questions": [
+   {
+    "q": "お姉さんは、何と言いましたか。",
+    "options": [
+     "もっと早く起きたほうがいい",
+     "時計をもう一つ買ったほうがいい",
+     "朝ご飯を食べたほうがいい",
+     "寝る前にスマホを見ないほうがいい"
+    ],
+    "answer": 3,
+    "why": "「寝る前に、スマホを見るのをやめてみたら」: try giving up looking at your phone.",
+    "opts_en": [
+     "You should get up earlier",
+     "You should buy another clock",
+     "You should eat breakfast",
+     "You should not look at your phone before bed"
+    ],
+    "wrong": {
+     "0": "She talks about the evening, not about getting up.",
+     "1": "The writer already had three clocks.",
+     "2": "Breakfast is the result, not her advice."
+    }
+   },
+   {
+    "q": "「わたし」の生活は、どう変わりましたか。",
+    "options": [
+     "時計が鳴る前に起きられるようになった",
+     "夜遅くまで本を読むようになった",
+     "友だちにメールをしなくなった",
+     "台所で寝るようになった"
+    ],
+    "answer": 0,
+    "why": "今では、時計が鳴る前に目が覚める.",
+    "opts_en": [
+     "Can now wake before the alarm",
+     "Now reads until late at night",
+     "No longer writes to friends",
+     "Now sleeps in the kitchen"
+    ],
+    "wrong": {
+     "1": "Sleep comes earlier now, not later.",
+     "2": "The phone is put away at night; nothing says the mails stopped.",
+     "3": "It is the phone that stays in the kitchen."
+    }
+   }
+  ],
+  "en": "I am bad at mornings and used three alarm clocks. Even so I could hardly get up, and there was no time for breakfast.\nOne day my sister said, \"Why not try giving up your phone before bed?\" So I decided to leave the phone in the kitchen at ten and read a book. For the first two or three days I was restless, wondering whether friends had written.\nBut after a week I began to get sleepy early. Now I wake before the alarm rings. I can even take my time over breakfast."
+ },
+ {
+  "id": "rd100",
+  "kind": "medium",
+  "title": "The café menu",
+  "text": "駅前に、小さい喫茶店がある。この店のメニューには、少し変わった飲み物が一つある。「おまかせコーヒー」だ。\n注文すると、お店の人が「今日は、どんな一日でしたか」と聞いてくれる。「仕事で失敗しました」と言うと、甘いコーヒーが出てくる。「いいことがありました」と言うと、香りのいい、少し高いコーヒーが出てくる。でも、値段はいつも同じだ。\n先日、わたしは「とても疲れました」と答えた。すると、出てきたのはコーヒーではなく、温かい牛乳だった。「今日は、早く寝てくださいね」と、お店の人は笑って言った。",
+  "questions": [
+   {
+    "q": "「おまかせコーヒー」は、どんな飲み物ですか。",
+    "options": [
+     "いつも甘いコーヒー",
+     "その日の話によって変わる飲み物",
+     "店で一番高いコーヒー",
+     "お客さんが自分で作るコーヒー"
+    ],
+    "answer": 1,
+    "why": "The staff ask about your day and choose the drink: a sweet one after a mistake, a fine one after good news.",
+    "opts_en": [
+     "A coffee that is always sweet",
+     "A drink that changes with how your day was",
+     "The most expensive coffee in the shop",
+     "A coffee the customers make themselves"
+    ],
+    "wrong": {
+     "0": "Sweet only when work went badly.",
+     "2": "The price is always the same.",
+     "3": "The staff choose and make it."
+    }
+   },
+   {
+    "q": "温かい牛乳が出てきたのは、どうしてですか。",
+    "options": [
+     "コーヒーがなくなったから",
+     "「わたし」がコーヒーをきらいだから",
+     "疲れている「わたし」に、早く寝てほしかったから",
+     "お店の人がまちがえたから"
+    ],
+    "answer": 2,
+    "why": "「とても疲れました」と答えた → 「今日は、早く寝てくださいね」.",
+    "opts_en": [
+     "They had run out of coffee",
+     "The writer dislikes coffee",
+     "They wanted the tired writer to go to bed early",
+     "The staff made a mistake"
+    ],
+    "wrong": {
+     "0": "Nothing says the coffee was finished.",
+     "1": "The writer ordered coffee.",
+     "3": "It was a kind choice, not a mistake."
+    }
+   }
+  ],
+  "en": "There is a small café in front of the station. Its menu has one slightly unusual drink: \"coffee of our choice\".\nWhen you order it, they ask, \"What kind of day did you have?\" If you say you made a mistake at work, a sweet coffee comes. If you say something good happened, a fragrant, slightly expensive one comes. But the price is always the same.\nThe other day I answered, \"I’m very tired.\" What came was not coffee but warm milk. \"Go to bed early today,\" they said with a smile."
+ },
+ {
+  "id": "rd101",
+  "kind": "medium",
+  "title": "Finding the owner of a glove",
+  "text": "冬のある朝、公園のベンチの上に、赤い手袋が片方だけ落ちていた。小さいので、子どもの物だろう。わたしは、見つけやすいように、手袋を木の枝にかけておいた。\n次の日も、その次の日も、手袋はそのままだった。だれも取りに来ないのだろうかと思うと、少しさびしい気持ちになった。\nところが、四日目の朝、手袋の横に小さい紙がついていた。「見つけてくれて、ありがとうございます。むすめが、いつもここを通るのを楽しみにしているので、もう少しだけ、このままにしておいてもいいですか。」\n手袋には、小さいどんぐりが一つ、入っていた。",
+  "questions": [
+   {
+    "q": "「わたし」は、どうして手袋を枝にかけましたか。",
+    "options": [
+     "雨にぬれないように",
+     "自分が使いたかったから",
+     "子どもが取れないように",
+     "持ち主が見つけやすいように"
+    ],
+    "answer": 3,
+    "why": "見つけやすいように、手袋を木の枝にかけておいた.",
+    "opts_en": [
+     "So that it wouldn’t get wet",
+     "Because they wanted to use it",
+     "So that children couldn’t reach it",
+     "So that the owner could find it easily"
+    ],
+    "wrong": {
+     "0": "Rain isn’t mentioned.",
+     "1": "It is a small child’s glove.",
+     "2": "The opposite: the owner was meant to see it."
+    }
+   },
+   {
+    "q": "紙を書いたのは、だれだと考えられますか。",
+    "options": [
+     "手袋をなくした子の親",
+     "公園で働いている人",
+     "手袋を買いたい人",
+     "「わたし」の友だち"
+    ],
+    "answer": 0,
+    "why": "「むすめが、いつもここを通るのを楽しみにしているので」: the writer of the note is the child’s mother or father.",
+    "opts_en": [
+     "The parent of the child who lost the glove",
+     "Someone who works in the park",
+     "Someone who wants to buy the glove",
+     "A friend of the writer"
+    ],
+    "wrong": {
+     "1": "The note speaks of \"my daughter\".",
+     "2": "Nobody wants to buy it.",
+     "3": "The note thanks a stranger for finding it."
+    }
+   }
+  ],
+  "en": "One winter morning a single red glove lay on a park bench. It was small, so probably a child’s. I hung it on a branch so that it would be easy to find.\nThe next day, and the day after, the glove was still there. I felt a little sad to think that nobody would come for it.\nBut on the fourth morning a small note was pinned beside it. \"Thank you for finding it. My daughter looks forward to passing here, so may we leave it like this a little longer?\"\nInside the glove was one small acorn."
+ },
+ {
+  "id": "rd102",
+  "kind": "medium",
+  "title": "Why the clock is five minutes fast",
+  "text": "祖父の家の居間の時計は、いつも五分進んでいる。子どものころ、わたしは時計がこわれているのだと思っていた。\nある日、「直さないの」と聞いてみた。祖父は笑って、「これは、おばあちゃんのためなんだよ」と言った。祖母は、出かける前にいつも準備に時間がかかる。電車に乗りおくれたことも、何度もあったそうだ。そこで祖父は、こっそり時計を五分進めたのだ。それからは、一度もおくれていないという。\n先日、祖母にその話をすると、祖母も笑った。「知っていたよ。三十年前からね。だから、わたしは五分ゆっくり準備しているの。」",
+  "questions": [
+   {
+    "q": "時計が五分進んでいるのは、どうしてですか。",
+    "options": [
+     "こわれているから",
+     "祖父が、祖母のために進めたから",
+     "祖母が、まちがえて進めたから",
+     "「わたし」がいたずらをしたから"
+    ],
+    "answer": 1,
+    "why": "祖母は準備に時間がかかる…そこで祖父は、こっそり時計を五分進めたのだ.",
+    "opts_en": [
+     "Because it is broken",
+     "Because Grandfather set it forward for Grandmother",
+     "Because Grandmother set it wrong by mistake",
+     "Because the writer played a trick"
+    ],
+    "wrong": {
+     "0": "That is what the writer thought as a child.",
+     "2": "Grandfather did it, and on purpose.",
+     "3": "The writer only asked about it."
+    }
+   },
+   {
+    "q": "祖母について、正しいものはどれですか。",
+    "options": [
+     "時計のことを、最近まで知らなかった",
+     "今でも、電車によくおくれる",
+     "時計が進んでいることを、前から知っていた",
+     "時計を直したいと思っている"
+    ],
+    "answer": 2,
+    "why": "「知っていたよ。三十年前からね。」",
+    "opts_en": [
+     "Didn’t know about the clock until recently",
+     "Still often misses the train",
+     "Has long known that the clock is fast",
+     "Wants to have the clock mended"
+    ],
+    "wrong": {
+     "0": "She has known for thirty years.",
+     "1": "それからは、一度もおくれていない.",
+     "3": "She is happy with it: she takes five minutes longer."
+    }
+   }
+  ],
+  "en": "The living room clock at my grandfather’s house is always five minutes fast. As a child I thought it was broken.\nOne day I asked, \"Aren’t you going to fix it?\" He laughed and said, \"This is for your grandmother.\" She always takes a long time to get ready before going out. She had often missed the train. So he secretly set the clock forward five minutes. She has never been late since, he says.\nThe other day I told her about it, and she laughed too. \"I knew. For thirty years. That’s why I take five minutes longer to get ready.\""
+ },
+ {
+  "id": "rd103",
+  "kind": "medium",
+  "title": "Growing tomatoes on a balcony",
+  "text": "今年の春、わたしは初めて、ベランダでトマトを育てることにした。スーパーのトマトの値段が高くなったので、自分で作れば安いだろうと思ったのだ。\n土と鉢と、小さい苗を三つ買って、毎朝、会社に行く前に水をやった。ところが、一か月たっても、葉ばかり大きくなって、花が咲かない。インターネットで調べると、水をやりすぎると、実がつきにくくなると書いてあった。わたしは心配で、朝も夜も水をやっていたのだ。\nそこで、土がかわいてから水をやるようにした。すると、六月の終わりに、黄色い花がたくさん咲いて、七月には、赤い実が十二個できた。\n計算してみると、土や鉢の代金のほうが、トマト十二個よりずっと高かった。だから、お金の節約にはならなかった。それでも、朝、赤くなった実を見つけたときのうれしさは、店では買えない。来年は、きゅうりも育ててみるつもりだ。",
+  "questions": [
+   {
+    "q": "トマトを育てようと思った理由は何ですか。",
+    "options": [
+     "自分で作れば安いと思ったから",
+     "花を見るのが好きだから",
+     "会社の人にすすめられたから",
+     "きゅうりがうまくできたから"
+    ],
+    "answer": 0,
+    "why": "値段が高くなったので、自分で作れば安いだろうと思った.",
+    "opts_en": [
+     "They thought it would be cheaper",
+     "They like looking at flowers",
+     "Someone at work recommended it",
+     "The cucumbers had gone well"
+    ],
+    "wrong": {
+     "1": "Flowers matter only because the fruit follows.",
+     "2": "Nobody recommended it.",
+     "3": "Cucumbers are the plan for next year."
+    }
+   },
+   {
+    "q": "なかなか花が咲かなかったのは、どうしてですか。",
+    "options": [
+     "鉢が小さすぎたから",
+     "水をやるのを忘れたから",
+     "苗が古かったから",
+     "水をやりすぎたから"
+    ],
+    "answer": 3,
+    "why": "水をやりすぎると、実がつきにくくなる…朝も夜も水をやっていたのだ.",
+    "opts_en": [
+     "The pot was too small",
+     "They forgot to water it",
+     "The seedlings were old",
+     "They watered too much"
+    ],
+    "wrong": {
+     "0": "The size of the pot isn’t mentioned.",
+     "1": "The opposite: morning and evening.",
+     "2": "Nothing about old seedlings."
+    }
+   },
+   {
+    "q": "「わたし」は、今どう思っていますか。",
+    "options": [
+     "お金がかかるので、もうやめたい",
+     "店のトマトのほうがおいしい",
+     "安くはなかったが、楽しいので続けたい",
+     "来年は、トマトだけを育てたい"
+    ],
+    "answer": 2,
+    "why": "節約にはならなかった。それでも…うれしさは、店では買えない。来年は、きゅうりも.",
+    "opts_en": [
+     "Wants to stop because it costs too much",
+     "Shop tomatoes taste better",
+     "It wasn’t cheap, but it is fun and worth going on with",
+     "Wants to grow only tomatoes next year"
+    ],
+    "wrong": {
+     "0": "Next year’s plans show the opposite.",
+     "1": "Taste isn’t compared.",
+     "3": "きゅうりも: cucumbers as well."
+    }
+   }
+  ],
+  "en": "This spring I decided to grow tomatoes on my balcony for the first time. Supermarket tomatoes had become expensive, and I thought growing my own would be cheap.\nI bought soil, pots and three small seedlings and watered them every morning before work. But after a month only the leaves had grown; no flowers. The internet said that too much water makes it hard for fruit to form. I had been so worried that I watered morning and night.\nSo I began watering only when the soil was dry. At the end of June many yellow flowers opened, and in July I had twelve red tomatoes.\nWhen I worked it out, the soil and pots cost far more than twelve tomatoes. So I saved no money. Even so, the joy of finding a ripe one in the morning can’t be bought in a shop. Next year I plan to try cucumbers as well."
+ },
+ {
+  "id": "rd104",
+  "kind": "medium",
+  "title": "Moving house with less",
+  "text": "先月、わたしは新しいアパートに引っ越した。前の部屋より駅に近いが、少しせまい。だから、引っ越しの前に、荷物を減らさなければならなかった。\nまず、服を全部、床に並べてみた。すると、一年以上着ていない服が、半分もあった。「いつか着るかもしれない」と思って、残しておいた物だ。友だちに相談すると、「いつか、というのは、たいてい来ない日だよ」と笑われた。\nわたしは、着ない服を、町のリサイクルの店に持っていった。捨てるのはもったいないと思ったからだ。店の人によると、きれいな服は、必要な人にもう一度使ってもらえるそうだ。\n新しい部屋には、本当に好きな物だけが並んでいる。朝、服を選ぶ時間も短くなった。物が少ないと、そうじも楽だ。\nただ、一つだけ、着ないのに残した物がある。高校のときのサッカーのシャツだ。もう小さくて着られないが、見ると、仲間の顔を思い出す。「役に立つ」ことだけが、物の価値ではないのだと思う。",
+  "questions": [
+   {
+    "q": "荷物を減らさなければならなかったのは、どうしてですか。",
+    "options": [
+     "引っ越しの代金が高いから",
+     "新しい部屋が、前よりせまいから",
+     "友だちに言われたから",
+     "駅から遠くなるから"
+    ],
+    "answer": 1,
+    "why": "前の部屋より駅に近いが、少しせまい。だから….",
+    "opts_en": [
+     "Because moving is expensive",
+     "Because the new flat is smaller",
+     "Because a friend said so",
+     "Because it is further from the station"
+    ],
+    "wrong": {
+     "0": "The cost of moving isn’t mentioned.",
+     "2": "The friend was asked later.",
+     "3": "It is nearer to the station."
+    }
+   },
+   {
+    "q": "友だちの言葉は、どういう意味ですか。",
+    "options": [
+     "「いつか使う」と思う物は、使わないことが多い",
+     "いつか、必ず使う日が来る",
+     "いつ引っ越すか、早く決めたほうがいい",
+     "服は、毎年買ったほうがいい"
+    ],
+    "answer": 0,
+    "why": "「いつか」は、たいてい来ない日だ: \"some day\" usually never comes.",
+    "opts_en": [
+     "Things kept for \"some day\" are mostly never used",
+     "The day to use it will surely come",
+     "You should decide the moving date soon",
+     "You should buy clothes every year"
+    ],
+    "wrong": {
+     "1": "The opposite.",
+     "2": "It isn’t about the date of the move.",
+     "3": "Nothing about buying."
+    }
+   },
+   {
+    "q": "サッカーのシャツを残したのは、どうしてですか。",
+    "options": [
+     "まだ着られるから",
+     "高い物だから",
+     "店が受け取らなかったから",
+     "仲間のことを思い出せるから"
+    ],
+    "answer": 3,
+    "why": "見ると、仲間の顔を思い出す.",
+    "opts_en": [
+     "It can still be worn",
+     "It was expensive",
+     "The shop wouldn’t take it",
+     "It brings back the team mates"
+    ],
+    "wrong": {
+     "0": "もう小さくて着られない.",
+     "1": "Its price isn’t mentioned.",
+     "2": "It never went to the shop."
+    }
+   }
+  ],
+  "en": "Last month I moved to a new flat. It is nearer to the station than the old one but a little smaller. So before moving I had to cut down my things.\nFirst I laid all my clothes on the floor. Half of them I hadn’t worn for over a year. I had kept them thinking \"I may wear this some day\". When I asked a friend, they laughed: \"Some day is usually a day that never comes.\"\nI took the clothes I don’t wear to a recycling shop in town, since throwing them away seemed a waste. According to the shop, clean clothes can be used again by people who need them.\nIn the new flat there are only things I really like. Choosing clothes in the morning takes less time. With fewer things, cleaning is easy too.\nThere is just one thing I kept though I don’t wear it: my football shirt from high school. It is too small now, but when I see it I remember my team mates’ faces. Being useful is not the only value a thing has, I think."
+ },
+ {
+  "id": "rd105",
+  "kind": "medium",
+  "title": "The bus driver’s announcement",
+  "text": "わたしは毎朝、七時二十分のバスで駅へ行く。同じ時間に乗るので、運転手も、乗客も、だいたい同じ顔だ。けれども、話をしたことは一度もなかった。\nある雪の朝、道がひどく込んで、バスは全然動かなくなった。車の中はしずかだったが、みんながいらいらしているのがわかった。何度も時計を見る人もいたし、大きなため息をつく人もいた。\nそのとき、運転手の声が聞こえた。「おいそぎのところ、申し訳ありません。あと二十分ほどかかりそうです。よろしければ、窓の外をごらんください。右側の公園の木が、とてもきれいです。」\nみんなが、いっせいに右を見た。白い雪の中に、赤い実をつけた木が立っていた。だれかが「わあ」と言った。すると、となりの席の人が「毎日通るのに、気がつきませんでしたね」と話しかけてきた。\nバスは三十分おくれて駅に着いた。会社にもおくれてしまったが、ふしぎなことに、わたしはいい気分だった。降りるとき、多くの人が運転手に「ありがとうございました」と言っていた。\nそれからは、バスの中で、となりの人とあいさつをするようになった。",
+  "questions": [
+   {
+    "q": "雪の朝、バスの中の人たちは、はじめどんな様子でしたか。",
+    "options": [
+     "楽しそうに話していた",
+     "窓の外を見て、よろこんでいた",
+     "バスがおくれて、いらいらしていた",
+     "運転手に文句を言っていた"
+    ],
+    "answer": 2,
+    "why": "みんながいらいらしているのがわかった: watches, sighs.",
+    "opts_en": [
+     "Chatting happily",
+     "Looking out and enjoying the view",
+     "Irritated by the delay",
+     "Complaining to the driver"
+    ],
+    "wrong": {
+     "0": "車の中はしずかだった.",
+     "1": "That came after the announcement.",
+     "3": "Nobody said anything to the driver."
+    }
+   },
+   {
+    "q": "運転手は、放送で何をしましたか。",
+    "options": [
+     "あやまって、外のきれいな木を教えた",
+     "バスを降りて歩くように言った",
+     "しずかにするように言った",
+     "会社に電話するように言った"
+    ],
+    "answer": 0,
+    "why": "申し訳ありません…窓の外をごらんください.",
+    "opts_en": [
+     "Apologised and pointed out the lovely tree",
+     "Told them to get off and walk",
+     "Told them to be quiet",
+     "Told them to phone their offices"
+    ],
+    "wrong": {
+     "1": "He asks them to look, not to walk.",
+     "2": "It was already quiet.",
+     "3": "Offices aren’t mentioned."
+    }
+   },
+   {
+    "q": "会社におくれたのに、「わたし」がいい気分だったのは、どうしてだと考えられますか。",
+    "options": [
+     "仕事が休みになったから",
+     "バスの代金を返してもらったから",
+     "雪がやんだから",
+     "運転手の一言で、みんなの気持ちが明るくなったから"
+    ],
+    "answer": 3,
+    "why": "After the announcement people looked, exclaimed and began to talk; they thanked the driver.",
+    "opts_en": [
+     "Work was cancelled",
+     "The fare was paid back",
+     "The snow stopped",
+     "The driver’s words had cheered everyone up"
+    ],
+    "wrong": {
+     "0": "The writer was late for work.",
+     "1": "No money was returned.",
+     "2": "Nothing says the snow stopped."
+    }
+   }
+  ],
+  "en": "Every morning I take the 7:20 bus to the station. As I ride at the same time, the driver and passengers are mostly the same faces. But I had never talked to any of them.\nOne snowy morning the roads were jammed and the bus did not move at all. It was quiet inside, but I could tell that everyone was irritated. Some kept looking at their watches, some sighed deeply.\nThen we heard the driver’s voice. \"We are sorry, when you are in a hurry. It will take about twenty more minutes. If you like, please look out of the window. The tree in the park on the right is very beautiful.\"\nEveryone looked right at once. In the white snow stood a tree with red berries. Someone said \"Oh!\" Then the person next to me said, \"We pass it every day and never noticed, did we?\"\nThe bus reached the station thirty minutes late. I was late for work, too, but strangely I was in a good mood. As they got off, many people said \"thank you\" to the driver.\nSince then I exchange greetings with the person next to me on the bus."
+ },
+ {
+  "id": "rd106",
+  "kind": "medium",
+  "title": "Learning to swim at sixty",
+  "text": "父は、六十歳になった日に、とつぜん「水泳を習う」と言い出した。家族は、みんなおどろいた。父は海の近くで生まれたのに、泳げないことを、ずっとかくしていたのだ。\n「今さら習わなくても、こまらないでしょう」と母は言った。すると父は、「こまらないけど、くやしいんだ。孫に『いっしょに泳ごう』と言われて、うそをついてしまったから」と答えた。\n次の週から、父は市のプールに通い始めた。クラスの生徒は、ほとんどが小学生だった。はじめは、水に顔をつけることもできなくて、七歳の男の子に「おじさん、だいじょうぶだよ。ぼくも、こわかったよ」とはげまされたそうだ。父は、その話を、うれしそうに何度もした。\n三か月後、父は、やっと二十五メートル泳げるようになった。タイムは、クラスで一番おそかった。でも、最後まで泳ぎ終わったとき、小学生たちが、大きな拍手をしてくれたという。\n夏休み、父は孫といっしょに海へ行った。「おじいちゃん、泳ぐのおそいね」と言われて、父は笑っていた。帰りの車の中で、父が小さい声で言った。「次は、ピアノを習おうと思うんだ。」",
+  "questions": [
+   {
+    "q": "お父さんが水泳を習おうと思ったのは、どうしてですか。",
+    "options": [
+     "体のために運動が必要だったから",
+     "孫にうそをついたことが、くやしかったから",
+     "海の近くに引っ越すから",
+     "お母さんにすすめられたから"
+    ],
+    "answer": 1,
+    "why": "孫に「いっしょに泳ごう」と言われて、うそをついてしまったから.",
+    "opts_en": [
+     "He needed exercise for his health",
+     "He was vexed at having lied to his grandchild",
+     "He is moving near the sea",
+     "His wife recommended it"
+    ],
+    "wrong": {
+     "0": "Health isn’t mentioned.",
+     "2": "He was born near the sea; he isn’t moving.",
+     "3": "She said he needn’t."
+    }
+   },
+   {
+    "q": "プールで、お父さんはどうしましたか。",
+    "options": [
+     "すぐに速く泳げるようになった",
+     "小学生に水泳を教えた",
+     "はじめはこわかったが、三か月で二十五メートル泳げた",
+     "こわくて、とちゅうでやめてしまった"
+    ],
+    "answer": 2,
+    "why": "水に顔をつけることもできなくて…三か月後、やっと二十五メートル.",
+    "opts_en": [
+     "Soon swam fast",
+     "Taught the children to swim",
+     "Was afraid at first, but swam 25 metres after three months",
+     "Was afraid and gave up half-way"
+    ],
+    "wrong": {
+     "0": "He was the slowest in the class.",
+     "1": "A child encouraged him.",
+     "3": "He swam to the end."
+    }
+   },
+   {
+    "q": "この文章から、お父さんはどんな人だとわかりますか。",
+    "options": [
+     "年をとっても、新しいことに挑戦する人",
+     "まけるのがきらいで、よく怒る人",
+     "家族の話を聞かない、つめたい人",
+     "何をしても、すぐにあきる人"
+    ],
+    "answer": 0,
+    "why": "Swimming at sixty, and at the end: 「次は、ピアノを習おうと思うんだ。」",
+    "opts_en": [
+     "Someone who tries new things whatever his age",
+     "A bad loser who often gets angry",
+     "A cold person who ignores his family",
+     "Someone who soon tires of everything"
+    ],
+    "wrong": {
+     "1": "He laughs when his grandchild calls him slow.",
+     "2": "He began because of his grandchild.",
+     "3": "He kept at it until he could swim."
+    }
+   }
+  ],
+  "en": "On the day he turned sixty, my father suddenly announced, \"I’m going to learn to swim.\" The family was astonished. Though born near the sea, he had always hidden that he couldn’t swim.\n\"You can manage without learning it now,\" said my mother. \"I can manage, but it vexes me,\" he answered. \"My grandchild said ‘Let’s swim together’, and I told a lie.\"\nThe next week he began going to the city pool. Most of the class were primary school children. At first he couldn’t even put his face in the water, and a seven-year-old boy encouraged him: \"It’s all right, mister. I was scared, too.\" He told us that story happily again and again.\nThree months later he could at last swim twenty-five metres. His time was the slowest in the class. But when he had swum to the end, the children gave him a big round of applause.\nIn the summer holidays he went to the sea with his grandchild. \"Grandpa, you’re a slow swimmer,\" said the child, and he laughed. In the car on the way home he said in a small voice, \"Next, I’m thinking of learning the piano.\""
+ },
+ {
+  "id": "rd107",
+  "kind": "medium",
+  "title": "The last piece of cake",
+  "text": "会社の台所に、だれかのお土産のケーキが置いてあった。昼休みには、一つだけ残っていた。\nみんな、食べたそうに見ているのに、だれも取らない。「どうぞ」「いえ、どうぞ」と、三十分も続いた。最後の一つを取るのは、はずかしいのだ。\nそこへ、新人のキムさんが来て、ナイフでケーキを八つに切った。「小さいですが、みんなで食べましょう。」\n一口だけのケーキは、とてもおいしかった。",
+  "questions": [
+   {
+    "q": "だれもケーキを取らなかったのは、どうしてですか。",
+    "options": [
+     "おなかがいっぱいだったから",
+     "おいしくなさそうだったから",
+     "最後の一つを取るのが、はずかしかったから",
+     "キムさんのケーキだったから"
+    ],
+    "answer": 2,
+    "why": "最後の一つを取るのは、はずかしいのだ.",
+    "opts_en": [
+     "They were full",
+     "It didn’t look tasty",
+     "They were too shy to take the last one",
+     "It was Kim’s cake"
+    ],
+    "wrong": {
+     "0": "みんな、食べたそうに見ている: they wanted it.",
+     "1": "It turned out to be delicious.",
+     "3": "It was a present from someone; Kim only cut it."
+    }
+   },
+   {
+    "q": "キムさんは、何をしましたか。",
+    "options": [
+     "ケーキを一人で食べた",
+     "ケーキを小さく切って、みんなで分けた",
+     "新しいケーキを買ってきた",
+     "「どうぞ」と言って、帰った"
+    ],
+    "answer": 1,
+    "why": "ナイフでケーキを八つに切った。「みんなで食べましょう。」",
+    "opts_en": [
+     "Ate the cake alone",
+     "Cut it small and shared it out",
+     "Bought a new cake",
+     "Said \"please\" and left"
+    ],
+    "wrong": {
+     "0": "Everyone had a bite.",
+     "2": "There was only the last piece.",
+     "3": "The others kept saying どうぞ."
+    }
+   }
+  ],
+  "en": "In the office kitchen there was a cake somebody had brought back. By lunchtime only one piece was left.\nEveryone looked as if they wanted it, but nobody took it. \"Please.\" \"No, you, please.\" It went on for thirty minutes. It is embarrassing to take the last piece.\nThen Kim, who was new, came and cut the cake into eight with a knife. \"It’s small, but let’s all have some.\"\nThe cake, a single bite, was delicious."
+ },
+ {
+  "id": "rd108",
+  "kind": "medium",
+  "title": "A letter to myself in ten years",
+  "text": "中学校を卒業するとき、わたしたちは「十年後の自分」に手紙を書いた。先生が全部集めて、箱に入れ、学校の庭に埋めた。十年たったら、みんなで開ける約束だった。\n今年の三月、その日が来た。集まったのは、クラスの半分ぐらいだった。仕事で来られない人や、連絡がつかない人もいた。先生は、髪が白くなっていたが、声は昔のままだった。\n自分の手紙を開くのは、少しこわかった。中学生のわたしは、「医者になって、大きい家に住んでいますか」と書いていた。わたしは医者にはなっていないし、せまい部屋に住んでいる。はずかしくて、思わず笑ってしまった。\nところが、手紙の最後に、こう書いてあった。「もし、なっていなくても、元気なら、それでいいです。ちゃんと、ご飯を食べてください。」\nわたしは、もう一度、その文を読んだ。そして、少し泣いた。十年前の自分に、はげまされるとは思わなかった。\nその夜、わたしは久しぶりに自分で料理をして、ゆっくり晩ご飯を食べた。",
+  "questions": [
+   {
+    "q": "手紙を開く日の様子について、正しいものはどれですか。",
+    "options": [
+     "クラスの全員が集まった",
+     "先生は来なかった",
+     "手紙は見つからなかった",
+     "来なかった人も多かった"
+    ],
+    "answer": 3,
+    "why": "集まったのは、クラスの半分ぐらいだった.",
+    "opts_en": [
+     "The whole class came",
+     "The teacher didn’t come",
+     "The letters weren’t found",
+     "Many people did not come"
+    ],
+    "wrong": {
+     "0": "About half came.",
+     "1": "The teacher was there, with white hair.",
+     "2": "The writer opened and read the letter."
+    }
+   },
+   {
+    "q": "「わたし」が笑ってしまったのは、どうしてですか。",
+    "options": [
+     "昔の夢と今の自分が、全然ちがったから",
+     "友だちの手紙がおもしろかったから",
+     "先生の声が変わっていなかったから",
+     "字が下手で、読めなかったから"
+    ],
+    "answer": 0,
+    "why": "医者にはなっていないし、せまい部屋に住んでいる。はずかしくて….",
+    "opts_en": [
+     "The old dream and the present were so different",
+     "A friend’s letter was funny",
+     "The teacher’s voice hadn’t changed",
+     "The handwriting was too bad to read"
+    ],
+    "wrong": {
+     "1": "It was the writer’s own letter.",
+     "2": "That is true but isn’t why they laughed.",
+     "3": "The letter could be read."
+    }
+   },
+   {
+    "q": "手紙の最後の文を読んで、「わたし」はどう感じましたか。",
+    "options": [
+     "もう一度、医者を目指そうと思った",
+     "昔の自分に、はげまされた",
+     "手紙を書いたことを、後悔した",
+     "先生に、あやまりたいと思った"
+    ],
+    "answer": 1,
+    "why": "十年前の自分に、はげまされるとは思わなかった.",
+    "opts_en": [
+     "Decided to aim at being a doctor again",
+     "Felt encouraged by their old self",
+     "Regretted having written it",
+     "Wanted to apologise to the teacher"
+    ],
+    "wrong": {
+     "0": "The letter says it doesn’t matter.",
+     "2": "The writer was moved, not sorry.",
+     "3": "Nothing to apologise for."
+    }
+   }
+  ],
+  "en": "When we finished middle school, we each wrote a letter to \"myself in ten years\". Our teacher collected them, put them in a box and buried it in the school garden. We promised to open it together after ten years.\nThis March the day came. About half the class turned up. Some couldn’t come because of work; some couldn’t be reached. Our teacher’s hair had gone white, but the voice was the same as ever.\nI was a little afraid to open my letter. My middle-school self had written, \"Are you a doctor now, living in a big house?\" I am not a doctor, and I live in a small flat. I was so embarrassed that I had to laugh.\nBut at the end of the letter it said: \"If you aren’t, that’s all right, as long as you’re well. Please eat proper meals.\"\nI read that sentence once more. And I cried a little. I hadn’t expected to be encouraged by myself of ten years ago.\nThat evening, for the first time in ages, I cooked for myself and ate my dinner slowly."
  }
 ]
