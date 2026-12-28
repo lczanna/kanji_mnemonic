@@ -2062,6 +2062,16 @@ await test('skipping audio in a daily session swaps the dialogue for a text, and
   yes(r.heard, 'a listening question'); eq(r.n, 3, 'nothing is lost'); yes(r.text, 'a text takes its place'); eq(r.memory, '50%', 'picks don’t count as memory'); eq(p.errors.join(), '', 'browser errors');
 });
 
+await test('grammar answered wrong opens its full card with the hook; right keeps it folded; every grammar point has a hook and a picture', async () => {
+  const p = await legPage();
+  const r = await p.evaluate(() => { const x = GRAMMAR.find(g => g.fill && g.order && appData.cards['g:' + g.id]), out = [], q = s => document.querySelector(s);
+    for (const good of [true, false]) { const it = RailPath.practiceCard('grammar', x); session = { queue: [it, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); $('show-choices').click(); q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click();
+      out.push([q('.rail-card details').open, document.querySelectorAll('.rail-card .story').length].join()); }
+    session = null; $('sheet').hidden = $('answer-bar').hidden = true; return out; });
+  eq(r.join(' '), 'false,1 true,1', 'folded when right, open when wrong, the hook once');
+  eq(grammar.filter(g => !g.mn?.hook || !g.img || !fs.existsSync(ROOT + g.img)).map(g => g.id).join(), '', 'every point has its hook and picture'); eq(p.errors.join(), '', 'browser errors');
+});
+
 await test('new cards teach the words of the scenes ahead first, and every chapter of book 2 holds at least 30 N3 words', async () => {
   const p = await legPage();
   const r = await p.evaluate(() => { const c0 = JSON.stringify(appData.cards), ahead = Quest.storyWords(), open = newQueueOf('vocab', 9999), can = [...new Set([...open, ...VOCAB.filter(v => v.jl === 'n3' && !appData.cards['v:' + v.w] && unlocked('vocab', v))])].filter(v => ahead.has(v.w)), got = Quest.lessons(8, 0).filter(it => it.type === 'vocab').map(it => it.x.w);

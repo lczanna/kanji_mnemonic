@@ -118,7 +118,8 @@ to their interval first, two of them kanji or grammar), the rest spread over wha
 checks wait. Simulated over 189 days at the learner's real accuracy (67% where the app predicts 82%), this keeps 20–35% more words and kanji known on exam day than 8 recalls
 did; serving every check exactly on time, or slowing new cards harder, left fewer known. Simulate before changing these numbers.
 Grammar recall is a gap to fill: you think, ask for the choices (`think`), pick, then say whether you had it before seeing them (`had`): only then does it count. A settled word is asked
-inside its own sentence every other time (`gapFor`: the ending of an inflected word stays in view). Right only on sight is no lapse: back tomorrow. With no headphones a text takes the dialogue's place.
+inside its own sentence every other time (`gapFor`: the ending of an inflected word stays in view). Right only on sight is no lapse: back tomorrow. A wrong grammar answer opens the full card (hook, picture, examples).
+Every grammar point has a hook and a picture (`mn` in grammar.json: `hook`, `picture`, `contrast` for a mix-up or `tip` for a form); keep the cast: なる Narwhal, する Surfer, こと Coat, よう Yo-yo, もらう More, くれる Cooler. With no headphones a text takes the dialogue's place.
 The last answer can be undone (`rememberForUndo`), and a tap within 450 ms of the reveal is ignored. Door sentences with several right orders list them in `order.alt`.
 Judge changes by recall a day or more later in the event log, never by in-game scores.
 Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
