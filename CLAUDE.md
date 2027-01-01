@@ -100,6 +100,13 @@ it was ~249 MB with story book 4 (limit 256 MB): make room (lower quality, drop 
 After adding verbs to `vocab.json`, run `python3 tools/verb_classes.py JMdict_e.gz`: it sets each verb's class (`vc`), from
 which the app builds every form (受身, 使役, 使役受身, 可能, 意向, 命令, ば, たら, て…). Verbs with no class stay out of the drill.
 
+The eight forms whose names say nothing (`CONJ_NEW`: 命令形, 意向形…) are taught before they are asked: the form's card (`CONJ_CARD`: the name explained,
+three uses, what to watch, and the picture and hook of its grammar point `g`), then the question; `conj['i:<form>']` records it, and unmet forms are never
+asked. Questions are put as what you want to say ("Tie!"), not as a form's name. These questions test the form, so the verb and all choices always have
+hiragana, and "Forgot 結ぶ?" opens the kanji card with its picture; it grades nothing, and the word opens the next day's session (`quest.forgot`).
+Never use textbook terms (volitional, causative, potential, godan, ichidan) in an explanation: say “let's” form (〜よう), “make / let” form, “can” form, う-verb. After adding or rebuilding grammar.json or exam.json run
+`python3 tools/plain_terms.py` (last; a test checks it). Hiragana is hidden only over kanji the learner probably still knows (`kanjiKnown`: estimated recall 85% or more, not just "once learned").
+
 ## Daily sessions: games and story
 
 `evening/games.js` (`Quest`) builds the three 15-minute sessions: queue items `match`, `boss` and `story` next to normal cards, all in a

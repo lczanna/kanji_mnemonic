@@ -152,7 +152,7 @@
     "wrong": {
      "1": "はいけんする is humble, for your own actions, not the listener's.",
      "2": "お〜する is humble, for your own actions, not the listener's.",
-     "3": "Causative 'made someone read' doesn't fit 'have you read…?'."
+     "3": "“Made someone read” doesn't fit “have you read…?”."
     }
    },
    {
@@ -164,7 +164,7 @@
      "食べたくて"
     ],
     "answer": 2,
-    "why": "Causative-passive 食べさせられる: I was made to eat it by my mother (against my will), which explains いやでした.",
+    "why": "食べさせられる = I was made to eat it, by my mother and against my will, which explains いやでした.",
     "opts_en": [
      "食べさせて → made (someone) eat",
      "食べてもらって → had (her) eat for me",
@@ -230,7 +230,7 @@
      "ことにしました"
     ],
     "answer": 2,
-    "why": "Non-volitional わかる + ようになる = came to be able to understand (change over time).",
+    "why": "わかる + ようになる = came to be able to understand (a change over time).",
     "opts_en": [
      "ことになりました → it was decided",
      "ようにしました → made a point of",
@@ -261,7 +261,7 @@
     ],
     "wrong": {
      "1": "お〜する is humble, used for yourself, not a superior.",
-     "2": "帰らせました means 'made/let someone go home' (causative).",
+     "2": "帰らせました means “made / let someone go home”.",
      "3": "帰っていただきました means 'we had him go home', not asking if he left."
     }
    },
@@ -416,7 +416,7 @@
      "wrong": {
       "1": "好きにする means 'do as you please', not 'come to like'.",
       "2": "好きにいく isn't an expression.",
-      "3": "Causative; nobody was made to do anything."
+      "3": "“Make someone do it”; nobody was made to do anything."
      }
     },
     {
@@ -763,16 +763,16 @@
      "ろう"
     ],
     "answer": 1,
-    "why": "Volitional + とする = to be about to / try to do: 出ようとしたとき 'just as I was about to leave'.",
+    "why": "The “let's” form (〜よう) + とする = to be about to / try to do: 出ようとしたとき 'just as I was about to leave'.",
     "opts_en": [
      "たい → want to",
-     "よう → (volitional + とする) about to",
+     "よう → (the “let's” form (〜よう) + とする) about to",
      "そう → looks like",
      "ろう → (not a valid form here)"
     ],
     "wrong": {
-     "0": "出たいとした isn't grammatical; とする needs the volitional.",
-     "2": "出そうとした isn't the pattern; volitional 出よう is needed.",
+     "0": "出たいとした isn't grammatical; とする needs the “let's” form (〜よう).",
+     "2": "出そうとした isn't the pattern; the “let's” form (〜よう) 出よう is needed.",
      "3": "出ろう isn't a valid form of 出る."
     }
    },
@@ -917,15 +917,15 @@
      "せてあげない"
     ],
     "answer": 1,
-    "why": "Causative + ていただけないでしょうか = very polite request for permission: 'may I go home early?'",
+    "why": "The “make / let” form (〜させる) + ていただけないでしょうか = very polite request for permission: 'may I go home early?'",
     "opts_en": [
      "れていただけない → (passive) + could you",
-     "せていただけない → could you let me (causative)",
+     "せていただけない → could you let me (the “make / let” form)",
      "せてもらわない → won't get let",
      "せてあげない → won't let them"
     ],
     "wrong": {
-     "0": "帰られて is passive/respectful; asking permission needs causative 帰らせて.",
+     "0": "帰られて is passive/respectful; asking permission needs the “make / let” form 帰らせて.",
      "2": "もらわないでしょうか is not a polite request form; you need いただけない.",
      "3": "〜てあげる is doing something for others, not asking for yourself."
     }
@@ -948,8 +948,8 @@
     ],
     "wrong": {
      "0": "Active ふみました would mean I stepped on it, but 人に marks who did it.",
-     "1": "Causative means I made the person step on my foot, which is odd.",
-     "2": "This mixes passive and causative and isn't a correct form."
+     "1": "踏ませる would mean I made the person step on my foot, which is odd.",
+     "2": "This mixes two forms (〜られる and 〜させる) and isn't correct."
     }
    },
    {

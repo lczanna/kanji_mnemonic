@@ -9,7 +9,7 @@
 const Quest = (() => {
   const GOAL = 3;
   let story = null, clock = 0;
-  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {} });
+  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {} });
   const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   // Every device's copy counts: most sessions per day, each scene's earliest date, the first choice made, the best time.
   function merge(...copies) {
@@ -25,6 +25,7 @@ const Quest = (() => {
       }
       for (const [k, h] of Object.entries(q.hooks || {})) if (Array.isArray(h) && typeof h[0] === 'string' && Number.isFinite(h[1]) && !(n.hooks[k]?.[1] >= h[1])) n.hooks[k] = [h[0].slice(0, 300), h[1]];   // your own hooks: the latest wording
       for (const [k, ds] of Object.entries(q.fights || {})) if (Array.isArray(ds)) { const all = [...new Set([...(n.fights[k] || []), ...ds.filter(d => validDay(d) && d > addDays(today(), -7))])].sort().slice(-3); if (all.length) n.fights[k] = all; }
+      for (const [k, d] of Object.entries(q.forgot || {})) if (validDay(d) && d > addDays(today(), -14) && !(n.forgot[k] >= d)) n.forgot[k] = d;   // words you said you had forgotten
       for (const [k, s] of Object.entries(q.best || {})) if (Number.isFinite(s) && s > 0) n.best[k] = Math.min(n.best[k] || Infinity, s);
       if (Number.isInteger(q.won)) n.won = Math.max(n.won, q.won);
     }
@@ -154,6 +155,17 @@ const Quest = (() => {
     c.due = addDays(today(), 1); c.lastReview = today();
     appData.history[today()] = (appData.history[today()] || 0) + 1;
   }
+  // "Forgot this word?" on a verb-form question: nothing is graded (the question was about the form), the word is asked first
+  // thing in the next day's session. True when it has a card to bring back.
+  function forgot(key) {
+    const c = cardOf(key);
+    if (!c) return false;
+    data().forgot[key] = today();
+    if (c.due > addDays(today(), 1)) c.due = addDays(today(), 1);
+    saveData();
+    return true;
+  }
+  const lost = r => { const d = (data().forgot || {})[r.key]; return !!d && d < today() && (r.c.lastReview || '') <= d; };
   // A new card is asked once more, ungraded, just before the boss: the first forgetting happens within minutes.
   function still(it) {
     const at = session.queue.findIndex((q, j) => j > session.i && ['boss', 'find', 'story'].includes(q.type));
@@ -269,8 +281,9 @@ const Quest = (() => {
     const left = pool.slice(), cut = rows => rows.forEach(r => left.splice(left.indexOf(r), 1));
     // Four places are for new cards' checks, the latest first. (More places, or a harder brake on new cards, left fewer
     // words known on exam day in a simulation of 189 days.) At least two places are for kanji and grammar: words have the boss too.
+    const lostOnes = left.filter(lost).slice(0, 3); cut(lostOnes);
     const fresher = left.filter(young).sort((a, b) => late(b) - late(a)), places = 4, signs = fresher.filter(r => r.type !== 'vocab');
-    const checks = [...new Set([...signs.slice(0, Math.max(2, places - fresher.filter(r => r.type === 'vocab').length)), ...fresher])].slice(0, places); cut(checks);
+    const checks = [...new Set([...signs.slice(0, Math.max(2, places - fresher.filter(r => r.type === 'vocab').length)), ...fresher])].slice(0, places); cut(checks); checks.unshift(...lostOnes);
     // The boss holds the words you miss most, then the ones closest to being forgotten.
     // Four of the first and four of the others, so a fight is hard but usually won, and nobody meets the same word in
     // more than two fights a week.
@@ -289,9 +302,9 @@ const Quest = (() => {
     const gates = left.filter(x => x.type === 'grammar' && x.x.order).slice(0, 2); cut(gates);
     // Recall: some you know, some in between, some about to go. (The pool is sorted most familiar first.)
     const pick = at => { const deep = left.filter(r => !(r.type === 'vocab' && r.x.jl === 'n5')), from = deep.length >= 8 ? deep : left, x = from[Math.min(from.length - 1, Math.floor(from.length * at))]; if (x) cut([x]); return x; };
-    const mixed = [0.05, 0.4, 0.9, 0.6, 0.2, 0.95, 0.1, 0.3, 0.7, 0.8, 0.5, 0.15].slice(0, 12 - checks.length).map(pick).filter(Boolean), rows = mixed.slice(0, 1);
-    for (let i = 0; i < 12; i++) { if (checks[i]) rows.push(checks[i]); if (mixed[i + 1]) rows.push(mixed[i + 1]); }
-    const recall = rows.map(x => RailPath.practiceCard(x.type, x.x));
+    const mixed = [0.05, 0.4, 0.9, 0.6, 0.2, 0.95, 0.1, 0.3, 0.7, 0.8, 0.5, 0.15].slice(0, 12 - checks.length).map(pick).filter(Boolean), rows = lostOnes.length ? [] : mixed.splice(0, 1);
+    for (let i = 0; i < 12; i++) { if (checks[i]) rows.push(checks[i]); if (mixed[i]) rows.push(mixed[i]); }
+    const recall = rows.map(x => { const it = RailPath.practiceCard(x.type, x.x); if (lostOnes.includes(x)) delete it.gap; return it; });   // a forgotten word is asked as it stands
     // Fewer new cards while many are still waiting for a check.
     const fresh = lessons(waiting > 25 ? 4 : 5, 0), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice();
     const gate = gates.map(x => Object.assign(grammarQuiz(x.x, 'order'), { gate: true }));
@@ -675,5 +688,5 @@ const Quest = (() => {
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
+  return { blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
 })();

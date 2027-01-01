@@ -13,7 +13,7 @@ const Rally = (() => {
     city: () => appData.stats.correctReviews || 0,
     nikko: () => cardsOf(k => !!BY_KANJI[k]).filter(([, c]) => solid(c)).length,
     kanazawa: () => GRAMMAR.filter(g => g.jl === 'n4' && (appData.cards['g:' + g.id]?.reps || 0) >= 1).length,
-    matsumoto: () => Object.entries(appData.conj || {}).filter(([k]) => !k.startsWith('t:')).reduce((a, [, x]) => a + (x.ok || 0), 0),
+    matsumoto: () => Object.entries(appData.conj || {}).filter(([k]) => !/^[ti]:/.test(k)).reduce((a, [, x]) => a + (x.ok || 0), 0),
     sendai: () => new Set([...Object.keys(appData.history), ...Object.keys(appData.studySec || {}), ...Object.keys(appData.night?.days || {})].filter(studied)).size,
     sapporo: () => cardsOf(k => k.startsWith('v:')).filter(([, c]) => solid(c)).length,
     nagasaki: () => Object.entries(appData.practice || {}).filter(([id, r]) => id.startsWith('rd') && r.ok).length,
