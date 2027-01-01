@@ -3002,27 +3002,42 @@ function statsHtml() {
   </div>`;
 }
 
+// The More page: the next reward first, then what you have collected, one surprise, and everything else folded away.
+const moreOpen = {};   // which boxes are open, kept while settings redraw the page
+document.addEventListener('toggle', e => { if (/^more-/.test(e.target.id || '')) moreOpen[e.target.id] = e.target.open; }, true);
+function playHtml() {
+  const r = typeof Rally === 'object' && Rally.stamps.length ? Rally.next() : null, q = typeof Quest === 'object' && Quest.story ? Quest : null, chat = q && q.chat, last = q && (q.lastRead() || q.upcoming());
+  return `${r ? `<button class="stamp-hero" id="go-rally"><img src="images/rally/${r.s.id}.jpg" alt=""><span><small>Next stamp · ${Rally.count()} of ${Rally.stamps.length} found</small><b>${esc(r.s.en)}</b>
+      <i role="img" aria-label="${r.have} of ${r.s.need}"><u style="width:${Math.round(r.have / r.s.need * 100)}%"></u></i><em>${r.left.toLocaleString()} ${esc(r.s.what)} to go</em></span></button>` : typeof Rally === 'object' && Rally.stamps.length ? '<button class="btn" id="go-rally"><span class="label"><b>Stamp map</b><small>Every stamp found</small></span><span aria-hidden="true">→</span></button>' : ''}
+    ${q ? `<div class="play-tiles"><button id="go-story">${last ? `<img src="images/story/${last.id}.jpg" alt="">` : ''}<b>Stories</b><small>${q.read ? `${q.read} scene${q.read === 1 ? '' : 's'} read` : 'Pick one'}</small></button>
+      ${chat ? `<button id="go-chat"><span class="redacted" aria-hidden="true">███ ██<br>█████</span><b>Deleted chat</b><small>${chat[0]} of ${chat[1]} recovered</small></button>` : `<button id="go-finds"><b>Lost and found</b><small>${q.finds} of ${q.items.length}</small></button>`}</div>` : ''}
+    <button class="surprise" id="go-surprise"><span aria-hidden="true">🎲</span><span><b>Surprise me</b><small>2 minutes, a different game each time</small></span></button>
+    ${q && chat && q.finds ? `<button class="quiet-link" id="go-finds">Lost and found from the train · ${q.finds} of ${q.items.length}</button>` : ''}`;
+}
+let lastSurprise = '';
+function surprise() {
+  if (session || (typeof progressGate === 'function' && progressGate())) return;
+  const can = { mystery: nightLab && appData.night.days[today()]?.answers?.length !== 3 && (() => nightLab.open('mystery')), discover: nightLab && (() => nightLab.open('discover')),
+    verbs: !parked && VOCAB.some(v => v.vc) && (() => startConj(5)), round: !parked && [...TYPES].some(t => dueToday(t).length) && (() => startQuickRound()) };
+  const ks = Object.keys(can).filter(k => can[k]), from = ks.filter(k => k !== lastSurprise), k = (from.length ? from : ks)[Math.floor(Math.random() * (from.length || ks.length))];
+  lastSurprise = k; can[k]?.();
+}
 function moreHtml() {
   const st = appData.settings;
   return `
   <div class="stack">
-    ${routeLab ? `<h2>More</h2>
-      ${typeof Rally === 'object' && Rally.stamps.length ? `<div class="section-label">Your journey</div>
-      <button class="btn" id="go-rally"><span class="label"><b>Stamp map</b><small>${Rally.count()} of ${Rally.stamps.length} stamps${Rally.next() ? ` · next: ${esc(Rally.next().s.en)}, ${Rally.next().left.toLocaleString()} to go` : ''}</small></span><span aria-hidden="true">→</span></button>` : ''}
-      ${typeof Quest === 'object' && Quest.read ? `<button class="btn" id="go-story"><span class="label"><b>Story so far</b><small>${Quest.read} of ${Quest.story.scenes.length} scenes, to read or hear again</small></span><span aria-hidden="true">→</span></button>` : ''}
-      ${typeof Quest === 'object' && Quest.finds ? `<button class="btn" id="go-finds"><span class="label"><b>Lost and found</b><small>${Quest.finds} of ${Quest.items.length} things, and the secret letters they open</small></span><span aria-hidden="true">→</span></button>` : ''}
-      ${typeof Quest === 'object' && VOCAB.length ? `<p class="muted" id="pace-line" style="font-size:14px;margin:0 4px">${esc(Quest.pace())}</p>` : ''}
-      <div class="section-label">Practice</div>
-      ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b>Verb forms</b><small>20 questions: can, let's, if, orders, “made to do it”. Each form is explained first</small></span><span aria-hidden="true">→</span></button>` : ''}
+    ${routeLab ? `<h2>More</h2>${playHtml()}
+    <details class="more-box" id="more-practice"${moreOpen['more-practice'] ? ' open' : ''}><summary>Practise one thing</summary><div class="stack">
+      <button class="btn" id="path-planner"><span class="label"><b>Exam practice</b><small>Reading, listening and timed tests</small></span><span aria-hidden="true">→</span></button>
+      ${VOCAB.some(v => v.vc) ? `<button class="btn" id="go-conj"><span class="label"><b>Verb forms</b><small>20 questions: can, let's, if, orders</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${grammarToSort().length ? `<button class="btn" id="go-gtriage"><span class="label"><b>Sort N4 grammar</b><small>${grammarToSort().length} points you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
       ${wordsToSort().length ? `<button class="btn" id="go-wtriage"><span class="label"><b>Sort words</b><small>${wordsToSort().length} words you may already know</small></span><span aria-hidden="true">→</span></button>` : ''}
       <button class="btn" id="${isQuiet() ? 'quiet-off' : 'quiet-on'}"><span class="label"><b>${isQuiet() ? `Audio questions off until ${esc(quietClock())}` : 'No headphones?'}</b>
         <small>${isQuiet() ? 'Tap to turn them back on' : `Skip audio questions for ${QUIET_MIN} minutes`}</small></span><span aria-hidden="true">${isQuiet() ? '🔇' : '🔈'}</span></button>
-      <button class="btn" id="path-planner"><span class="label"><b>Exam practice</b>
-        <small>Reading, listening, timed practice tests and the full study plan</small></span><span aria-hidden="true">→</span></button>
-      <div class="section-label">Extras</div>
       ${nightLab.home()}
-      <div class="section-label">Settings</div>` : ''}
+    </div></details>
+    <details class="more-box" id="more-settings"${moreOpen['more-settings'] || confirmingReset ? ' open' : ''}><summary>Settings and backup</summary><div class="stack">
+      ${typeof Quest === 'object' && VOCAB.length ? `<p class="muted" id="pace-line" style="font-size:14px;margin:0 4px">${esc(Quest.pace())}</p>` : ''}` : ''}
     <details class="rail-settings"><summary>Daily goal and reviews</summary>
       ${journeySettings()}
       ${schedulerSettings()}
@@ -3055,7 +3070,7 @@ function moreHtml() {
     </div>
     </div></details>
     ${nightLab ? `<details class="rail-settings"><summary>Evening shortcuts</summary>${nightLab.settings()}</details>` : ''}
-    <div class="section-label">Data</div>
+    ${routeLab ? '' : '<div class="section-label">Data</div>'}
     <details class="rail-settings"><summary>Backup and downloads</summary><div class="stack">
     <div class="panel stack">
       <div><h3>Your data</h3><p class="muted" style="margin:4px 0 0;font-size:13px" id="sync-line">${esc(syncText())}</p></div>
@@ -3096,6 +3111,7 @@ function moreHtml() {
     </div>
     </details>
     <p class="muted" style="font-size:12px">Look-alike stroke drawings: KanjiVG © Ulrich Apel, CC BY-SA 3.0. Example sentences: Tanaka Corpus, CC BY. Dictionary: JMdict (EDRDG).<br>Built by lczanna · <a href="https://github.com/lczanna/kanji_mnemonic" target="_blank" rel="noopener">source, and how to build your own with Claude</a>.</p>
+    ${routeLab ? '</div></details>' : ''}
   </div>`;
 }
 
@@ -4012,8 +4028,8 @@ function answerConj(i) {
   saveData();
   renderSession();
 }
-function startConj() {
-  const queue = conjItems(20);
+function startConj(n = 20) {
+  const queue = conjItems(n);
   if (!queue.length) return;
   session = { queue, i: 0, revealed: false, done: 0, kind: 'study', type: 'all' };
   openSheet();
@@ -5241,6 +5257,8 @@ function triageUndo() {
 // ============ EVENTS ============
 document.addEventListener('click', e => {
   if (!e.target.closest('[data-gl], [data-kt], [data-part], #gl-pop')) $('gl-pop').hidden = true;
+  const row = e.target.closest('[data-hunt]');   // a row, bar or line of the data team's evidence
+  if (row && typeof Quest === 'object' && !e.target.closest('[data-gl], [data-say], #gl-pop')) return Quest.hunt(row.dataset.hunt);
   const t = e.target.closest('button, [data-k]');
   if (!t) { if (e.target === $('modal')) $('modal').hidden = true; return; }
   if (t.dataset.say !== undefined) { e.stopPropagation(); return speak(t.dataset.say); }
@@ -5298,6 +5316,7 @@ document.addEventListener('click', e => {
     case 'go-weak': return startWeak();
     case 'go-listen': return startListen();
     case 'go-conj': return startConj();
+    case 'go-surprise': return surprise();
     case 'conj-got': return conjGot();
     case 'conj-forgot': return showForgotten(session.queue[session.i]);
     case 'l-yes': case 'l-no': {
@@ -5626,7 +5645,8 @@ Promise.all([getJson('kanji.json'), getJson('vocab.json', true), getJson('gramma
   nightLab?.ready();
   getJson('data/ruby.json', true).then(x => { if (x && !Array.isArray(x)) RUBY = x; });
   getJson('data/rally.json', true).then(x => { if (typeof Rally === 'object') { Rally.load(x); if (!session && view === 'today') render(); } });
-  getJson('data/story.json', true).then(x => { if (typeof Quest === 'object') { Quest.load(x); if (!session && view === 'today') render(); } });
+  // Both stories together, so a session never starts one because the other was slow.
+  Promise.all([getJson('data/team.json', true), getJson('data/story.json', true)]).then(([t, x]) => { if (typeof Quest === 'object') { Quest.loadTeam(t); Quest.load(x); if (!session && view === 'today') render(); } });
   getJson('speech/index.json', true).then(x => { if (x && !Array.isArray(x)) REC = x; });
   // Exam practice (listening, reading, extra word questions) loads in the background.
   getJson('exam.json', true).then(ex => {

@@ -1288,7 +1288,7 @@ await test('daily mystery resumes at the unanswered clue, keeps the ending and a
   await p.goto(URL_+'#mystery');
   await p.click('[data-pick="0"]');
   await p.reload();
-  await p.click('#path-more');
+  await p.click('#path-more'); await p.evaluate(() => document.querySelectorAll('.more-box').forEach(d => { d.open = true; }));
   await p.click('[data-evening="mystery"]');
   const r = await p.evaluate(() => {
     const dlg = $('night-dialog'), btn = sel => dlg.querySelector(sel).click();
@@ -1322,7 +1322,7 @@ await test('a recovered word unlocks an illustrated keepsake and a safely editab
   });
   eq(result.join(),'true,true,true','earned a stamp and keepsake');
   await p.reload();
-  await p.click('#path-more');
+  await p.click('#path-more'); await p.evaluate(() => document.querySelectorAll('.more-box').forEach(d => { d.open = true; }));
   await p.click('[data-evening="journal"]');
   eq(await p.inputValue('#eve-note'),'東京 <img src=x onerror=alert(1)>','note retained as text');
   eq(await p.locator('#night-dialog img').count(),0,'HTML stays escaped');
@@ -1343,7 +1343,7 @@ await test('an evening window handles midnight and automatic opening defers to a
   eq(result.join(),'false,true,true,true,false','overnight range');
   await p.reload();
   await p.click('#night-close');
-  await p.click('#path-more');
+  await p.click('#path-more'); await p.evaluate(() => document.querySelectorAll('.more-box').forEach(d => { d.open = true; }));
   await p.click('#path-planner');
   await p.click('#quick-round');
   await p.evaluate(()=>saveSession());
@@ -1410,7 +1410,7 @@ await test('an explicit shortcut waits for exam items to load before re-saving t
 
 await test('social minutes preserve zero, support deletion and merge by edit time', async () => {
   const p = await page({ cloud:false });
-  await p.click('#path-more');
+  await p.click('#path-more'); await p.evaluate(() => document.querySelectorAll('.more-box').forEach(d => { d.open = true; }));
   await p.click('[data-view="stats"]');
   const result = await p.evaluate(()=>{
     const write = v => {
@@ -1483,7 +1483,7 @@ await test('cancelling while sync is pending does not start a surprise round', a
   const p = await page({cloud:false});
   await p.addInitScript(fakeClaude, {docs:{meta,cards0:{cards}},hold:true});
   await p.goto(URL_+'?cancel');
-  await p.click('#path-more');
+  await p.click('#path-more'); await p.evaluate(() => document.querySelectorAll('.more-box').forEach(d => { d.open = true; }));
   await p.click('[data-evening="night"]');
   await p.click('#modal-close');
   await p.evaluate(()=>window.__letSyncRun());
@@ -1624,7 +1624,7 @@ await test('Today offers one session, one short trip and More on a small phone; 
       document.documentElement.scrollWidth, $('leg-start').getBoundingClientRect().bottom <= innerHeight];
   });
   eq(r.join(),'4,true,true,false,320,true','simple landing page (start the session, short trip, More, the stamp line)');
-  await p.click('#path-more');
+  await p.click('#path-more'); await p.evaluate(() => document.querySelectorAll('.more-box').forEach(d => { d.open = true; }));
   await p.click('[data-evening="night"]');
   await p.click('[data-pick="0"]');
   await p.click('#night-close');
@@ -1815,7 +1815,7 @@ const legCards = () => {
   kanji.cards.slice(0, 30).forEach(k => { cards[k.kanji] = { stability: 12, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(20), due: daysAgo(3) }; });
   return cards;
 };
-const legPage = async (extra = {}) => { const p = await page({ cloud: false }, Object.assign({ version: 3, cards: legCards(), stats: { totalReviews: 500, correctReviews: 400 }, settings: {}, history: {}, newByDay: {}, triaged: {} }, extra));
+const legPage = async (extra = {}) => { const p = await page({ cloud: false }, Object.assign({ version: 3, cards: legCards(), stats: { totalReviews: 500, correctReviews: 400 }, settings: { story: 'train' }, history: {}, newByDay: {}, triaged: {} }, extra));
   await p.waitForFunction(() => Quest.story && EXAM.qr.length); return p; };
 // Plays the session on screen to its end, like a learner who gets some right and some wrong.
 const playLeg = p => p.evaluate(async () => { const q = s => document.querySelector(s); let n = 0;
@@ -1824,6 +1824,7 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (it.type === 'boss' && it.q?.opts && it.chosen == null && !it.closed) { q(`[data-boss="${it.q.opts.findIndex(o => (o === it.q.right) === good)}"]`).click(); continue; }
     if (q('#boss-show')) { q('#boss-show').click(); continue; } if (q('#boss-hit')) { q(good ? '#boss-hit' : '#boss-miss').click(); continue; }
     if (q('[data-check]')) { (q(`[data-check="${good ? 0 : 1}"]:not(:disabled)`) || q('[data-check="0"]')).click(); continue; }
+    if (it.type === 'story' && q('[data-source]')) { q('[data-source]').click(); continue; } if (q('#case-back')) { q('#case-back').click(); continue; } if (q('[data-hunt]')) { const o = Quest.team.scenes.find(x => x.id === it.id).look.of.find(x => x.id === it.src), h = q(`[data-hunt="${o.key}"]`); (h.querySelector(':scope > button') || h).click(); continue; }
     if (it.type === 'story' && q('[data-path]')) { q('[data-path="1"]').click(); continue; }
     if (it.task === 'order' && !session.revealed) { q('[data-chunk]').click(); continue; }
     if (q('#show-choices')) { q('#show-choices').click(); continue; } if (it.task === 'fill' && !session.revealed) { q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click(); continue; }
@@ -1915,6 +1916,48 @@ await test('story: words to meet first, one question answered from the Japanese,
   yes(/Welcome back/.test(r.home) && /Your words are safe/.test(r.home) && /Ease back in/.test(r.home), r.home); yes(!r.kinds.includes('boss') && r.kinds.endsWith('find,story') && r.n <= 7, 'short, no boss, the scene is there: ' + r.kinds);
   const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), g = story.scenes.filter(s => s.guess), long = g.filter(s => s.guess[1][0].length === Math.max(...s.guess[1].map(x => x.length))).length;
   yes(long <= g.length / 3, 'the true guess is not the longest: ' + long); eq(story.scenes.filter(s => s.check?.[1].length !== 3).length, 0, 'every scene has its question');
+});
+
+// ---------- the data team (data/team.json) ----------
+const teamPage = extra => legPage(Object.assign({ settings: {} }, extra));
+await test('data team: two clues a scene, found by reading; some answers need a clue; decisions move the meters and change later scenes', async () => {
+  const p = await teamPage({ quest: { got: { s01: daysAgo(1) }, read: { s01: daysAgo(1) }, picks: { s01: [1, 5] } } });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = { next: Quest.upcoming().id, home: q('.quest-art').textContent, old: appData.quest.read.s01 && appData.quest.picks.s01[0] };
+    const play = (id, srcs, pick) => { const s = Quest.team.scenes.find(x => x.id === id); appData.quest.got[id] = today(); session = { queue: [{ type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet();
+      $('story-prep')?.click(); for (let i = 0; i < 9 && !q('[data-source]'); i++) $('story-next').click();
+      const res = { sources: document.querySelectorAll('[data-source]').length };
+      for (const k of srcs) { const o = s.look.of.find(x => x.id === k); q(`[data-source="${k}"]`).click(); res.back = !!$('case-back'); const wrong = [...document.querySelectorAll('[data-hunt]')].find(e => e.dataset.hunt !== String(o.key)); (wrong.querySelector(':scope > button') || wrong).click(); res.stay = !$('case-back') && !!q('.miss'); const hit = q(`[data-hunt="${o.key}"]`); (hit.querySelector(':scope > button') || hit).click(); res.found = !!q('.hit'); $('case-back').click(); }
+      res.locked = document.querySelectorAll('.locked').length; res.answers = document.querySelectorAll('[data-path]').length; res.third = document.querySelectorAll('[data-source]').length; if (pick != null) { q(`[data-path="${pick}"]`).click(); for (let i = 0; i < 14 && $('story-next'); i++) $('story-next').click(); } res.read = appData.quest.read[id]; res.meters = ['trust', 'team', 'money'].map(Quest.meter).join(); closeSheet(); parked = null; return res; };
+    out.a = play('d01', ['a', 'b'], 2); out.b = play('d02', ['b', 'c'], 1); out.saved = JSON.parse(localStorage.getItem('kanji_srs_data')).quest.looks.d01[0].join();
+    const text = () => Quest.script(Quest.team.scenes.find(s => s.id === 'd07')).filter(Array.isArray).map(l => l[1]).join(''); appData.quest.picks.d05 = [1, 9]; out.mina = text().includes('今日は、みんな一緒'); appData.quest.picks.d05 = [2, 9]; out.gone = text().includes('空いたままだ');
+    const S = x => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v), a = { looks: { d01: [['a'], 5] }, picks: { d01: [2, 7] } }, b = { looks: { d01: [['a', 'b'], 9], x: 3 } }; out.merge = S(Quest.merge(a, b)) === S(Quest.merge(b, a)) && Quest.merge(a, b).looks.d01[0].join() === 'a,b' && Quest.merge(a, b).picks.d01[0] === 2;
+    for (const s of Quest.team.scenes) appData.quest.read[s.id] = today(); out.after = Quest.upcoming().id; appData.settings.story = 'train'; for (const s of Quest.team.scenes) { delete appData.quest.read[s.id]; delete appData.quest.got[s.id]; } out.train = Quest.upcoming().id; return out; });
+  eq(r.next, 'd01', 'the new story is next'); eq(r.old, 1, 'the train story keeps its place'); yes(/Monday/.test(r.home) && /What goes wrong/.test(r.home), r.home);
+  eq(r.a.sources, 3, 'three places to look'); eq(r.a.back, false, 'no way on before the clue is found'); eq(r.a.stay, true, 'a wrong line: read again'); eq(r.a.found, true, 'the right one counts'); eq(r.a.third, 0, 'only two of them');
+  eq(r.a.locked + '/' + r.a.answers, '0/3', 'with the clue every answer is open'); eq(r.b.locked + '/' + r.b.answers, '1/2', 'without it one stays shut'); eq(r.a.meters, '5,6,5', 'a good decision'); eq(r.b.meters, '4,6,3', 'a bad one'); eq(r.saved, 'a,b', 'what you checked is saved'); yes(r.a.read && r.b.read, 'scenes count as read');
+  yes(r.mina && r.gone, 'an earlier decision changes the last scene'); yes(r.merge, 'devices merge in any order'); eq(r.after, 's02', 'after the week the train goes on'); eq(r.train, 's02', 'and you can switch back any time'); eq(p.errors.join(), '', 'browser errors');
+});
+await test('data team story file: every scene can be solved, every Japanese text has readings, true guesses are not the longest', async () => {
+  const t = JSON.parse(fs.readFileSync(ROOT + 'data/team.json', 'utf8')), idx = JSON.parse(fs.readFileSync(ROOT + 'speech/index.json', 'utf8')), bad = [], kan = /[一-鿿]/;
+  for (const s of t.scenes) {
+    if (!fs.existsSync(ROOT + `images/story/${s.id}.jpg`)) bad.push(s.id + ' picture');
+    if (s.look.of.length !== 3 || s.look.n !== 2) bad.push(s.id + ' sources');
+    const open = s.choices.filter(c => !c.need), good = c => Object.values(c.fx).reduce((a, b) => a + b, 0);
+    if (open.length < 2 || !open.some(c => good(c) >= 0)) bad.push(s.id + ' has no fair answer without the clue'); if (s.choices.some(c => c.need && !s.look.of.some(o => o.id === c.need))) bad.push(s.id + ' clue');
+    for (const o of s.look.of) { const n = { chart: o.bars, table: o.col ? o.cols : o.rows, sql: o.code, mail: o.lines, talk: o.lines }[o.kind].length; if (!(o.key === 'axis' ? o.axis : o.key >= 0 && o.key < n)) bad.push(s.id + o.id + ' key'); }
+    const lines = [...s.lines, ...s.end, ...s.choices.flatMap(c => c.lines), ...s.look.of.flatMap(o => [...(o.lines || []), ...(o.note ? [['n', ...o.note]] : [])])];
+    for (const l of lines) { if (!idx[l[1]]) bad.push('no voice: ' + l[1]); if (!l[2]) bad.push('no English: ' + l[1]); let rest = l[1]; for (const w of [...(t.gl[l[1]] || [])].reverse()) rest = rest.slice(0, w[0]) + rest.slice(w[0] + w[1]); if (kan.test(rest)) bad.push(`no reading for ${rest.match(/[一-鿿]+/)[0]} in ${l[1]}`); }
+  }
+  eq(bad.join('\n'), '', 'problems'); const g = t.scenes.filter(s => s.guess[1][0].length === Math.max(...s.guess[1].map(x => x.length))).length; yes(g <= t.scenes.length / 3, 'true guess the longest: ' + g);
+});
+await test('a boss gives back one message of the deleted chat; More shows the next reward, one surprise and the rest folded away', async () => {
+  const p = await teamPage();
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}; session = { queue: [{ type: 'find', mode: 'play', n: 2 }, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet(); $('find-open').click();
+    out.got = Object.keys(appData.quest.found).filter(k => k.startsWith('log')).length; out.gone = document.querySelectorAll('.msg.gone').length; closeSheet(); parked = null; view = 'more'; render();
+    out.seen = [...document.querySelectorAll('#app button, #app summary')].filter(b => b.offsetWidth && b.checkVisibility()).length; out.ids = ['go-rally', 'go-story', 'go-chat', 'go-surprise', 'set-exam', 'dl-json', 'b-copy', 'path-planner', 'go-conj'].filter(id => !$(id)).join(); $('more-settings').open = true; return out; });
+  eq(r.got, 2, 'two messages after a fight without a miss'); eq(r.gone, 6, 'the others stay deleted'); yes(r.seen <= 8, 'things to tap on More: ' + r.seen); eq(r.ids, '', 'nothing was lost from More');
+  const s = await p.evaluate(async () => { await new Promise(r => setTimeout(r, 60)); render(); const keep = $('more-settings').open, seen = new Set(); for (let i = 0; i < 12; i++) { view = 'more'; render(); $('go-surprise').click(); seen.add(session ? (session.queue[0].type === 'conj' ? 'verbs' : 'round') : 'night'); if (session) { closeSheet(); parked = null; } else { $('night-close')?.click(); $('night-dialog').close?.(); } } return { keep, n: seen.size }; });
+  yes(s.keep, 'an open box stays open when a setting redraws the page'); yes(s.n >= 2, 'surprises differ: ' + s.n); eq(p.errors.join(), '', 'browser errors');
 });
 
 await test('basic words sorted as not known are taught, with furigana before their kanji, and an own hook is kept beside the old one', async () => {
@@ -2126,7 +2169,7 @@ await test('new cards teach the words of the scenes ahead first, and every chapt
   const p = await legPage();
   const r = await p.evaluate(() => { const c0 = JSON.stringify(appData.cards), ahead = Quest.storyWords(), open = newQueueOf('vocab', 9999), can = [...new Set([...open, ...VOCAB.filter(v => v.jl === 'n3' && !appData.cards['v:' + v.w] && unlocked('vocab', v))])].filter(v => ahead.has(v.w)), got = Quest.lessons(8, 0).filter(it => it.type === 'vocab').map(it => it.x.w);
     const nearest = can.sort((a, b) => ahead.get(a.w) - ahead.get(b.w)).slice(0, got.length).map(v => v.w), known = [...ahead.keys()].some(w => appData.cards['v:' + w]);
-    for (const s of Quest.story.scenes) appData.quest.read[s.id] = today();
+    for (const s of [...Quest.story.scenes, ...Quest.team.scenes]) appData.quest.read[s.id] = today();
     return { got, nearest, known, none: Quest.storyWords().size, after: Quest.lessons(4, 0).length, same: JSON.stringify(appData.cards) === c0 }; });
   yes(r.got.length >= 3, 'new words offered'); eq(r.got.join(), r.nearest.join(), 'the nearest scenes first'); eq(r.known, false, 'never a word you already have'); eq(r.none, 0, 'nothing left once all is read'); eq(r.after, 4, 'and new cards go on as before'); yes(r.same, 'no card touched');
   const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), n3 = new Set(vocab.filter(v => v.jl === 'n3').map(v => v.w));
