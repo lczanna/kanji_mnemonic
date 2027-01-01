@@ -467,8 +467,49 @@ await test('conjugation names and grammar words show hiragana until answered rig
 
 await test('"which form fits" sentences: each has one blank and four different forms of its verb, the right one among them', async () => {
   const p = await page({ cloud: false }, { version: 3, cards: {}, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
-  const bad = await p.evaluate(() => CONJ_USE.filter(u => { const it = useItem(u); return !it || it.x.opts.length !== 4 || it.x.opts[it.x.answer] !== conjugate(BY_WORD[u[1]])[u[2]][0] || (u[3].match(/（　）/g) || []).length !== 1 || !CONJ_WHEN[u[2]]; }).map(u => u[0]));
+  const bad = await p.evaluate(() => CONJ_USE.filter(u => { const it = useItem(u); return !it || it.x.opts.length !== 4 || it.x.opts[it.x.answer] !== conjugate(BY_WORD[u[1]])[u[2]][0] || (u[3].match(/（　）/g) || []).length !== 1 || !CONJ_CARD[u[2]]; }).map(u => u[0]));
   eq(bad.join(','), '', 'broken sentences');
+});
+
+await test('verb forms: each new form is taught before it is asked, in plain words; the verb always has hiragana and its card one tap away', async () => {
+  const cards = {}; for (const w of ['書く', '結ぶ', '食べる', '行く', '読む', '走る', '話す', '待つ', '泳ぐ', '急ぐ']) cards['v:' + w] = { stability: 10, difficulty: 3, reps: 4, lapses: 0, lastReview: daysAgo(2), due: daysAgo(-9) };
+  cards['結'] = { stability: 40, difficulty: 3, reps: 9, lapses: 0, lastReview: daysAgo(1), due: daysAgo(-30) };
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {} });
+  const r = await p.evaluate(() => {
+    const seen = [], early = [];
+    for (let i = 0; i < 40; i++) for (const it of conjItems(i % 5 ? 2 : 1)) {
+      const f = it.x.f; if (!f) continue;
+      if (it.teach) { seen.push(f); appData.conj['i:' + f] = { n: 1, ok: 1 }; } else if (CONJ_NEW.includes(f) && !seen.includes(f)) early.push(f);
+    }
+    appData.conj = {};
+    const long = conjItems(20), jargon = JSON.stringify([CONJ_USE, Object.values(CONJ_FORMS).map(f => f.en), CONJ_CARD, GRAMMAR.map(g => [g.meaning, g.formation, g.note, g.mn, g.fill])]).match(/volitional|causative|godan|ichidan/gi);
+    return { seen: seen.join(), early: early.join(), n: long.length, taught: long.filter(x => x.teach === 'form').length, jargon, terms: GRAM_TERMS.filter(t => !TERM_WHY[t[0]]).length,
+      cards: CONJ_NEW.filter(f => !CONJ_CARD[f] || !BY_GID[CONJ_CARD[f].g]?.img || CONJ_CARD[f].uses.length !== 3).join(), term: termItem(TERM_BY['尊敬語']).teach, crowd: noWill({ m: 'to be crowded' }) };
+  });
+  eq(r.seen, 'imp,vol,pot,tara,ba,pass,caus,cp', 'each form is taught once, in order'); eq(r.early, '', 'asked before it was taught');
+  eq(r.n, 20, 'the long drill keeps 20 questions'); eq(r.taught, 3, 'three new forms in it at most'); eq(r.jargon, null, 'textbook words in the explanations');
+  eq(r.cards, '', 'forms without a card, picture or three uses'); eq(r.terms, 0, 'grammar words not explained'); eq(r.term, 'term', 'a new grammar word is shown first'); eq(r.crowd, true, 'no "let\'s be crowded"');
+  const q = await p.evaluate(() => { appData.conj = {}; session = { queue: [Object.assign(conjItem(BY_WORD['結ぶ'], 'imp', 'make'), { teach: 'form' })], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1 }; openSheet();
+    const txt = () => $('sheet').innerText, a = { card: txt().includes('止') && !$('sheet').querySelector('[data-copt]') };
+    $('conj-got').click(); const box = $('sheet').querySelector('.word-front');
+    Object.assign(a, { ask: txt().includes('Tie!'), ruby: [...$('sheet').querySelectorAll('.word-front rt, [data-copt] rt')].map(x => x.textContent).join(), line: box.children.length, size: parseFloat(getComputedStyle(box.firstElementChild).fontSize), met: appData.conj['i:imp'].n });
+    $('conj-forgot').click(); const m = $('modal');
+    Object.assign(a, { open: !m.hidden && !!m.querySelector('img[data-kanji="結"]') && m.innerText.includes('むす'), due: appData.cards['v:結ぶ'].due, reps: appData.cards['v:結ぶ'].reps, lapses: appData.cards['v:結ぶ'].lapses, forgot: appData.quest.forgot['v:結ぶ'] });
+    $('modal-close').click(); a.still = !session.revealed && !!$('sheet').querySelector('[data-copt]');
+    $('sheet').querySelector(`[data-copt="${session.queue[0].x.answer}"]`).click(); a.after = !!$('sheet').querySelector('.verb-strip img') && !!$('sheet').querySelector('.form-more'); return a; });
+  eq(q.card, true, 'the card comes first, with no question'); eq(q.ask, true, 'asked as what you want to say'); eq(q.ruby, 'むす,むす,むす,むす,むす', 'hiragana on the verb and every choice, even for a kanji you know'); eq(q.line, 1, 'the verb stays on one line'); yes(q.size >= 40, 'and large: ' + q.size);
+  eq(q.met, 1, 'the form counts as taught'); eq(q.open, true, 'the kanji card with its picture'); eq(q.due, daysAgo(-1), 'the forgotten word comes back tomorrow'); eq([q.reps, q.lapses].join(), '4,0', 'nothing else about it changes'); eq(q.forgot, daysAgo(0), 'remembered as forgotten');
+  eq(q.still, true, 'back to the same question'); eq(q.after, true, 'the verb with its picture and the form after answering');
+});
+
+await test('a forgotten word opens the next day\'s session, and hiragana returns over a kanji long past its review', async () => {
+  const cards = {}; vocab.filter(v => v.p && v.p < 400).slice(0, 80).forEach((v, i) => { cards['v:' + v.w] = { stability: 8, difficulty: 5, reps: 5, lapses: 0, lastReview: daysAgo(12), due: daysAgo(2) }; });
+  cards['v:結ぶ'] = { stability: 10, difficulty: 3, reps: 5, lapses: 0, lastReview: daysAgo(20), due: daysAgo(0) };
+  cards['結'] = { stability: 11, difficulty: 8, reps: 5, lapses: 2, lastReview: daysAgo(20), due: daysAgo(11) }; cards['命'] = { stability: 11, difficulty: 8, reps: 5, lapses: 2, lastReview: daysAgo(2), due: daysAgo(-9) };
+  const p = await page({ cloud: false }, { version: 3, cards, stats: {}, settings: {}, history: {}, newByDay: {}, triaged: {}, quest: { forgot: { 'v:結ぶ': daysAgo(1), 'v:古い': daysAgo(40) } } });
+  const r = await p.evaluate(() => { const q = Quest.build(RailPath.duePool()), rec = q.filter(x => x.mode === 'quiz' && ['vocab', 'kanji', 'grammar'].includes(x.type) && !x.gate);
+    return { first: rec[0].x.w, gap: !!rec[0].gap, kept: Object.keys(Quest.merge(appData.quest, { forgot: { 'v:書く': today() } }).forgot).sort().join(), old: furiHtml('結ぶ', 'むすぶ').includes('<rt>'), fresh: furiHtml('命', 'いのち').includes('<rt>') }; });
+  eq(r.first, '結ぶ', 'asked first'); eq(r.gap, false, 'as the plain word'); eq(r.kept, 'v:書く,v:結ぶ', 'synced; old ones dropped'); eq(r.old, true, '11 days overdue: hiragana back'); eq(r.fresh, false, 'seen two days ago: bare');
 });
 
 await test('N4 grammar: sorted like words (Know it makes a check card, Not yet waits as a new card) and taught before new N3 grammar', async () => {
@@ -1787,7 +1828,7 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (it.task === 'order' && !session.revealed) { q('[data-chunk]').click(); continue; }
     if (q('#show-choices')) { q('#show-choices').click(); continue; } if (it.task === 'fill' && !session.revealed) { q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click(); continue; }
     if (it.type === 'exam' && !session.revealed) { const qi = it.x.questions ? it.x.questions.findIndex((_, i) => it.answers[i] == null) : 0; q(`[data-eopt^="${qi}:"]`).click(); continue; }
-    if (it.type === 'conj' && !session.revealed) { q('[data-copt]').click(); continue; }
+    if (it.type === 'conj' && !session.revealed) { (q('#conj-got') || q('[data-copt]')).click(); continue; }
     const b = ['#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#had-it', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
     if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } $('guess-done')?.click(); });
 
