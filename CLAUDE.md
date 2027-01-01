@@ -93,7 +93,7 @@ pitch. For the Claude link, read the published `audio/packs/clips.json` and run
 `python3 tools/pack_audio.py <scratch dir> --keep <that index> --speech-kbps 20`: clips stay in their published packs, so only the packs
 holding re-recorded clips need publishing. Packs are plain MP3 bytes (`c00.mp3`…), not base64: the link holds at most
 256 MB a version: with --quality 60 and --speech-kbps 20 (word and sentence clips; listening items stay as recorded)
-it was ~249 MB with story book 4 (limit 256 MB): make room (lower quality, drop unused clips) before adding a fifth book. One publish sends at most 64 MB, so a full repack goes up in parts.
+it was ~252 MB with the first data-team week (limit 256 MB): make room (lower quality, drop unused clips) before adding a fifth book. One publish sends at most 64 MB, so a full repack goes up in parts.
 
 ## Conjugation drill
 
@@ -150,6 +150,19 @@ The story is `data/story.json`. Keep scene ids and add new scenes at the end (pr
 `{"s15": 1}` shows it only after that choice. After changing text run `python3 tools/gen_story.py --gloss` (readings and meanings; fixes in
 `data/story_gloss.json`; no JMdict needed), then `--audio` (one voice per character), `--pictures` (the traveller is the reader: hood up, seen from
 behind), then `tools/pack_audio.py`. Publish `data/story.json`, `images/story/`, the new audio packs and `clips.json`, `speech/index.json` if it is on the link.
+
+## The data-team story (default)
+
+The train was "not so much my genre": sessions now follow `data/team.json` ("Data never sleeps"; `settings.story`: absent or `team`, or `train`), and go on with the train when it is
+finished. Both keep their places in `appData.quest` by scene id (`d01`…); More → Stories switches. Genre: an office data thriller with SQL, charts, cloud bills and contracts; the reader works with data.
+A scene: `lines`, then `look` (three sources, time for two: `chart`, `table` (`col: true` = tap a column), `sql`, `mail`, `talk`; each has a `hunt` question answered by tapping `key`), then `choices`
+with `fx` on the three meters (trust, team, money; added up from the picks, never stored) and maybe `need` (the source that opens it), then `end`. `when` can test a pick (`{"d05": 1}`) or a meter (`{"trust": [7, 10]}`).
+Every scene needs a fair answer without the clue, real consequences later, and its data trap must be true (an average with an outlier, a cut axis, a common cause). Japanese only until the clue is found.
+What you checked is in `quest.looks`. Bosses give back the eight messages of a deleted chat (`found.log0`…) instead of lost objects. Open threads for week two: whose name is on the three-year-old deletion (the reader's own),
+who A and B in the chat are, the copy B kept, who opened the door for Shiraishi, the new station beside the harbour store, and the file "見るな".
+Readings: `data/team_gloss.json` (numbers need whole phrases: 六百円 ろっぴゃくえん), then `gen_story.py --gloss|--audio|--pictures|--faces --file data/team.json`. Publish `data/team.json`, `images/story/d*.jpg`, `team-faces.jpg`, the audio packs, `clips.json`, `speech/index.json`.
+
+More stays one screen: next stamp, Stories and the chat, "Surprise me", and two folded boxes (practice; settings and backup). New settings go in a box, never on the page.
 
 ## Publishing tool
 

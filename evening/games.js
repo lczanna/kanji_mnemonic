@@ -8,8 +8,8 @@
 // merged across devices by merge().
 const Quest = (() => {
   const GOAL = 3;
-  let story = null, clock = 0;
-  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {} });
+  let story = null, team = null, clock = 0;
+  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {}, looks: {} });
   const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   // Every device's copy counts: most sessions per day, each scene's earliest date, the first choice made, the best time.
   function merge(...copies) {
@@ -18,13 +18,15 @@ const Quest = (() => {
       if (!q || typeof q !== 'object') continue;
       for (const [d, k] of Object.entries(q.days || {})) if (validDay(d) && Number.isInteger(k) && k > 0) n.days[d] = Math.max(n.days[d] || 0, Math.min(k, 99));
       for (const f of ['got', 'read', 'found', 'opened']) for (const [id, d] of Object.entries(q[f] || {})) if (validDay(d) && (!n[f][id] || d < n[f][id])) n[f][id] = d;
-      for (const [f, max] of [['picks', 1], ['guess', 2], ['check', 1]]) for (const [id, p] of Object.entries(q[f] || {})) {   // the first choice made counts
+      for (const [f, max] of [['picks', 2], ['guess', 2], ['check', 1]]) for (const [id, p] of Object.entries(q[f] || {})) {   // the first choice made counts
         if (!Array.isArray(p) || !Number.isInteger(p[0]) || p[0] < 0 || p[0] > max || !Number.isFinite(p[1])) continue;
         const o = n[f][id];
         if (!o || p[1] < o[1] || (p[1] === o[1] && p[0] < o[0])) n[f][id] = [p[0], p[1]];
       }
       for (const [k, h] of Object.entries(q.hooks || {})) if (Array.isArray(h) && typeof h[0] === 'string' && Number.isFinite(h[1]) && !(n.hooks[k]?.[1] >= h[1])) n.hooks[k] = [h[0].slice(0, 300), h[1]];   // your own hooks: the latest wording
       for (const [k, ds] of Object.entries(q.fights || {})) if (Array.isArray(ds)) { const all = [...new Set([...(n.fights[k] || []), ...ds.filter(d => validDay(d) && d > addDays(today(), -7))])].sort().slice(-3); if (all.length) n.fights[k] = all; }
+      // What you checked before deciding: the copy that checked more counts.
+      for (const [id, l] of Object.entries(q.looks || {})) if (Array.isArray(l) && Array.isArray(l[0]) && l[0].every(x => typeof x === 'string') && Number.isFinite(l[1])) { const o = n.looks[id]; if (!o || l[0].length > o[0].length || (l[0].length === o[0].length && l[1] < o[1])) n.looks[id] = [l[0].slice(0, 6), l[1]]; }
       for (const [k, d] of Object.entries(q.forgot || {})) if (validDay(d) && d > addDays(today(), -14) && !(n.forgot[k] >= d)) n.forgot[k] = d;   // words you said you had forgotten
       for (const [k, s] of Object.entries(q.best || {})) if (Number.isFinite(s) && s > 0) n.best[k] = Math.min(n.best[k] || Infinity, s);
       if (Number.isInteger(q.won)) n.won = Math.max(n.won, q.won);
@@ -32,14 +34,27 @@ const Quest = (() => {
     return n;
   }
   const data = () => appData.quest ||= blank();
-  const scenes = () => story ? story.scenes : [];
-  const byId = id => scenes().find(s => s.id === id);
+  // Two stories: the data team (data/team.json, the default) and the train (data/story.json). Each keeps its own place.
+  // The one you follow comes first; when it is finished, the sessions go on with the other.
+  const following = () => team && appData.settings.story !== 'train' ? 'team' : 'train';
+  const seriesOf = s => team?.scenes.includes(s) ? team : story;
+  const bothStories = () => [team, story].filter(Boolean);
+  const byId = id => bothStories().flatMap(x => x.scenes).find(s => s.id === id);
+  function current() {
+    const [a, b] = following() === 'team' ? [team, story] : [story, team], open = x => x?.scenes.some(s => !data().read[s.id]);
+    return (open(a) || !open(b) ? a : b) || a || b;
+  }
+  const scenes = () => current()?.scenes || [];
   const legs = (d = today()) => data().days[d] || 0;
   const played = () => Object.values(data().days).reduce((a, b) => a + b, 0);   // sessions ever
   const goal = () => [1, 2, 3].includes(appData.settings.legGoal) ? appData.settings.legGoal : GOAL;
   const unread = () => scenes().find(s => data().got[s.id] && !data().read[s.id]) || null;   // unlocked, not read yet
   const upcoming = () => scenes().find(s => !data().got[s.id] && !data().read[s.id]) || null;
   const lastRead = () => scenes().filter(s => data().read[s.id]).at(-1) || null;
+  function loadTeam(x) {
+    if (!x || !Array.isArray(x.scenes)) return;
+    team = x; Object.assign(GL, x.gl || {});
+  }
   function load(x) {
     if (!x || !Array.isArray(x.scenes)) return;
     story = x;
@@ -61,7 +76,7 @@ const Quest = (() => {
   function verdict(s) {
     const g = guessed(s);
     if (g == null || !s.guess) return '';
-    const done = scenes().filter(x => x.guess && data().read[x.id] && guessed(x) != null), right = done.filter(x => guessed(x) === 0).length;
+    const done = seriesOf(s).scenes.filter(x => x.guess && data().read[x.id] && guessed(x) != null), right = done.filter(x => guessed(x) === 0).length;
     return `<div class="guess ${g === 0 ? 'right' : ''}"><small>${esc(s.guess[0])}</small><b>${g === 0 ? 'You saw it coming!' : 'It fooled you!'}</b><p>${g === 0 ? '' : `You guessed: ${esc(s.guess[1][g])}.<br>The truth: `}${esc(s.guess[1][0])}.</p><small>Detective score: ${right} of ${done.length}</small></div>`;
   }
   // Lost objects: one in the box after every boss, won or lost (a prize for a perfect fight would pay you to fool
@@ -87,7 +102,26 @@ const Quest = (() => {
     return `<div class="set-dots" aria-label="${n} of 3">${itemsOf(f).map(x => has(x) ? objectHtml(x) : '<i class="object none">?</i>').join('')}</div>
       <small>${n < 3 ? `${3 - n} more open${n === 2 ? 's' : ''} a secret letter from <b lang="ja">${esc(f.owner)}</b>` : data().read[f.after] ? 'All three: the letter is open!' : `All three! The letter is sealed until chapter ${c.ch}.`}</small>`; };
   const itemHtml = x => `<h2 lang="ja">${glossHtml(x.ja)}</h2><p>${esc(x.en)}</p><p class="find-note" lang="ja">${glossHtml(x.note[0])} ${sayBtn(x.note[0])}</p><p class="muted">${esc(x.note[1])}</p>`;
+  // While you follow the data team, a boss leaves one message of a deleted chat instead: eight of them, in any order.
+  const chatLeft = () => following() === 'team' ? team.chat.lines.map((_, i) => 'log' + i).filter(id => !data().found[id]) : [];
+  const chatGot = () => team ? team.chat.lines.filter((_, i) => data().found['log' + i]).length : 0;
+  const chatHtml = fresh => `<div class="chat-log">${team.chat.lines.map(([at, who, ja, en], i) => data().found['log' + i]
+    ? `<div class="msg ${who === 'A' ? 'a' : 'b'}${(fresh || []).includes('log' + i) ? ' new' : ''}"><small>${at} · ${who}</small><p lang="ja">${spoken(ja)}</p><p class="line-en">${esc(en)}</p></div>`
+    : `<div class="msg gone ${who === 'A' ? 'a' : 'b'}"><small>${at} · ${who}</small><p aria-label="deleted">${'█'.repeat(Math.min(12, Math.ceil(ja.length / 2)))}</p></div>`).join('')}</div>`;
+  function openChat() {
+    if (!team) return;
+    $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2 lang="ja">${plainFuri(team.chat.t)}</h2><button class="small-btn" id="modal-close">Close</button></div>
+      <p class="muted">${chatGot() < team.chat.lines.length ? 'Every word thief you fight gives back one message.' : 'You have recovered the whole chat.'}</p><div class="story-scene en">${chatHtml()}</div></div>`;
+    $('modal').hidden = false; $('modal').scrollTop = 0;
+  }
   function drawFind(it, frame) {
+    const isChat = it.open ? it.open.some(id => id.startsWith('log')) : story && chatLeft().length;
+    if (isChat && team) {
+      if (!it.open) return frame(`<div class="eyebrow">Deleted data</div><h2>The thief dropped a file</h2><button class="find-file" id="find-open" aria-label="Recover the file"><span aria-hidden="true">01101<br>10010<br>01011</span></button><p>Tap to recover it.</p>`, '');
+      const n = chatGot(), of = team.chat.lines.length;
+      return frame(`<div class="eyebrow">Recovered · ${n} of ${of} messages</div><h2 lang="ja">${plainFuri(team.chat.t)}</h2><div class="story-scene en">${chatHtml(it.open)}</div><p class="muted">${n < of ? 'Someone deleted this chat. Each boss gives back one more message.' : 'That is the whole chat. Who are A and B?'}</p>`,
+        '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>');
+    }
     const next = '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>';
     if (!story) return frame('<p>Something fell on the platform…</p>', next);
     if (!it.open) {
@@ -103,7 +137,7 @@ const Quest = (() => {
     if (it?.type !== 'find' || it.open) return;
     if (!fresh()) return;
     it.open = [];
-    for (let k = 0; k < (it.n || 1); k++) { const x = find(); if (x) { data().found[x.id] = today(); it.open.push(x.id); } }
+    for (let k = 0; k < (it.n || 1); k++) { const log = shuffle(chatLeft())[0]; if (log) { data().found[log] = today(); it.open.push(log); continue; } const x = find(); if (x) { data().found[x.id] = today(); it.open.push(x.id); } }
     drawnItem = null; saveData(); renderSession();
   }
   function openLetter(id) {
@@ -222,9 +256,9 @@ const Quest = (() => {
   // of new cards changes: words still wait for their kanji, as everywhere.
   function storyWords() {
     const out = new Map();
-    for (const s of scenes()) {
+    for (const s of [...scenes(), ...bothStories().filter(x => x !== current()).flatMap(x => x.scenes)]) {
       if (data().read[s.id]) continue;
-      for (const t of [...s.lines, ...s.choices.flatMap(c => c.lines), ...s.end].map(l => l[1])) for (const w of story.gl[t] || [])
+      for (const t of [...s.lines, ...clueLines(s), ...s.choices.flatMap(c => c.lines), ...s.end].map(l => l[1])) for (const w of GL[t] || [])
         if (BY_WORD[w[3]] && !cardOf('v:' + w[3]) && !out.has(w[3])) out.set(w[3], out.size);
     }
     return out;
@@ -494,10 +528,15 @@ const Quest = (() => {
   }
 
   // ---------- story ----------
-  const shows = when => !when || Object.entries(when).every(([id, p]) => (data().picks[id]?.[0] ?? 0) === p);
+  const clueLines = s => (s.look?.of || []).flatMap(o => [...(o.lines || []), ...(o.note ? [['n', ...o.note]] : [])]);
+  const shows = when => !when || Object.entries(when).every(([id, p]) => Array.isArray(p) ? meter(id) >= p[0] && meter(id) <= p[1] : (data().picks[id]?.[0] ?? 0) === p);
+  // The data team's three meters, added up from the decisions so far (never stored: the decisions are).
+  const meter = k => Math.max(0, Math.min(10, team.scenes.reduce((a, s) => a + (data().picks[s.id] ? s.choices[data().picks[s.id][0]]?.fx[k] || 0 : 0), team.meters[k][2])));
+  const metersHtml = fx => `<div class="meters">${Object.entries(team.meters).map(([k, [ja, en]]) => { const v = meter(k), d = fx?.[k] || 0; return `<div${d ? ` class="${d > 0 ? 'up' : 'down'}"` : ''}><small><span lang="ja">${plainFuri(ja)}</span> ${esc(en)}</small><i role="img" aria-label="${v} of 10"><b style="width:${v * 10}%"></b></i>${fx ? `<em>${d > 0 ? '▲ +' + d : d < 0 ? '▼ ' + d : '·'}</em>` : ''}</div>`; }).join('')}</div>`;
   // The scene as this reader sees it: earlier choices decide some lines, this one's choice the rest.
   function script(s) {
     const pick = data().picks[s.id]?.[0], before = s.lines.filter(l => shows(l[3]));
+    if (s.look) return pick == null ? [...before, 'case'] : [...before, { pick }, ...s.choices[pick].lines, 'fx', ...s.end.filter(l => shows(l[3]))];
     if (pick == null && s.check && !data().check[s.id]) return [...before, 'check'];   // first, one question on what you just read
     return pick == null ? [...before, 'ask'] : [...before, { pick }, ...s.choices[pick].lines, ...s.end];
   }
@@ -505,12 +544,12 @@ const Quest = (() => {
   // A line never ends in a lone 。or ▶, nor an opening 「 at the edge: they stay with their word.
   const spoken = t => `${glossHtml(t)} ${sayBtn(t)}`.replace(/「(<button class="gl[\s\S]*?<\/button>)/g, '<span class="nb">「$1</span>').replace(/(<button class="gl(?:(?!<button class="gl)[\s\S])*)$/, m => m.replace(/<[^>]*>/g, '').length < 10 && !m.includes('</span>') ? `<span class="nb">${m}</span>` : m);
   function lineHtml(l, isNew, proof) {
-    const who = story.who[l[0]];
-    return `<div class="line ${who ? l[0] === 'me' ? 'me' : 'said' : 'told'}${isNew ? ' new' : ''}${proof ? ' proof' : ''}">${proof ? '<small>Right. It was here:</small>' : ''}${who ? `<small><span lang="ja">${esc(who[0])}</span> · ${esc(who[1])}</small>` : ''}
+    const who = (story?.who || {})[l[0]] || (team?.who || {})[l[0]], face = team ? team.faces.indexOf(l[0]) : -1;
+    return `<div class="line ${who ? l[0] === 'me' ? 'me' : 'said' : 'told'}${isNew ? ' new' : ''}${proof ? ' proof' : ''}">${proof ? '<small>Right. It was here:</small>' : ''}${who ? `<small>${face >= 0 ? `<i class="face" style="background-position:${face / (team.faces.length - 1) * 100}% 0"></i>` : ''}<span lang="ja">${esc(who[0])}</span> · ${esc(who[1])}</small>` : ''}
       <p lang="ja">${spoken(l[1])}</p><p class="line-en">${esc(l[2])}</p></div>`;
   }
   const pickHtml = (s, p) => `<div class="line picked"><small>You chose</small><p lang="ja">${glossHtml(s.choices[p].ja)}</p><p class="line-en">${esc(s.choices[p].en)}</p></div>`;
-  const chapter = s => { const n = scenes().filter(x => x.ch === s.ch).indexOf(s) + 1; return `Chapter ${s.ch} · scene ${n}`; };
+  const chapter = s => { if (s.day) return `Data never sleeps · ${s.day[1]}`; const n = story.scenes.filter(x => x.ch === s.ch).indexOf(s) + 1; return `Chapter ${s.ch} · scene ${n}`; };
   function drawStory(it, frame) {
     if (it.leg && !it.counted) {   // the games are done: the session counts now, even if you read the scene later
       it.counted = true;
@@ -529,17 +568,18 @@ const Quest = (() => {
     if (!s) { session.i++; return renderSession(); }
     it.id = s.id;
     const meet = it.prep ? [] : ahead(s);
+    if (s.look && it.at >= script(s).indexOf('case') && data().picks[s.id] == null) return drawCase(it, s, frame);
     if (meet.length >= 3 && !it.at && data().picks[s.id] == null) return drawAhead(s, meet, frame);
-    const lines = script(s), at = Math.min(it.at, lines.length - 1), cur = lines[at], checking = cur === 'check', asking = cur === 'ask' || checking, last = !asking && at === lines.length - 1;
+    const lines = script(s), at = Math.min(it.at, lines.length - 1), cur = lines[at], checking = cur === 'check', from = s.look && data().picks[s.id] ? lines.findIndex(l => l.pick != null) : 0, asking = cur === 'ask' || checking, last = !asking && at === lines.length - 1;
     if (last && !data().read[s.id]) { data().read[s.id] = today(); saveData(); }
     frame(`<div class="story-scene${it.en && !checking ? ' en' : ''}"><div class="eyebrow">${chapter(s)}</div><h2 lang="ja">${glossHtml(s.t)}</h2>
       <img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}" onerror="this.hidden=true">
       <div class="story-tools"><button class="small-btn" id="story-en" aria-pressed="${!!it.en}">${it.en ? 'Hide English' : 'Show English'}</button>
         <button class="small-btn" id="story-voice" aria-pressed="${voiceOn()}">${voiceOn() ? '🔊 Reads aloud' : '🔈 Read aloud'}</button></div>
-      <div class="lines">${lines.slice(0, at + 1).map((l, j) => l === 'ask' || l === 'check' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l, j === at, it.proof && l[1] === s.check?.[2])).join('')}</div>
+      <div class="lines">${lines.slice(0, at + 1).map((l, j) => j < from || l === 'ask' || l === 'check' ? '' : l === 'fx' ? metersHtml(s.choices[data().picks[s.id][0]].fx) : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l, j === at, it.proof && l[1] === s.check?.[2])).join('')}</div>
       ${checking ? `<div class="story-ask"><small>Did you catch it? The answer is in the Japanese.</small><b>${esc(s.check[0])}</b>${options(s).map(i => `<button class="tile${(it.tried || []).includes(i) ? ' bad' : ''}" data-check="${i}" ${(it.tried || []).includes(i) ? 'disabled' : ''}><span>${esc(s.check[1][i])}</span></button>`).join('')}${it.tried?.length ? '<small>Not that one. Read it once more; tap a word for its meaning.</small>' : ''}</div>`
         : asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => `<div class="story-pick"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button><span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>` : ''}
-      ${last ? `${verdict(s)}<p class="story-more" lang="ja">つづく</p>` : ''}</div>`,
+      ${last ? `${verdict(s)}<p class="story-more" lang="ja">${s === team?.scenes.at(-1) ? '第一週・終わり' : 'つづく'}</p>${s === team?.scenes.at(-1) ? '<p>End of week one. Want to know whose name that really is? Ask Claude for week two.</p>' : ''}` : ''}</div>`,
       asking ? '' : `<div class="row one"><button class="ans next" id="${last ? 'game-next' : 'story-next'}">${last ? 'To be continued…' : 'Next'}</button></div>`);
     const el = document.querySelector('.line.new') || document.querySelector('.story-ask');
     if (at > 0 && el) (asking ? document.querySelector('.story-ask') : el).scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
@@ -548,13 +588,62 @@ const Quest = (() => {
   // Words of the scene you have no card for yet: the five that matter most, before you read.
   function ahead(s) {
     const n = new Map(), pick = data().picks[s.id]?.[0];
-    for (const l of [...s.lines, ...s.end, ...(pick == null ? s.choices.flatMap(c => c.lines) : s.choices[pick].lines)]) if (shows(l[3])) for (const w of story.gl[l[1]] || [])
+    for (const l of [...s.lines, ...clueLines(s), ...s.end, ...(pick == null ? s.choices.flatMap(c => c.lines) : s.choices[pick].lines)]) if (shows(l[3])) for (const w of GL[l[1]] || [])
       if (BY_WORD[w[3]] && /[\u4e00-\u9fff]/.test(w[3]) && !cardOf('v:' + w[3])) n.set(w[3], { w, k: (n.get(w[3])?.k || 0) + 1 });
     return [...n.values()].sort((a, b) => b.k - a.k || (BY_WORD[a.w[3]].p || 9999) - (BY_WORD[b.w[3]].p || 9999)).slice(0, 5).map(x => x.w);
   }
   function drawAhead(s, words, frame) {
     frame(`<div class="eyebrow">${chapter(s)}</div><h2>Words you’ll meet</h2><div class="match-list ahead">${words.map(w => `<div><b lang="ja">${rubyHtml(w[3], w[4])}</b><span>${esc(w[5].replace(/;? ?\([^)]*[\u3040-\u30ff\u4e00-\u9fff][^)]*\)[^;]*/g, '').trim() || short(BY_WORD[w[3]]))}</span>${sayBtn(sayText(w[3], w[4]))}</div>`).join('')}</div><p>New to you, and in this scene. Tap any of them while you read; your next cards teach them.</p>`,
       '<div class="row one"><button class="ans next" id="story-prep">Read the scene</button></div>');
+  }
+  // ---------- the data team: look for clues, then decide ----------
+  // A scene with "look" gives you time for two sources (a chart, a table, a query, an email, a talk). In each one you tap the
+  // line, row or bar that answers a question: reading is how you find the clue. Some answers need a clue you may not have.
+  const looked = s => data().looks?.[s.id]?.[0] || [];
+  const KIND = { chart: '📊', table: '▦', sql: '⌨', mail: '✉', talk: '💬' };
+  function wordsOf(o) {   // the words of a chart, table or query, to tap for their meaning
+    const ts = [...new Set([o.title, ...(o.cols || []), ...(o.rows || []).flat(), ...(o.bars || []).map(b => b[0]), ...(o.code || []).map(c => c[1])])].filter(t => t && !/^\d/.test(t) && GL[t]?.length && /[一-鿿ァ-ヶ]/.test(t));
+    return ts.length ? `<div class="case-words" lang="ja">${ts.slice(0, 9).map(t => glossHtml(t)).join('<span aria-hidden="true"> · </span>')}</div>` : '';
+  }
+  function sourceHtml(o, it) {
+    const hit = it.hit, cls = i => hit && i === o.key ? ' hit' : it.bad === i ? ' miss' : '', dis = hit ? 'disabled' : '', code = (o.sql || o.code || []);
+    const sqlText = t => esc(t).replace(/\b(SELECT|FROM|WHERE|ORDER BY|DELETE|JOIN|USING|AND|AVG)\b/g, '<b>$1</b>');
+    const body = o.kind === 'chart' ? (() => { const lo = o.axis || 0, hi = o.axis ? 100 : Math.max(...o.bars.map(b => b[1]));
+      return `<div class="cbars${o.axis ? ' trick' : ''}">${o.axis ? `<div class="axis"><span>${hi}</span><button class="${cls('axis')}" data-hunt="axis" ${dis}>${lo}</button></div>` : ''}${o.bars.map(([l, v], i) => `<button class="cbar${cls(i)}" data-hunt="${i}" ${dis}><small>${v}</small><i style="height:${Math.max(2, (v - lo) / (hi - lo) * 130)}px"></i><span lang="ja">${plainFuri(l)}</span></button>`).join('')}</div>`; })()
+      : o.kind === 'table' ? `<div class="case-table"><table><thead><tr>${o.cols.map((c, j) => `<th${o.col ? ` data-hunt="${j}" class="tap${cls(j)}"` : ''} lang="ja">${plainFuri(c)}</th>`).join('')}</tr></thead><tbody>${o.rows.map((r, i) => `<tr${o.col ? '' : ` data-hunt="${i}" class="tap${cls(i)}"`}>${r.map((c, j) => `<td${o.col ? ` data-hunt="${j}" class="tap${cls(j)}"` : ''} lang="ja">${plainFuri(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+      : o.kind === 'sql' ? `<div class="sql">${o.code.map(([c, ja], i) => `<button class="${cls(i)}" data-hunt="${i}" ${dis}><code>${sqlText(c)}</code>${ja ? `<span lang="ja">-- ${plainFuri(ja)}</span>` : ''}</button>`).join('')}</div>`
+      : `<div class="${o.kind === 'mail' ? 'mail' : ''} hunt-lines${hit ? ' done' : ''}">${o.kind === 'mail' ? `<div class="mail-head"><small>From</small> <span lang="ja">${plainFuri(o.from)}</span><br><small>Subject</small> <b lang="ja">${plainFuri(o.subj)}</b></div>` : ''}${o.lines.map((l, i) => `<div class="hunt${cls(i)}"${hit ? '' : ` data-hunt="${i}"`}>${lineHtml(o.kind === 'mail' ? ['n', ...l.slice(1)] : l)}${hit ? '' : '<button aria-label="This line"></button>'}</div>`).join('')}</div>`;
+    return `<div class="source">${o.sql ? `<div class="sql small">${code.map(([c]) => `<code>${sqlText(c)}</code>`).join('')}</div>` : ''}${o.title ? `<div class="source-title"><span lang="ja">${plainFuri(o.title)}</span>${o.unit ? ` <small lang="ja">${plainFuri(o.unit)}</small>` : ''}</div>` : ''}${body}</div>${wordsOf(o)}`;
+  }
+  const clue = o => o.note || o.lines[o.key].slice(1);   // what you learned there
+  function drawCase(it, s, frame) {
+    const seen = looked(s), o = s.look.of.find(x => x.id === it.src), head = `<div class="eyebrow">${chapter(s)}</div>`;
+    const tools = `<div class="story-tools"><button class="small-btn" id="story-en" aria-pressed="${!!it.en}">${it.en ? 'Hide English' : 'Show English'}</button></div>`;
+    if (o) return frame(`<div class="story-scene case${it.en && it.hit ? ' en' : ''}">${head}<h2 lang="ja">${plainFuri(o.ja)}</h2><p class="hunt-ask${it.hit ? ' found' : ''}">${it.hit ? 'Clue found' : esc(o.hunt)}</p>${sourceHtml(o, it)}
+        ${it.hit && o.note ? `<div class="line proof"><p lang="ja">${spoken(o.note[0])}</p><p class="line-en">${esc(o.note[1])}</p></div>` : ''}
+        ${it.bad != null && !it.hit ? `<p class="muted" role="status">${it.miss >= 2 ? '' : 'Not that one. Read it once more; tap a word for its meaning.'}</p>` : ''}${it.hit ? tools : ''}</div>`,
+      it.hit ? `<div class="row one"><button class="ans next" id="case-back">${seen.length < s.look.n ? 'Back to the team' : 'Time to decide'}</button></div>` : it.miss >= 2 ? '<div class="row one"><button class="ans skip" id="case-show">Show me</button></div>' : '');
+    const known = seen.length ? `<div class="known"><small>What you know</small>${seen.map(id => s.look.of.find(x => x.id === id)).map(x => `<div><p lang="ja">${glossHtml(clue(x)[0])}</p><p class="line-en">${esc(clue(x)[1])}</p></div>`).join('')}</div>` : '';
+    if (seen.length < s.look.n) return frame(`<div class="story-scene case${it.en ? ' en' : ''}">${head}<h2>Where do you look?</h2>${metersHtml()}<p class="case-left">${esc(s.look.ask)}</p>
+      <div class="sources">${s.look.of.filter(x => !seen.includes(x.id)).map(x => `<button class="tile" data-source="${x.id}"><i aria-hidden="true">${KIND[x.kind]}</i><span><span lang="ja">${plainFuri(x.ja)}</span><span class="line-en">${esc(x.en)}</span></span></button>`).join('')}</div>${known}${tools}</div>`, '');
+    frame(`<div class="story-scene case${it.en ? ' en' : ''}">${head}<h2>Your decision</h2>${metersHtml()}${known}
+      <div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => c.need && !seen.includes(c.need) ? '<div class="locked">🔒 Another answer needs a clue you don’t have</div>' : `<div class="story-pick"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button><span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>${tools}</div>`, '');
+  }
+  const caseAt = () => { const it = session?.queue[session.i], s = it?.type === 'story' && byId(it.id); return s?.look && data().picks[s.id] == null ? [it, s, s.look.of.find(x => x.id === it.src)] : []; };
+  function openSource(id) {
+    const [it, s] = caseAt();
+    if (!s || looked(s).includes(id) || looked(s).length >= s.look.n || !s.look.of.some(x => x.id === id)) return;
+    Object.assign(it, { src: id, hit: false, bad: null, miss: 0 }); drawnItem = null; renderSession();
+  }
+  function hunt(v) {
+    const [it, s, o] = caseAt();
+    if (!o || it.hit) return;
+    const i = v === 'axis' ? v : +v;
+    if (i !== o.key) { it.bad = i; it.miss = (it.miss || 0) + 1; const y = $('sheet').scrollTop; renderSession(); $('sheet').scrollTop = y; return; }
+    it.hit = true; it.bad = null;
+    (data().looks ||= {})[s.id] = [[...looked(s), o.id], Date.now()];
+    saveData(); const y = $('sheet').scrollTop; renderSession(); $('sheet').scrollTop = y;
+    document.querySelector('.line.proof, .hunt.hit')?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
   }
   function answerCheck(i) {
     const it = session?.queue[session.i], s = it?.type === 'story' && byId(it.id);
@@ -570,20 +659,21 @@ const Quest = (() => {
   }
   function choose(p) {
     const it = session?.queue[session.i], s = it?.type === 'story' && byId(it.id);
-    if (!s || (p !== 0 && p !== 1) || data().picks[s.id]) return;
+    const c = s?.choices[p];
+    if (!c || data().picks[s.id] || (s.look && (looked(s).length < s.look.n || (c.need && !looked(s).includes(c.need))))) return;
     data().picks[s.id] = [p, Date.now()];
-    it.at++; it.proof = false;   // your choice stays on screen, with the first line it leads to
+    it.at = s.look ? script(s).findIndex(l => l.pick != null) + 1 : it.at + 1; it.proof = false; if (s.look) drawnItem = null;   // your choice stays on screen, with the first line it leads to
     saveData();
     renderSession();
   }
   // The scenes read so far, with the choices made: More → Story so far.
   function open(id) {
-    const read = scenes().filter(s => data().read[s.id]), s = id && byId(id);
-    if (!read.length) return;
+    const all = following() === 'team' ? bothStories() : bothStories().reverse(), read = all.flatMap(x => x.scenes).filter(s => data().read[s.id]), s = id && byId(id);
     $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2>${s ? `<span lang="ja">${esc(s.t)}</span>` : 'Story so far'}</h2>
       <button class="small-btn" id="${s ? 'go-story' : 'modal-close'}">${s ? '‹ All scenes' : 'Close'}</button></div>
-      ${s ? `<img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}"><div class="story-scene en"><div class="lines">${script(s).map(l => l === 'ask' || l === 'check' ? '' : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l)).join('')}</div></div>`
-        : `<p class="muted">${read.length} of ${scenes().length} scenes</p>${read.map((x, i) => `${(story.books || []).filter(b => b[2] <= x.ch && (!i || read[i - 1].ch < b[2])).slice(-1).map(b => `<div class="section-label">Book ${story.books.indexOf(b) + 1} · <span lang="ja">${esc(b[0])}</span> · ${esc(b[1])}</div>`).join('')}<button class="btn story-row" data-story="${x.id}"><img src="images/story/${x.id}.jpg" alt="" loading="lazy"><span class="label"><b lang="ja">${plainFuri(x.t)}</b><small>${chapter(x)} · ${esc(x.en)}</small></span><span aria-hidden="true">→</span></button>`).join('')}`}</div>`;
+      ${s ? `<img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}"><div class="story-scene en"><div class="lines">${script(s).map(l => l === 'ask' || l === 'check' || l === 'case' || l === 'fx' ? '' : l.pick != null ? (s.look ? `<div class="known"><small>What you knew</small>${looked(s).map(k => s.look.of.find(x => x.id === k)).filter(Boolean).map(x => `<div><p lang="ja">${glossHtml(clue(x)[0])}</p><p class="line-en">${esc(clue(x)[1])}</p></div>`).join('')}</div>` : '') + pickHtml(s, l.pick) : lineHtml(l)).join('')}</div>${s.look && data().picks[s.id] ? `<details><summary>What if you had chosen differently?</summary>${s.choices.map((c, i) => i === data().picks[s.id][0] ? '' : `<div class="lines what-if">${pickHtml(s, i).replace('You chose', 'The other way')}${c.lines.map(l => lineHtml(l)).join('')}</div>`).join('')}</details>` : ''}</div>`
+        : `${team && story ? `<div class="series" role="group" aria-label="Which story your sessions follow">${[['team', team.en], ['train', story.en]].map(([k, t]) => `<button class="small-btn" data-series="${k}" aria-pressed="${following() === k}"><small>${following() === k ? 'You follow' : 'Switch to'}</small>${esc(t)}</button>`).join('')}</div>` : ''}
+        ${all.map(st => { const got = st.scenes.filter(x => data().read[x.id]); return got.length ? `<div class="section-label">${esc(st.en)} · ${got.length} of ${st.scenes.length}</div>${got.map(x => `<button class="btn story-row" data-story="${x.id}"><img src="images/story/${x.id}.jpg" alt="" loading="lazy"><span class="label"><b lang="ja">${plainFuri(x.t)}</b><small>${x.day ? esc(x.day[1]) : chapter(x)} · ${esc(x.en)}</small></span><span aria-hidden="true">→</span></button>`).join('')}` : ''; }).join('')}`}</div>`;
     $('modal').hidden = false; $('modal').scrollTop = 0;
   }
 
@@ -597,6 +687,8 @@ const Quest = (() => {
     if (t.dataset.check) return answerCheck(+t.dataset.check), true;
     if (t.dataset.path) return choose(+t.dataset.path), true;
     if (t.dataset.story) return open(t.dataset.story), true;
+    if (t.dataset.source) return openSource(t.dataset.source), true;
+    if (t.dataset.series) { appData.settings.story = t.dataset.series; appData.settingsAt = Date.now(); saveData(); if (!session) render(); return open(), true; }
     if (t.dataset.letter) return openLetter(t.dataset.letter), true;
     if (t.dataset.guess) { const [id, i] = t.dataset.guess.split(':'), y = $('sheet').scrollTop; if (byId(id) && guessed(byId(id)) == null) { data().guess[id] = [+i, Date.now()]; saveData(); if (session) { renderSession(); $('sheet').scrollTop = y; } else render(); } return true; }
     const it = session?.queue[session.i];
@@ -605,6 +697,9 @@ const Quest = (() => {
       case 'scene-start': return readScene(), true;
       case 'go-story': return open(), true;
       case 'go-finds': return openFinds(), true;
+      case 'go-chat': return openChat(), true;
+      case 'case-show': { const o = caseAt()[2]; if (o) hunt(String(o.key)); return true; }
+      case 'case-back': if (it?.type === 'story') { it.src = null; it.hit = false; drawnItem = null; renderSession(); } return true;
       case 'find-open': return openBox(), true;
       case 'letter-open': return openLetter(), true;
       case 'letter-close': $('modal').hidden = true; if (session) renderSession(); return true;
@@ -683,10 +778,10 @@ const Quest = (() => {
         ${paused ? '' : `<button class="rail-one" id="study-now">Short on time? Study now for 2 min</button>`}
         ${parked && !paused ? '<button class="rail-one" id="go-resume">Resume previous session</button>' : ''}
         ${letter ? `<button class="rail-one letter" data-letter="${letter.id}">✉ A secret letter has opened</button>` : ''}
-        ${rally}${found ? `<button class="rally-line" id="go-finds"><span class="rail-caption"><span>Lost and found</span><span>${found}/${allItems().length} ›</span></span></button>` : ''}${quiet}
+        ${rally}${chatLeft().length && chatGot() ? `<button class="rally-line" id="go-chat"><span class="rail-caption"><span>Deleted chat</span><span>${chatGot()}/${team.chat.lines.length} recovered ›</span></span></button>` : found ? `<button class="rally-line" id="go-finds"><span class="rail-caption"><span>Lost and found</span><span>${found}/${allItems().length} ›</span></span></button>` : ''}${quiet}
       </div>
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get read() { return scenes().filter(s => data().read[s.id]).length; } };
+  return { blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get team() { return team; }, loadTeam, hunt, meter, current, chapter, upcoming, lastRead, get chat() { return team ? [chatGot(), team.chat.lines.length] : null; }, get read() { return bothStories().flatMap(x => x.scenes).filter(s => data().read[s.id]).length; } };
 })();
