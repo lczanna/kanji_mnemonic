@@ -14,7 +14,7 @@ A line is [speaker, Japanese, English, {when}]: "when" ({"s01": 1}) shows it onl
 later scenes. Keep scene ids (the learner's place in the story is stored by id) and add new scenes at the end.
 Pictures show no Japanese writing. Never print or commit the OpenAI key.
 """
-import argparse, base64, collections, io, json, sys
+import argparse, base64, collections, io, json, re, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -76,6 +76,7 @@ def labels(story):
     for s in story['scenes']:
         for o in s.get('look', {}).get('of', []):
             out += [o['ja'], o.get('title'), o.get('subj'), o.get('from'), *o.get('cols', []), *(c for r in o.get('rows', []) for c in r), *(b[0] for b in o.get('bars', [])), *(c[1] for c in o.get('code', []) if len(c) > 1)]
+            out += [o.get('unit')] + [w for c in o.get('code', []) + o.get('sql', []) for w in re.findall(r'[\u3040-\u30ff\u4e00-\u9fff]+', c[0])]   # names inside a query: 売上, 日付
         out += [s['day'][0]] if s.get('day') else []
     return [t for t in out if t and not t[0].isdigit()] + ([story['chat']['t']] if story.get('chat') else [])
 

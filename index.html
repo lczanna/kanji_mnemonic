@@ -2132,15 +2132,16 @@ function showGloss(btn) {
   const pop = $('gl-pop');
   // Words written in kana need no reading line; their dictionary form shows only when it differs.
   // A verb cut before て/た ends on a small っ (居直っ, 行っ), which no voice can say: play its dictionary form instead.
+  const code = /^[\x20-\x7e]+$/.test(w);   // a word of a query (FROM): nothing to say in Japanese
   const say = /っ$/.test(w) && lemma && lemma !== w ? sayText(lemma, lr || lemma) : sayText(w, r);
-  pop.innerHTML = `<div class="gl-word" lang="ja">${esc(w)} ${r !== w ? `<span>${esc(r)}</span>` : ''} ${sayBtn(say, 'Play ' + (say === sayText(w, r) ? w : lemma))}</div>
+  pop.innerHTML = `<div class="gl-word" lang="ja">${esc(w)} ${r !== w ? `<span>${esc(r)}</span>` : ''} ${code ? '' : sayBtn(say, 'Play ' + (say === sayText(w, r) ? w : lemma))}</div>
     ${lemma !== w ? `<div class="gl-lemma" lang="ja">dictionary form: ${esc(lemma)}${lr && lr !== lemma ? `（${esc(lr)}）` : ''}</div>` : ''}
     <div class="gl-m">${esc(m || 'name or rare word')}${wordLink(BY_WORD[lemma] ? lemma : w)}</div>
     ${(() => { const v = BY_WORD[lemma] || BY_WORD[w], c = v && appData.cards['v:' + v.w]; return v && v.mn && (lr || r) === v.r && !(c && recall(c) >= 0.85) && !(v.jl !== 'n3' && !c && !basicTodo(v)) ? `<div class="gl-hook">${hookHtml(v.mn, v.w).html}${v.br ? ' ' + hookHtml(v.br, v.w).html : ''}</div>` : ''; })()}
     ${(() => { const word = BY_WORD[lemma] ? lemma : w, ks = [...new Set([...word].filter(ch => BY_KANJI[ch]))];
       return ks.length ? `<div class="chips">${ks.map(ch => `<button class="chip" data-kt="${esc(ch)}" data-w="${esc(word)}"><span lang="ja">${esc(ch)}</span> ${esc(BY_KANJI[ch].keyword)}</button>`).join('')}</div>` : ''; })()}`;
   placePop(pop, btn);
-  autoSpeak(sayText(w, r));
+  if (!code) autoSpeak(sayText(w, r));
 }
 // Word prompts: tapping a kanji shows its meaning and readings (in hiragana). A hint taken before answering counts as a miss.
 const hira = t => t.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
@@ -5310,7 +5311,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('[data-gl], [data-kt], [data-part], #gl-pop')) $('gl-pop').hidden = true;
   const row = e.target.closest('[data-hunt]');   // a row, bar or line of the data team's evidence
   if (row && typeof Quest === 'object' && !e.target.closest('[data-gl], [data-say], #gl-pop')) return Quest.hunt(row.dataset.hunt);
-  const t = e.target.closest('button, [data-k]');
+  const tile = e.target.closest('.pickable'), t = e.target.closest('button, [data-k]') || tile?.querySelector('.pick');   // beside the words of an answer: that answer
   if (!t) { if (e.target === $('modal')) $('modal').hidden = true; return; }
   if (t.dataset.say !== undefined) { e.stopPropagation(); return speak(t.dataset.say); }
   if (t.dataset.gl) { e.stopPropagation(); return showGloss(t); }
