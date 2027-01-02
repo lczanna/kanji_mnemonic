@@ -145,3 +145,9 @@
 .more-box { border-top:1px solid var(--line); } .more-box>summary { padding:16px 4px; font-weight:700; font-size:17px; cursor:pointer; } .more-box>.stack { padding-bottom:16px; } .quiet-link { border:0; background:none; color:var(--muted); font-size:14px; padding:4px; justify-self:center; }
 @media(prefers-reduced-motion:reduce) { .find-file, .msg.new p:not(.line-en), .miss { animation:none; } }
 .case h2 { font-size:22px; } .story-scene .hunt-lines .line.said p[lang] { background:var(--ai-soft); }
+
+/* The hard match: three words, six answers, refilled as you go. */
+.tiles.hard { grid-template-columns:5fr 7fr; } .tiles.hard .tile { min-height:54px; } .tiles.hard>div:first-child .tile { font-size:26px; } .tiles.hard .tile.fresh { animation:fresh-in .35s both; }
+@keyframes fresh-in { from { opacity:0; transform:scale(.92); } }
+.match-top.fined #match-clock::after { content:' +2 s'; color:var(--again); font-size:15px; } .match-list .mixed { flex-wrap:wrap; } .match-list .mixed small { flex-basis:100%; } .match-list .mixed small span { color:var(--again); }
+@media(prefers-reduced-motion:reduce) { .tiles.hard .tile.fresh { animation:none; } }

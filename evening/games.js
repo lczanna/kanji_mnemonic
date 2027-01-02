@@ -51,6 +51,7 @@ const Quest = (() => {
   const unread = () => scenes().find(s => data().got[s.id] && !data().read[s.id]) || null;   // unlocked, not read yet
   const upcoming = () => scenes().find(s => !data().got[s.id] && !data().read[s.id]) || null;
   const lastRead = () => scenes().filter(s => data().read[s.id]).at(-1) || null;
+  const loadNear = x => { if (x && !Array.isArray(x)) NEAR = x; };
   function loadTeam(x) {
     if (!x || !Array.isArray(x.scenes)) return;
     team = x; Object.assign(GL, x.gl || {});
@@ -252,6 +253,85 @@ const Quest = (() => {
     const extra = shuffle(studiedWords()).find(v => (by === 'r' ? vform(v) === 'kanji' && v.r !== v.w && !out.some(o => o.x.r === v.r) : !out.some(o => clash(o.x, v))));
     return { rows: out, it: { type: 'match', mode: 'play', by, keys, extra: extra ? 'v:' + extra.w : null, left: shuffle(idx), right: shuffle(extra ? [...idx, idx.length] : idx), ok: [], miss: [], ms: 0 } };
   }
+  // ---------- the hard match ----------
+  // Words that are easy to mix up share a board: a kanji in common (会議, 会話), kanji that look alike (待つ, 持つ), close meanings
+  // (data/near.json: to lend, to borrow) or close readings. Three words and six answers stay in play to the end: a solved
+  // pair makes room for the next word, and the spare answers belong to a word still to come or to none, so the last pair
+  // can't be had by exclusion. Two meanings that would both fit a word never meet ("too close" in near.json, and clash).
+  let NEAR = {};
+  const HARD = 8, SLOTS = 3, SPARE = 3, PENALTY = 2000;
+  const KANJI = new Map(), kanjiOf = v => { if (!KANJI.has(v.w)) KANJI.set(v.w, [...new Set([...v.w].filter(c => isKanji(c) && c !== '々'))]); return KANJI.get(v.w); };
+  const close = (a, b) => (NEAR[a.w]?.[0] || []).includes(b.w) || (NEAR[b.w]?.[0] || []).includes(a.w);
+  const tooClose = (a, b) => clash(a, b) || (NEAR[a.w]?.[1] || []).includes(b.w) || (NEAR[b.w]?.[1] || []).includes(a.w);
+  function apart(a, b) {   // how many kana differ (edit distance)
+    const A = [...a], B = [...b]; let row = B.map((_, j) => j + 1);
+    A.forEach((x, i) => { let d = i, left = i + 1; row = B.map((y, j) => { const c = Math.min(left + 1, row[j] + 1, d + (x === y ? 0 : 1)); d = row[j]; left = c; return c; }); });
+    return row.at(-1) ?? A.length;
+  }
+  const fits = (a, b, by) => by === 'r' ? a.r !== b.r && !(a.ar || []).includes(b.r) && !(b.ar || []).includes(a.r) : !tooClose(a, b);   // both can be on one board
+  function alike(a, b, by) {
+    const A = kanjiOf(a), B = kanjiOf(b); let n = 0;
+    if (A.some(k => B.includes(k))) n += 3;
+    else if (A.some(k => peersOf(k).some(x => B.includes(x)))) n += 4;
+    if (by === 'm') { if (close(a, b)) n += 6; n += /^to /.test(short(a)) === /^to /.test(short(b)) ? 1 : -4; }   // a verb among nouns gives itself away
+    else { const d = apart(a.r, b.r), len = Math.min(a.r.length, b.r.length); if (d <= 1 && len >= 3) n += 4; else if (d <= 2 && len >= 4) n += 3; else if (d === 1 && len === 2) n += 2; if ([...a.r].length === [...b.r].length) n += 1; }
+    if (/[ぁ-ん]$/.test(a.w) === /[ぁ-ん]$/.test(b.w)) n += 1;   // the shape of the word gives nothing away
+    return n;
+  }
+  function hardBoard(pool, by) {
+    const ok = pool.filter(r => r.type === 'vocab' && vform(r.x) === 'kanji' && (by === 'm' || (r.x.r !== r.x.w && [...r.x.r].length > 1))).slice(0, 220);
+    if (ok.length < 12) return null;
+    const seen = new Map(), pair = (a, b) => { const k = a < b ? a * 1000 + b : b * 1000 + a; if (!seen.has(k)) seen.set(k, fits(ok[a].x, ok[b].x, by) ? alike(ok[a].x, ok[b].x, by) : -1); return seen.get(k); };
+    // The easiest words (N5) are at most two of the eight. Three neighbours are enough: a board of two or three families
+    // is harder than eight words of one kind (all the days of the week).
+    const basic = r => r.x.jl === 'n5' || !r.x.jl, boards = [];
+    for (let seed = 0; seed < Math.min(16, ok.length); seed++) {
+      if (basic(ok[seed])) continue;
+      const out = [seed]; let total = 0;
+      while (out.length < HARD) {
+        let top = -1, n = -1;
+        for (let c = 0; c < ok.length; c++) {
+          if (out.includes(c) || (basic(ok[c]) && out.filter(o => basic(ok[o])).length >= 2)) continue;
+          const ks = out.map(o => pair(o, c)); if (ks.some(k => k < 0)) continue;
+          const k = ks.sort((a, b) => b - a).slice(0, 3).reduce((a, b) => a + b, 0) - (basic(ok[c]) ? 2 : 0) + Math.random(); if (k > n) { n = k; top = c; }
+        }
+        if (top < 0) break;
+        out.push(top); total += n;
+      }
+      if (out.length === HARD) boards.push({ out: out.map(o => ok[o]), total });
+    }
+    const best = boards.sort((a, b) => b.total - a.total)[Math.floor(Math.random() * Math.min(3, boards.length))];   // not always the very hardest: the boards vary
+    if (!best) return null;
+    const rows = shuffle(best.out), keys = rows.map(r => r.key), it = { type: 'match', mode: 'play', by, hard: true, keys, next: keys.map((_, i) => i).slice(SLOTS), decoys: [], left: shuffle(keys.map((_, i) => i).slice(0, SLOTS)), right: [], ok: [], miss: [], mix: {}, ms: 0 };
+    it.right = shuffle([...it.left, ...it.next.slice(0, 1)]);
+    while (it.right.length < SLOTS + SPARE) it.right.push(decoy(it));
+    it.right = shuffle(it.right);
+    return { rows: best.out, it };
+  }
+  const answerText = (it, j) => j < it.keys.length ? (it.by === 'r' ? wordOf(it.keys[j]).r : short(wordOf(it.keys[j]))) : it.decoys[j - it.keys.length].t;
+  // A wrong answer made for one of the words on the board: the one that has none of its own yet.
+  function decoy(it) {
+    const open = it.keys.map((_, i) => i).filter(i => !it.ok.includes(i)).sort(() => Math.random() - 0.5), here = new Set([...it.right, ...it.keys.keys()].map(j => answerText(it, j)));
+    const words = open.map(i => wordOf(it.keys[i])), add = d => (it.decoys.push(d), it.keys.length + it.decoys.length - 1);
+    const live = it.right.filter(j => j >= it.keys.length).map(j => it.decoys[j - it.keys.length].of), shown = open.filter(i => it.left.includes(i));
+    const of = shown.find(i => !live.includes(i)) ?? shown[0] ?? open[0], target = wordOf(it.keys[of]);
+    if (it.by === 'r' && Math.random() < 0.6) { const t = (readingTraps(target.r, target.w) || []).find(x => !here.has(x) && words.every(w => w.r !== x && !(w.ar || []).includes(x))); if (t) return add({ t, of }); }
+    let top = null, n = -1;
+    for (const v of studiedWords()) {
+      if ((it.by === 'r' && (vform(v) !== 'kanji' || v.r === v.w)) || it.keys.includes('v:' + v.w) || here.has(it.by === 'r' ? v.r : short(v)) || !words.every(w => fits(w, v, it.by))) continue;
+      const k = alike(target, v, it.by) * 2 + Math.max(0, ...words.map(w => alike(w, v, it.by))) + Math.random() * 3; if (k > n) { n = k; top = v; }
+    }
+    return top ? add({ t: it.by === 'r' ? top.r : short(top), k: 'v:' + top.w, of }) : add({ t: it.by === 'r' ? 'こうかん' : 'to exchange', of });
+  }
+  // A pair is solved: the next word takes its place, and its answer either waits on the board already or comes now.
+  function refill(it, word) {
+    const l = it.left.indexOf(word), r = it.right.indexOf(word), waiting = it.next.filter(i => it.right.includes(i)), hidden = it.next.filter(i => !it.right.includes(i));
+    const pickFrom = waiting.length && (!hidden.length || Math.random() < 0.5) ? waiting : hidden.length ? hidden : waiting, w = pickFrom[0];
+    if (w != null) { it.next.splice(it.next.indexOf(w), 1); it.left[l] = w; }
+    const later = it.next.filter(i => !it.right.includes(i));
+    it.right[r] = w != null && !it.right.includes(w) ? w : later.length && Math.random() < 0.6 ? later[0] : decoy(it);
+    it.fresh = [w ?? null, it.right[r]];
+  }
   // New words come from the scenes ahead first (nearest first), so you learn a word before you read it. Only the order
   // of new cards changes: words still wait for their kanji, as everywhere.
   function storyWords() {
@@ -330,8 +410,10 @@ const Quest = (() => {
     // words are the ones for the boards, which are quick; recall time is for the rest.
     const steady = () => { let ok = left.filter(r => r.type === 'vocab' && (r.c.lapses || 0) < 3 && !needsRepair(r.c)); const basic = ok.filter(r => ['n5', 'n4'].includes(r.x.jl)); if (basic.length >= 15) ok = basic; const from = Math.floor(ok.length * 0.15), band = ok.slice(from, from + Math.max(30, Math.floor(ok.length * 0.3)));
       return [...shuffle(band), ...ok.slice(0, from).reverse(), ...ok]; };
-    const m = board(steady(), 'm'); if (m) cut(m.rows);
-    const r = board(steady(), 'r'); if (r) cut(r.rows);
+    // The hard boards mix levels: what matters is that the words are easy to confuse. The ones on the edge of being forgotten stay out.
+    const known = () => { const ok = left.filter(r => r.type === 'vocab' && (r.c.lapses || 0) < 3 && !needsRepair(r.c)), from = Math.floor(ok.length * 0.25), band = ok.slice(from, from + Math.max(120, Math.floor(ok.length * 0.6))); return shuffle(band); };
+    const m = hardBoard(known(), 'm') || board(steady(), 'm'); if (m) cut(m.rows);
+    const r = hardBoard(known(), 'r') || board(steady(), 'r'); if (r) cut(r.rows);
     // Sentences: grammar points that are due, put in order piece by piece.
     const gates = left.filter(x => x.type === 'grammar' && x.x.order).slice(0, 2); cut(gates);
     // Recall: some you know, some in between, some about to go. (The pool is sorted most familiar first.)
@@ -387,24 +469,24 @@ const Quest = (() => {
   }
   const secs = ms => (ms / 1000).toFixed(1);
   function drawMatch(it, frame) {
-    const done = it.ok.length === it.keys.length, best = data().best[it.by];
+    const done = it.ok.length === it.keys.length, board = it.hard ? it.by + '8' : it.by, best = data().best[board];
     it.t0 = Date.now() - it.ms;
-    const tile = (side, i) => { const v = wordOf(it.keys[i] || it.extra), got = it.ok.includes(i), sel = it.sel && it.sel[0] === side && it.sel[1] === i;
-      const text = side === 'l' ? '' : it.by === 'r' ? v.r : short(v);
-      return `<button class="tile${got ? ' got' : ''}${got && it.pop === i ? ' pop' : ''}${text.length > 26 ? ' long' : ''}${sel ? ' sel' : ''}" data-tile="${side}${i}" ${got ? 'disabled' : ''} ${side === 'l' || it.by === 'r' ? 'lang="ja"' : ''}><span>${side === 'l' ? front(v) : esc(text)}</span></button>`; };
+    const tile = (side, i) => { const made = it.hard && side === 'r', v = made ? null : wordOf(it.keys[i] || it.extra), got = it.ok.includes(i), sel = it.sel && it.sel[0] === side && it.sel[1] === i;
+      const text = side === 'l' ? '' : made ? answerText(it, i) : it.by === 'r' ? v.r : short(v);
+      return `<button class="tile${got ? ' got' : ''}${got && it.pop === i ? ' pop' : ''}${text.length > 26 ? ' long' : ''}${sel ? ' sel' : ''}${it.hard && it.fresh?.[side === 'l' ? 0 : 1] === i ? ' fresh' : ''}" data-tile="${side}${i}" ${got ? 'disabled' : ''} ${side === 'l' || it.by === 'r' ? 'lang="ja"' : ''}><span>${side === 'l' ? front(v) : esc(text)}</span></button>`; };
     const combo = it.combo > 1 && !done ? `<b class="combo">${it.combo} in a row</b>` : '';
     if (done) drawnItem = null;   // the result starts at the top
-    frame(`<div class="eyebrow">Speed match</div>
+    frame(`<div class="eyebrow">Speed match${it.hard && !done ? ` · ${it.ok.length} of ${it.keys.length}` : ''}</div>
       <h2>${done ? `${secs(it.ms)} seconds${it.record ? ' · new best!' : ''}` : it.by === 'r' ? 'Match each word to its reading' : 'Match each word to its meaning'}</h2>
       ${done ? '' : `<div class="match-top"><span id="match-clock">${secs(it.ms)} s</span>${combo}<span>${best ? `Best ${secs(best)} s` : 'Set your first time'}</span></div>`}
-      ${done ? `<div class="match-list">${it.keys.map((k, i) => { const v = wordOf(k); return `<div><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span>${it.miss.includes(i) ? '<small>comes back in a moment</small>' : '<small>✓</small>'}</div>`; }).join('')}</div>`
-        : `<div class="tiles"><div>${it.left.map(i => tile('l', i)).join('')}</div><div>${it.right.map(i => tile('r', i)).join('')}</div></div>`}`,
+      ${done ? `<div class="match-list">${it.keys.map((k, i) => { const v = wordOf(k); return `<div${it.mix?.[i] ? ' class="mixed"' : ''}><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span>${it.miss.includes(i) ? `<small>${it.mix?.[i] ? `not <span lang="ja">${esc(it.mix[i])}</span> · ` : ''}comes back in a moment</small>` : '<small>✓</small>'}</div>`; }).join('')}</div>`
+        : `<div class="tiles${it.hard ? ' hard' : ''}"><div>${it.left.map(i => tile('l', i)).join('')}</div><div>${it.right.map(i => tile('r', i)).join('')}</div></div>`}`,
       done ? '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>' : '');
     if (!done) clock = setInterval(() => { const el = document.getElementById('match-clock'); if (!el || document.hidden) return el || clearInterval(clock); el.textContent = secs(Date.now() - it.t0) + ' s'; }, 100);
   }
   function tapTile(code) {
     const it = session?.queue[session.i], side = code[0], i = +code.slice(1);
-    if (it?.type !== 'match' || it.ok.includes(i) || !(i < it.keys.length || (side === 'r' && it.extra && i === it.keys.length))) return;
+    if (it?.type !== 'match' || it.ok.includes(i) || (it.hard ? !(side === 'l' ? it.left : it.right).includes(i) : !(i < it.keys.length || (side === 'r' && it.extra && i === it.keys.length)))) return;
     if (!it.sel || it.sel[0] === side) { it.sel = it.sel && it.sel[1] === i ? null : [side, i]; it.ms = Date.now() - it.t0; it.pop = null; return renderSession(); }
     const word = side === 'l' ? i : it.sel[1], other = side === 'l' ? it.sel[1] : i;
     it.ms = Date.now() - it.t0; it.sel = null; it.pop = word === other ? word : null;
@@ -413,9 +495,10 @@ const Quest = (() => {
       it.ok.push(word); it.combo = (it.combo || 0) + 1;
       if (!it.miss.includes(word)) credit(it.keys[word], true, it.by, it.ms - (it.last || 0));
       it.last = it.ms;
+      if (it.hard && it.ok.length < it.keys.length) refill(it, word);
       if (it.ok.length === it.keys.length) {
-        const best = data().best[it.by];
-        if (it.keys.length === 5 && !it.miss.length && (!best || it.ms < best)) { data().best[it.by] = it.ms; it.record = !!best; }
+        const board = it.hard ? it.by + '8' : it.by, best = data().best[board];   // the hard boards have records of their own
+        if (it.keys.length === (it.hard ? HARD : 5) && !it.miss.length && (!best || it.ms < best)) { data().best[board] = it.ms; it.record = !!best; }
         // A pair you mixed up is asked again, from memory: that answer is the one that counts.
         it.miss.filter(j => canGrade(it.keys[j])).forEach(j => insertLater(RailPath.practiceCard('vocab', wordOf(it.keys[j])), 1));
       }
@@ -424,10 +507,16 @@ const Quest = (() => {
     }
     // Wrong pair: the word you were looking at is the one to practise.
     if (!it.miss.includes(word)) it.miss.push(word);
+    if (it.hard) {   // guessing costs two seconds, and the word you took it for is named at the end
+      it.ms += PENALTY; it.t0 -= PENALTY; it.fresh = null;
+      const o = other < it.keys.length ? wordOf(it.keys[other]) : BY_WORD[(it.decoys[other - it.keys.length].k || '').slice(2)];
+      (it.mix ||= {})[word] = it.by === 'm' && o ? `${o.w} ${short(o)}` : answerText(it, other);
+    }
     it.combo = 0; it.last = it.ms;
     saveSession();
     renderSession();
     for (const c of ['l' + word, 'r' + other]) document.querySelector(`[data-tile="${c}"]`)?.classList.add('bad');
+    if (it.hard) document.querySelector('.match-top')?.classList.add('fined');
   }
 
   const BOSSES = { 1: ['すみまる', 'Sumimaru, the ink ghost'], 2: ['かさじい', 'Kasajii, the old umbrella'], 3: ['よるぎつね', 'Yorugitsune, the night fox'] };
@@ -783,5 +872,5 @@ const Quest = (() => {
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get team() { return team; }, loadTeam, hunt, meter, current, chapter, upcoming, lastRead, get chat() { return team ? [chatGot(), team.chat.lines.length] : null; }, get read() { return bothStories().flatMap(x => x.scenes).filter(s => data().read[s.id]).length; } };
+  return { blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get team() { return team; }, loadTeam, loadNear, hardBoard, alike, fits, answerText, hunt, meter, current, chapter, upcoming, lastRead, get chat() { return team ? [chatGot(), team.chat.lines.length] : null; }, get read() { return bothStories().flatMap(x => x.scenes).filter(s => data().read[s.id]).length; } };
 })();
