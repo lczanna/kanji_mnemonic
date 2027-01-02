@@ -102,17 +102,18 @@ const Quest = (() => {
   const setHtml = f => { const n = itemsOf(f).filter(has).length, c = byId(f.after);
     return `<div class="set-dots" aria-label="${n} of 3">${itemsOf(f).map(x => has(x) ? objectHtml(x) : '<i class="object none">?</i>').join('')}</div>
       <small>${n < 3 ? `${3 - n} more open${n === 2 ? 's' : ''} a secret letter from <b lang="ja">${esc(f.owner)}</b>` : data().read[f.after] ? 'All three: the letter is open!' : `All three! The letter is sealed until chapter ${c.ch}.`}</small>`; };
-  const itemHtml = x => `<h2 lang="ja">${glossHtml(x.ja)}</h2><p>${esc(x.en)}</p><p class="find-note" lang="ja">${glossHtml(x.note[0])} ${sayBtn(x.note[0])}</p><p class="muted">${esc(x.note[1])}</p>`;
+  const itemHtml = x => `<div class="${enBox(x.ja)}"><h2 lang="ja">${glossHtml(x.ja)} ${enBtn(x.ja)}</h2><p class="line-en">${esc(x.en)}</p></div><div class="find-note">${phrase(...x.note)}</div>`;
   // While you follow the data team, a boss leaves one message of a deleted chat instead: eight of them, in any order.
   const chatLeft = () => following() === 'team' ? team.chat.lines.map((_, i) => 'log' + i).filter(id => !data().found[id]) : [];
   const chatGot = () => team ? team.chat.lines.filter((_, i) => data().found['log' + i]).length : 0;
   const chatHtml = fresh => `<div class="chat-log">${team.chat.lines.map(([at, who, ja, en], i) => data().found['log' + i]
-    ? `<div class="msg ${who === 'A' ? 'a' : 'b'}${(fresh || []).includes('log' + i) ? ' new' : ''}"><small>${at} · ${who}</small><p lang="ja">${spoken(ja)}</p><p class="line-en">${esc(en)}</p></div>`
+    ? `<div class="msg ${who === 'A' ? 'a' : 'b'}${(fresh || []).includes('log' + i) ? ' new' : ''}"><small>${at} · ${who}</small>${phrase(ja, en)}</div>`
     : `<div class="msg gone ${who === 'A' ? 'a' : 'b'}"><small>${at} · ${who}</small><p aria-label="deleted">${'█'.repeat(Math.min(12, Math.ceil(ja.length / 2)))}</p></div>`).join('')}</div>`;
   function openChat() {
     if (!team) return;
+    subs.clear();
     $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2 lang="ja">${plainFuri(team.chat.t)}</h2><button class="small-btn" id="modal-close">Close</button></div>
-      <p class="muted">${chatGot() < team.chat.lines.length ? 'Every word thief you fight gives back one message.' : 'You have recovered the whole chat.'}</p><div class="story-scene en">${chatHtml()}</div></div>`;
+      <p class="muted">${chatGot() < team.chat.lines.length ? 'Every word thief you fight gives back one message.' : 'You have recovered the whole chat.'}</p><div class="story-scene">${chatHtml()}</div></div>`;
     $('modal').hidden = false; $('modal').scrollTop = 0;
   }
   function drawFind(it, frame) {
@@ -120,7 +121,7 @@ const Quest = (() => {
     if (isChat && team) {
       if (!it.open) return frame(`<div class="eyebrow">Deleted data</div><h2>The thief dropped a file</h2><button class="find-file" id="find-open" aria-label="Recover the file"><span aria-hidden="true">01101<br>10010<br>01011</span></button><p>Tap to recover it.</p>`, '');
       const n = chatGot(), of = team.chat.lines.length;
-      return frame(`<div class="eyebrow">Recovered · ${n} of ${of} messages</div><h2 lang="ja">${plainFuri(team.chat.t)}</h2><div class="story-scene en">${chatHtml(it.open)}</div><p class="muted">${n < of ? 'Someone deleted this chat. Each boss gives back one more message.' : 'That is the whole chat. Who are A and B?'}</p>`,
+      return frame(`<div class="eyebrow">Recovered · ${n} of ${of} messages</div><h2 lang="ja">${plainFuri(team.chat.t)}</h2><div class="story-scene">${chatHtml(it.open)}</div><p class="muted">${n < of ? 'Someone deleted this chat. Each boss gives back one more message.' : 'That is the whole chat. Who are A and B?'}</p>`,
         '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>');
     }
     const next = '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>';
@@ -146,7 +147,7 @@ const Quest = (() => {
     if (!f || !full(f) || !data().read[f.after]) return;
     if (!data().opened[f.id]) { data().opened[f.id] = today(); saveData(); if (!session) render(); }
     $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2 lang="ja">${plainFuri(f.t)}</h2><button class="small-btn" id="${session ? 'letter-close' : 'go-finds'}">${session ? 'Close' : '‹ Lost and found'}</button></div>
-      <img class="story-art" src="images/story/letter-${f.id}.jpg" alt="${esc(f.ten)}"><p class="muted">${esc(f.ten)}</p><div class="story-scene en"><div class="lines">${f.lines.map(l => `<div class="line told"><p lang="ja">${glossHtml(l[1])} ${sayBtn(l[1])}</p><p class="line-en">${esc(l[2])}</p></div>`).join('')}</div></div></div>`;
+      <img class="story-art" src="images/story/letter-${f.id}.jpg" alt="${esc(f.ten)}"><div class="story-scene"><div class="lines">${f.lines.map(l => `<div class="line told">${phrase(l[1], l[2])}</div>`).join('')}</div></div></div>`;
     $('modal').hidden = false; $('modal').scrollTop = 0;
   }
   function openFinds() {
@@ -155,7 +156,7 @@ const Quest = (() => {
       ${data().won ? `<p><b>${data().won}</b> word thie${data().won === 1 ? 'f' : 'ves'} beaten.</p>` : ''}
       <p class="muted">Every boss fight leaves a box with one thing in it, won or lost. Three things from one person open a secret letter.</p>
       ${sets().filter(f => itemsOf(f).some(has) || (met(f) && f.id !== 'x')).map(f => `<div class="card find-set"><b lang="ja">${esc(f.owner)}</b> <small class="muted">${esc(f.en)}</small>${setHtml(f)}
-        ${itemsOf(f).filter(has).map(x => `<details><summary><span lang="ja">${plainFuri(x.ja)}</span> · ${esc(x.en)}</summary><p class="find-note" lang="ja">${glossHtml(x.note[0])} ${sayBtn(x.note[0])}</p><p class="muted">${esc(x.note[1])}</p></details>`).join('')}
+        ${itemsOf(f).filter(has).map(x => `<details><summary><span lang="ja">${plainFuri(x.ja)}</span></summary>${itemHtml(x)}</details>`).join('')}
         ${full(f) && data().read[f.after] ? `<button class="btn" data-letter="${f.id}"><span class="label"><b>${data().opened[f.id] ? 'Read the letter again' : 'Open the secret letter'}</b><small>${esc(f.ten)}</small></span><span aria-hidden="true">→</span></button>` : ''}</div>`).join('')}
       ${sets().every(f => met(f)) ? '' : '<p class="muted">There are more people to meet. Their things turn up once you do.</p>'}</div>`;
     $('modal').hidden = false; $('modal').scrollTop = 0;
@@ -631,13 +632,23 @@ const Quest = (() => {
   }
   const voiceOn = () => { try { return localStorage.getItem('kanji_srs_voice') === '1'; } catch { return false; } };
   // A line never ends in a lone 。or ▶, nor an opening 「 at the edge: they stay with their word.
-  const spoken = t => `${glossHtml(t)} ${sayBtn(t)}`.replace(/「(<button class="gl[\s\S]*?<\/button>)/g, '<span class="nb">「$1</span>').replace(/(<button class="gl(?:(?!<button class="gl)[\s\S])*)$/, m => m.replace(/<[^>]*>/g, '').length < 10 && !m.includes('</span>') ? `<span class="nb">${m}</span>` : m);
+  // Stories are in Japanese. Every phrase has an EN button that shows or hides the English of that phrase only; what you
+  // opened stays open while you are in the scene, and the next scene starts in Japanese again.
+  const subs = new Set();
+  const enBox = ja => `en-box${subs.has(ja) ? ' on' : ''}`, enBtn = ja => `<button class="en-btn" data-sub="${esc(ja)}" aria-label="English" aria-pressed="${subs.has(ja)}"></button>`;
+  const phrase = (ja, en, html = spoken(ja, true)) => `<div class="${enBox(ja)}"><p lang="ja">${html}</p><p class="line-en">${esc(en)}</p></div>`;
+  function toggleSub(t) {
+    const ja = t.dataset.sub, on = !subs.has(ja);
+    subs[on ? 'add' : 'delete'](ja);
+    t.closest('.en-box').classList.toggle('on', on); t.setAttribute('aria-pressed', on);
+  }
+  const spoken = (t, en) => `${glossHtml(t)} ${sayBtn(t)}${en ? enBtn(t) : ''}`.replace(/「(<button class="gl[\s\S]*?<\/button>)/g, '<span class="nb">「$1</span>').replace(/(<button class="gl(?:(?!<button class="gl)[\s\S])*)$/, m => m.replace(/<[^>]*>/g, '').length < 10 && !m.includes('</span>') ? `<span class="nb">${m}</span>` : m);
   function lineHtml(l, isNew, proof) {
     const who = (story?.who || {})[l[0]] || (team?.who || {})[l[0]], face = team ? team.faces.indexOf(l[0]) : -1;
     return `<div class="line ${who ? l[0] === 'me' ? 'me' : 'said' : 'told'}${isNew ? ' new' : ''}${proof ? ' proof' : ''}">${proof ? '<small>Right. It was here:</small>' : ''}${who ? `<small>${face >= 0 ? `<i class="face" style="background-position:${face / (team.faces.length - 1) * 100}% 0"></i>` : ''}<span lang="ja">${esc(who[0])}</span> · ${esc(who[1])}</small>` : ''}
-      <p lang="ja">${spoken(l[1])}</p><p class="line-en">${esc(l[2])}</p></div>`;
+      ${phrase(l[1], l[2])}</div>`;
   }
-  const pickHtml = (s, p) => `<div class="line picked"><small>You chose</small><p lang="ja">${glossHtml(s.choices[p].ja)}</p><p class="line-en">${esc(s.choices[p].en)}</p></div>`;
+  const pickHtml = (s, p) => `<div class="line picked"><small>You chose</small>${phrase(s.choices[p].ja, s.choices[p].en, `${glossHtml(s.choices[p].ja)} ${enBtn(s.choices[p].ja)}`)}</div>`;
   const chapter = s => { if (s.day) return `Data never sleeps · ${s.day[1]}`; const n = story.scenes.filter(x => x.ch === s.ch).indexOf(s) + 1; return `Chapter ${s.ch} · scene ${n}`; };
   function drawStory(it, frame) {
     if (it.leg && !it.counted) {   // the games are done: the session counts now, even if you read the scene later
@@ -656,18 +667,18 @@ const Quest = (() => {
     const s = it.id ? byId(it.id) : unread();
     if (!s) { session.i++; return renderSession(); }
     it.id = s.id;
+    if (subs.scene !== s.id) { subs.clear(); subs.scene = s.id; }
     const meet = it.prep ? [] : ahead(s);
     if (s.look && it.at >= script(s).indexOf('case') && data().picks[s.id] == null) return drawCase(it, s, frame);
     if (meet.length >= 3 && !it.at && data().picks[s.id] == null) return drawAhead(s, meet, frame);
     const lines = script(s), at = Math.min(it.at, lines.length - 1), cur = lines[at], checking = cur === 'check', from = s.look && data().picks[s.id] ? lines.findIndex(l => l.pick != null) : 0, asking = cur === 'ask' || checking, last = !asking && at === lines.length - 1;
     if (last && !data().read[s.id]) { data().read[s.id] = today(); saveData(); }
-    frame(`<div class="story-scene${it.en && !checking ? ' en' : ''}"><div class="eyebrow">${chapter(s)}</div><h2 lang="ja">${glossHtml(s.t)}</h2>
+    frame(`<div class="story-scene${checking ? ' no-en' : ''}"><div class="eyebrow">${chapter(s)}</div><h2 lang="ja">${glossHtml(s.t)}</h2>
       <img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}" onerror="this.hidden=true">
-      <div class="story-tools"><button class="small-btn" id="story-en" aria-pressed="${!!it.en}">${it.en ? 'Hide English' : 'Show English'}</button>
-        <button class="small-btn" id="story-voice" aria-pressed="${voiceOn()}">${voiceOn() ? '🔊 Reads aloud' : '🔈 Read aloud'}</button></div>
+      <div class="story-tools"><button class="small-btn" id="story-voice" aria-pressed="${voiceOn()}">${voiceOn() ? '🔊 Reads aloud' : '🔈 Read aloud'}</button></div>
       <div class="lines">${lines.slice(0, at + 1).map((l, j) => j < from || l === 'ask' || l === 'check' ? '' : l === 'fx' ? metersHtml(s.choices[data().picks[s.id][0]].fx) : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l, j === at, it.proof && l[1] === s.check?.[2])).join('')}</div>
       ${checking ? `<div class="story-ask"><small>Did you catch it? The answer is in the Japanese.</small><b>${esc(s.check[0])}</b>${options(s).map(i => `<button class="tile${(it.tried || []).includes(i) ? ' bad' : ''}" data-check="${i}" ${(it.tried || []).includes(i) ? 'disabled' : ''}><span>${esc(s.check[1][i])}</span></button>`).join('')}${it.tried?.length ? '<small>Not that one. Read it once more; tap a word for its meaning.</small>' : ''}</div>`
-        : asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => `<div class="story-pick"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button><span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>` : ''}
+        : asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => `<div class="story-pick ${enBox(c.ja)}"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button>${enBtn(c.ja)}<span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>` : ''}
       ${last ? `${verdict(s)}<p class="story-more" lang="ja">${s === team?.scenes.at(-1) ? '第一週・終わり' : 'つづく'}</p>${s === team?.scenes.at(-1) ? '<p>End of week one. Want to know whose name that really is? Ask Claude for week two.</p>' : ''}` : ''}</div>`,
       asking ? '' : `<div class="row one"><button class="ans next" id="${last ? 'game-next' : 'story-next'}">${last ? 'To be continued…' : 'Next'}</button></div>`);
     const el = document.querySelector('.line.new') || document.querySelector('.story-ask');
@@ -707,16 +718,15 @@ const Quest = (() => {
   const clue = o => o.note || o.lines[o.key].slice(1);   // what you learned there
   function drawCase(it, s, frame) {
     const seen = looked(s), o = s.look.of.find(x => x.id === it.src), head = `<div class="eyebrow">${chapter(s)}</div>`;
-    const tools = `<div class="story-tools"><button class="small-btn" id="story-en" aria-pressed="${!!it.en}">${it.en ? 'Hide English' : 'Show English'}</button></div>`;
-    if (o) return frame(`<div class="story-scene case${it.en && it.hit ? ' en' : ''}">${head}<h2 lang="ja">${plainFuri(o.ja)}</h2><p class="hunt-ask${it.hit ? ' found' : ''}">${it.hit ? 'Clue found' : esc(o.hunt)}</p>${sourceHtml(o, it)}
-        ${it.hit && o.note ? `<div class="line proof"><p lang="ja">${spoken(o.note[0])}</p><p class="line-en">${esc(o.note[1])}</p></div>` : ''}
-        ${it.bad != null && !it.hit ? `<p class="muted" role="status">${it.miss >= 2 ? '' : 'Not that one. Read it once more; tap a word for its meaning.'}</p>` : ''}${it.hit ? tools : ''}</div>`,
+    if (o) return frame(`<div class="story-scene case${it.hit ? '' : ' no-en'}">${head}<h2 lang="ja">${plainFuri(o.ja)}</h2><p class="hunt-ask${it.hit ? ' found' : ''}">${it.hit ? 'Clue found' : esc(o.hunt)}</p>${sourceHtml(o, it)}
+        ${it.hit && o.note ? `<div class="line proof">${phrase(...o.note)}</div>` : ''}
+        ${it.bad != null && !it.hit ? `<p class="muted" role="status">${it.miss >= 2 ? '' : 'Not that one. Read it once more; tap a word for its meaning.'}</p>` : ''}</div>`,
       it.hit ? `<div class="row one"><button class="ans next" id="case-back">${seen.length < s.look.n ? 'Back to the team' : 'Time to decide'}</button></div>` : it.miss >= 2 ? '<div class="row one"><button class="ans skip" id="case-show">Show me</button></div>' : '');
-    const known = seen.length ? `<div class="known"><small>What you know</small>${seen.map(id => s.look.of.find(x => x.id === id)).map(x => `<div><p lang="ja">${glossHtml(clue(x)[0])}</p><p class="line-en">${esc(clue(x)[1])}</p></div>`).join('')}</div>` : '';
-    if (seen.length < s.look.n) return frame(`<div class="story-scene case${it.en ? ' en' : ''}">${head}<h2>Where do you look?</h2>${metersHtml()}<p class="case-left">${esc(s.look.ask)}</p>
-      <div class="sources">${s.look.of.filter(x => !seen.includes(x.id)).map(x => `<button class="tile" data-source="${x.id}"><i aria-hidden="true">${KIND[x.kind]}</i><span><span lang="ja">${plainFuri(x.ja)}</span><span class="line-en">${esc(x.en)}</span></span></button>`).join('')}</div>${known}${tools}</div>`, '');
-    frame(`<div class="story-scene case${it.en ? ' en' : ''}">${head}<h2>Your decision</h2>${metersHtml()}${known}
-      <div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => c.need && !seen.includes(c.need) ? '<div class="locked">🔒 Another answer needs a clue you don’t have</div>' : `<div class="story-pick"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button><span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>${tools}</div>`, '');
+    const known = seen.length ? `<div class="known"><small>What you know</small>${seen.map(id => s.look.of.find(x => x.id === id)).map(x => `${phrase(clue(x)[0], clue(x)[1], `${glossHtml(clue(x)[0])} ${enBtn(clue(x)[0])}`)}`).join('')}</div>` : '';
+    if (seen.length < s.look.n) return frame(`<div class="story-scene case">${head}<h2>Where do you look?</h2>${metersHtml()}<p class="case-left">${esc(s.look.ask)}</p>
+      <div class="sources">${s.look.of.filter(x => !seen.includes(x.id)).map(x => `<div class="story-pick ${enBox(x.ja)}"><button class="tile" data-source="${x.id}"><i aria-hidden="true">${KIND[x.kind]}</i><span lang="ja">${plainFuri(x.ja)}</span></button>${enBtn(x.ja)}<span class="line-en">${esc(x.en)}</span></div>`).join('')}</div>${known}</div>`, '');
+    frame(`<div class="story-scene case">${head}<h2>Your decision</h2>${metersHtml()}${known}
+      <div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => c.need && !seen.includes(c.need) ? '<div class="locked">🔒 Another answer needs a clue you don’t have</div>' : `<div class="story-pick ${enBox(c.ja)}"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button>${enBtn(c.ja)}<span class="line-en">${esc(c.en)}</span></div>`).join('')}</div></div>`, '');
   }
   const caseAt = () => { const it = session?.queue[session.i], s = it?.type === 'story' && byId(it.id); return s?.look && data().picks[s.id] == null ? [it, s, s.look.of.find(x => x.id === it.src)] : []; };
   function openSource(id) {
@@ -757,10 +767,11 @@ const Quest = (() => {
   }
   // The scenes read so far, with the choices made: More → Story so far.
   function open(id) {
+    if (!session) subs.clear();
     const all = following() === 'team' ? bothStories() : bothStories().reverse(), read = all.flatMap(x => x.scenes).filter(s => data().read[s.id]), s = id && byId(id);
     $('modal-body').innerHTML = `<div class="stack story-log"><div class="row-wrap" style="justify-content:space-between"><h2>${s ? `<span lang="ja">${esc(s.t)}</span>` : 'Story so far'}</h2>
       <button class="small-btn" id="${s ? 'go-story' : 'modal-close'}">${s ? '‹ All scenes' : 'Close'}</button></div>
-      ${s ? `<img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}"><div class="story-scene en"><div class="lines">${script(s).map(l => l === 'ask' || l === 'check' || l === 'case' || l === 'fx' ? '' : l.pick != null ? (s.look ? `<div class="known"><small>What you knew</small>${looked(s).map(k => s.look.of.find(x => x.id === k)).filter(Boolean).map(x => `<div><p lang="ja">${glossHtml(clue(x)[0])}</p><p class="line-en">${esc(clue(x)[1])}</p></div>`).join('')}</div>` : '') + pickHtml(s, l.pick) : lineHtml(l)).join('')}</div>${s.look && data().picks[s.id] ? `<details><summary>What if you had chosen differently?</summary>${s.choices.map((c, i) => i === data().picks[s.id][0] ? '' : `<div class="lines what-if">${pickHtml(s, i).replace('You chose', 'The other way')}${c.lines.map(l => lineHtml(l)).join('')}</div>`).join('')}</details>` : ''}</div>`
+      ${s ? `<img class="story-art" src="images/story/${s.id}.jpg" alt="${esc(s.en)}"><div class="story-scene"><div class="lines">${script(s).map(l => l === 'ask' || l === 'check' || l === 'case' || l === 'fx' ? '' : l.pick != null ? (s.look ? `<div class="known"><small>What you knew</small>${looked(s).map(k => s.look.of.find(x => x.id === k)).filter(Boolean).map(x => `${phrase(clue(x)[0], clue(x)[1], `${glossHtml(clue(x)[0])} ${enBtn(clue(x)[0])}`)}`).join('')}</div>` : '') + pickHtml(s, l.pick) : lineHtml(l)).join('')}</div>${s.look && data().picks[s.id] ? `<details><summary>What if you had chosen differently?</summary>${s.choices.map((c, i) => i === data().picks[s.id][0] ? '' : `<div class="lines what-if">${pickHtml(s, i).replace('You chose', 'The other way')}${c.lines.map(l => lineHtml(l)).join('')}</div>`).join('')}</details>` : ''}</div>`
         : `${team && story ? `<div class="series" role="group" aria-label="Which story your sessions follow">${[['team', team.en], ['train', story.en]].map(([k, t]) => `<button class="small-btn" data-series="${k}" aria-pressed="${following() === k}"><small>${following() === k ? 'You follow' : 'Switch to'}</small>${esc(t)}</button>`).join('')}</div>` : ''}
         ${all.map(st => { const got = st.scenes.filter(x => data().read[x.id]); return got.length ? `<div class="section-label">${esc(st.en)} · ${got.length} of ${st.scenes.length}</div>${got.map(x => `<button class="btn story-row" data-story="${x.id}"><img src="images/story/${x.id}.jpg" alt="" loading="lazy"><span class="label"><b lang="ja">${plainFuri(x.t)}</b><small>${x.day ? esc(x.day[1]) : chapter(x)} · ${esc(x.en)}</small></span><span aria-hidden="true">→</span></button>`).join('')}` : ''; }).join('')}`}</div>`;
     $('modal').hidden = false; $('modal').scrollTop = 0;
@@ -776,6 +787,7 @@ const Quest = (() => {
     if (t.dataset.check) return answerCheck(+t.dataset.check), true;
     if (t.dataset.path) return choose(+t.dataset.path), true;
     if (t.dataset.story) return open(t.dataset.story), true;
+    if (t.dataset.sub != null) return toggleSub(t), true;
     if (t.dataset.source) return openSource(t.dataset.source), true;
     if (t.dataset.series) { appData.settings.story = t.dataset.series; appData.settingsAt = Date.now(); saveData(); if (!session) render(); return open(), true; }
     if (t.dataset.letter) return openLetter(t.dataset.letter), true;
@@ -801,7 +813,6 @@ const Quest = (() => {
       case 'story-prep': if (it?.type === 'story') { it.prep = true; renderSession(); } return true;
       case 'boss-next': return strikeNext(), true;
       case 'story-next': if (it?.type === 'story') { it.at++; stopAudio(); renderSession(); } return true;
-      case 'story-en': if (it?.type === 'story') { it.en = !it.en; const y = $('sheet').scrollTop; renderSession(); $('sheet').scrollTop = y; } return true;
       case 'story-voice': try { localStorage.setItem('kanji_srs_voice', voiceOn() ? '0' : '1'); } catch { /* private window */ }
         if (it?.type === 'story') { if (voiceOn()) it.spoken = null; else stopAudio(); const y = $('sheet').scrollTop; renderSession(); $('sheet').scrollTop = y; } return true;
     }

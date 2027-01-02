@@ -56,7 +56,11 @@
 .line.me { padding-left:26px; } .line.me p[lang] { border-radius:16px 4px 16px 16px; background:color-mix(in srgb,var(--good) 14%,var(--surface)); } .line.me small { color:var(--good); }
 .line.picked { border-left:4px solid var(--good); padding-left:12px; } .line.picked small { color:var(--good); }
 .line p.line-en, .line-en { font:400 15px/1.45 system-ui,sans-serif; color:var(--muted) !important; }
-.line-en { display:none; } .story-scene.en .line-en { display:block; margin-top:3px; }
+.line-en { display:none; } .en-box.on>.line-en { display:block; margin-top:3px; }
+/* EN: the English of one phrase. Hidden while a question asks you to read the Japanese. */
+.en-btn { width:34px; height:28px; margin-left:8px; padding:0; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--muted); font:700 11px/1 system-ui,sans-serif; vertical-align:middle; position:relative; flex:none; } .en-btn::before { content:'EN'; } .en-btn::after { content:''; position:absolute; inset:-8px -5px; }
+.en-box.on>p>.en-btn, .en-box.on>h2>.en-btn, .en-box.on>.en-btn { background:var(--ai-soft); border-color:var(--ai); color:var(--ai); } .no-en .en-btn, .no-en .en-box>.line-en { display:none; }
+.story-pick.en-box { display:grid; grid-template-columns:1fr auto; align-items:center; } .story-pick.en-box>.line-en { grid-column:1/-1; text-align:center; } .find-note p { margin:0; }
 .line.new { animation:rise .35s both; }
 .story-ask { display:grid; gap:12px; border-top:1px solid var(--line); padding-top:14px; text-align:center; }
 .story-pick .tile { line-height:1.9; }
