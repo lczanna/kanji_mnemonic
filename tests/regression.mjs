@@ -571,6 +571,20 @@ await test('every kun reading in a story (green word) is in that kanji\'s word l
   eq(miss.join(''), '', 'kanji whose kun word is not listed');
 });
 
+await test('one character, one picture, one story: a word read as its kanji\'s story teaches shows that story, and every other word names each kanji it is made of', async () => {
+  const p = await page({ cloud: false }, null);
+  const r = await p.evaluate(() => { const hira = s => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)), out = {};
+    // 正, 性: the same character as its kanji card, read the same way
+    out.own = VOCAB.filter(v => BY_KANJI[v.w] && (BY_KANJI[v.w].sound || []).some(s => hira(s.r) === v.r) && !v.ki && !v.kp).map(v => v.w).join(' ');
+    out.shown = VOCAB.filter(v => v.kp).filter(v => { const k = BY_KANJI[v.kp], h = RailPath.hookFor({ type: 'vocab', x: v }); return !h.includes(`data-kanji="${v.kp}"`) || (h.match(/<img/g) || []).length !== 1 || !h.includes(storyHtml(k.story)) || h.includes('undefined'); }).map(v => v.w).slice(0, 8).join(' ');
+    out.loose = VOCAB.filter(v => v.mn && !v.ki && !v.kp).filter(v => hookHtml(v.mn, v.w).left.length).map(v => v.w + hookHtml(v.mn, v.w).left.join('')).join(' ');
+    out.n = VOCAB.filter(v => v.kp).length; out.sei = wordHook(BY_WORD['性']).replace(/<[^>]+>/g, '');
+    // knowing 動 is not knowing 動かす: sharing a picture never makes a card
+    appData.cards['動'] = { stability: 90, difficulty: 3, reps: 9, lapses: 0, lastReview: addDays(today(), -3), due: addDays(today(), 60) }; linkOwnWords(appData); out.made = !!appData.cards['v:動かす']; return out; });
+  eq(r.own, '', 'the same character with a second story'); eq(r.shown, '', 'not shown with its kanji\'s one picture and whole story'); eq(r.loose, '', 'kanji a story does not name'); yes(r.n > 300, 'words sharing: ' + r.n);
+  yes(/state of mind/.test(r.sei) && /life/.test(r.sei) && /nature/.test(r.sei), r.sei); yes(!r.made, 'no card is made'); eq(p.errors.join(), '', 'browser errors');
+});
+
 await test('a kanji\'s kun word card shares that kanji\'s sound-alike sentence and picture', async () => {
   const byK = Object.fromEntries(kanji.cards.map(c => [c.kanji, c]));
   const bad = vocab.filter(v => v.ki).filter(v => !byK[v.ki] || !(v.mn || '').includes('^') || !byK[v.ki].story.includes(v.mn.match(/\^[^^]+\^/)[0])).map(v => v.w);
@@ -1972,12 +1986,12 @@ await test('hard match: confusable words, six live answers to the last pair, no 
   const cards = {}; vocab.filter(v => ['n4', 'n3'].includes(v.jl) && /[一-鿿]/.test(v.w)).slice(0, 420).forEach((v, i) => { cards['v:' + v.w] = { stability: 5 + i % 40, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(20), due: daysAgo(1 + i % 12) }; (v.k || []).forEach(k => { cards[k] ||= { stability: 60, difficulty: 5, reps: 6, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-40) }; }); });
   const p = await legPage({ cards }); await p.waitForFunction(() => Quest.fits({ w: '会議', m: 'x', r: 'a' }, { w: '会合', m: 'y', r: 'b' }, 'm') === false, null, { timeout: 8000 });
   const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = { boards: 0, twice: [], live: new Set(), stuck: 0, seen: new Set(), n5: 0, near: 0, rand: 0 }, W = k => BY_WORD[k.slice(2)];
-    for (let n = 0; n < 6; n++) for (const by of ['m', 'r']) {
+    for (let n = 0; n < 6; n++) for (const by of ['m', 's']) {
       const b = Quest.hardBoard(shuffle(RailPath.duePool()), by); if (!b) continue; out.boards++; const it = b.it, ws = it.keys.map(W); out.n5 = Math.max(out.n5, ws.filter(v => v.jl === 'n5').length); it.keys.forEach(k => out.seen.add(k));
       ws.forEach((v, i) => ws.slice(i + 1).forEach(o => { if (!Quest.fits(v, o, by)) out.twice.push(v.w + o.w); out.near += Quest.alike(v, o, by) / 28; })); const any = shuffle(RailPath.duePool().filter(x => x.type === 'vocab')).slice(0, 8).map(x => x.x); any.forEach((v, i) => any.slice(i + 1).forEach(o => { out.rand += Quest.alike(v, o, by) / 28; }));
       session = { queue: [it, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
       for (let k = 0; k < 8; k++) { const w = it.left.find(i => !it.ok.includes(i)); if (!it.right.includes(w)) { out.stuck++; break; } const texts = it.right.map(j => Quest.answerText(it, j)); out.live.add(new Set(texts).size); const right = Quest.answerText(it, w);
-        if (by === 'm') for (const j of it.right) if (j >= it.keys.length && it.decoys[j - it.keys.length].k && !Quest.fits(W(it.keys[w]), W(it.decoys[j - it.keys.length].k), 'm')) out.twice.push(W(it.keys[w]).w + texts);
+        for (const j of it.right) if (j >= it.keys.length && it.decoys[j - it.keys.length].k && !Quest.fits(W(it.keys[w]), W(it.decoys[j - it.keys.length].k), by)) out.twice.push(W(it.keys[w]).w + texts);
         if (k === 3 && n === 0) { const j = it.right.find(x => x !== w), ms = it.ms; q(`[data-tile="l${w}"]`).click(); q(`[data-tile="r${j}"]`).click(); out.fine = it.ms - ms >= 2000; out.mix = !!it.mix[w] && it.miss.includes(w); }
         const L = it.left.slice(), R = it.right.slice(); q(`[data-tile="l${w}"]`).click(); q(`[data-tile="r${w}"]`).click();
         const newL = it.left.find((x, i) => x !== L[i]), newR = it.right.filter((x, i) => x !== R[i]); if (newL != null) { out.came = (out.came || 0) + 1; if (newR.includes(newL) || !R.includes(newL)) out.gift = (out.gift || 0) + 1; if (newR[0] >= it.keys.length) out.fake = (out.fake || 0) + 1; } }
@@ -1985,6 +1999,12 @@ await test('hard match: confusable words, six live answers to the last pair, no 
     return { ...out, live: [...out.live].join(), seen: out.seen.size, twice: out.twice.slice(0, 5).join(), best: Object.keys(appData.quest.best).join() }; });
   eq(r.boards, 12, 'boards built'); eq(r.stuck, 0, 'every word on show has its answer'); eq(r.live, '6', 'six different answers, always'); eq(r.twice, '', 'two answers that would both fit'); yes(r.n5 <= 2, 'very basic words: ' + r.n5); yes(r.seen >= 40, 'boards vary: ' + r.seen + ' words');
   yes(r.near > r.rand * 1.6, `closer than words picked at random: ${r.near.toFixed(0)} against ${r.rand.toFixed(0)}`); eq(r.done, 8, 'eight pairs'); eq(r.came, 60, 'words that came in'); eq(r.gift, undefined, 'a new word and its own answer never arrive together'); yes(r.fake > 5 && r.fake < 50, 'the new answer is sometimes real, sometimes made up: ' + r.fake); yes(r.fine && r.mix && r.named, 'a wrong pair costs two seconds and is named at the end'); yes(!/^m$|^r$|,m$|,r$/.test(r.best), 'records of their own: ' + r.best); eq(p.errors.join(), '', 'browser errors');
+});
+await test('no board can be won by sounds alone: the second one goes from the sound to the meaning, in hiragana', async () => {
+  const p = await legPage(); const r = await p.evaluate(() => { const boards = Quest.build(RailPath.duePool()).filter(it => it.type === 'match').map(it => it.by).join(), ks = Object.keys(appData.cards).filter(k => BY_WORD[k.slice(2)] && BY_WORD[k.slice(2)].r !== k.slice(2)).slice(0, 5), q = s => document.querySelector(s);
+    session = { queue: [{ type: 'match', mode: 'play', by: 's', keys: ks, left: [0, 1, 2, 3, 4], right: [4, 3, 2, 1, 0], ok: [], miss: [], ms: 0 }, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
+    const v = BY_WORD[ks[0].slice(2)], l = q('[data-tile="l0"]').textContent, x = q('[data-tile="r0"]').textContent; return { boards, l: l === v.r, x: x !== v.r && /[a-z]/.test(x), h: q('.rail-card h2').textContent }; });
+  eq(r.boards, 'm,s', 'kanji to meaning, then sound to meaning'); yes(r.l && r.x, 'hiragana on the left, the meaning on the right'); yes(/sound to its meaning/.test(r.h), r.h); eq(p.errors.join(), '', 'browser errors');
 });
 await test('a word that shares its kanji\'s picture shows the whole story, on every answer, known words too', async () => {
   const p = await legPage(); const r = await p.evaluate(() => { const bad = VOCAB.filter(v => v.ki && BY_KANJI[v.ki]).filter(v => { const d = document.createElement('div'); d.innerHTML = vocabBackHtml(v); const a = d.textContent.replace(/\s+/g, ' '); d.innerHTML = storyHtml(BY_KANJI[v.ki].story); return !a.includes(d.textContent.replace(/\s+/g, ' ')); }).map(v => v.w);

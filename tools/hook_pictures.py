@@ -19,7 +19,7 @@ def hooks():
     """{key: hash of the text the picture shows}, for every card with its own picture."""
     h = lambda t: hashlib.sha1(t.encode()).hexdigest()[:10]
     out = {k['kanji']: h(k['story']) for k in load('kanji.json')['cards'] if k.get('image') and k.get('story')}
-    out.update({'v:' + v['w']: h(v['mn']) for v in load('vocab.json') if v.get('img') and v.get('mn')})
+    out.update({'v:' + v['w']: h(v['mn']) for v in load('vocab.json') if v.get('img') and v.get('mn') and not v.get('kp')})   # a kp word shows its kanji's picture
     out.update({'g:' + g['id']: h(g['mn']['hook']) for g in load('grammar.json') if g.get('img') and (g.get('mn') or {}).get('hook')})
     return out
 

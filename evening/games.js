@@ -174,7 +174,7 @@ const Quest = (() => {
   function credit(key, ok, by, ms, extra = {}) {
     if (!canGrade(key)) return;
     const x = wordOf(key), pick = by !== 'recall';
-    const it = { type: 'vocab', x, mode: 'quiz', task: by === 'r' ? 'readOnly' : by === 'm' ? 'meaningOnly' : RailPath.practiceCard('vocab', x).task, rt: Math.round(ms), game: true, ...(pick ? { opts: [1] } : {}), ...extra };
+    const it = { type: 'vocab', x, mode: 'quiz', task: by === 'r' ? 'readOnly' : by === 'm' || by === 's' ? 'meaningOnly' : RailPath.practiceCard('vocab', x).task, rt: Math.round(ms), game: true, ...(pick ? { opts: [1] } : {}), ...extra };
     const hard = (cardOf(key).lapses || 0), g = ok && !it.hinted && !it.partial ? 3 : 1, event = recordAnswer(it, g, key);
     schedule(key, g, it, event);
     const c = cardOf(key), gap = daysBetween(today(), c.due);
@@ -252,14 +252,14 @@ const Quest = (() => {
     const out = [];
     for (const r of pool) {
       if (r.type !== 'vocab' || (by === 'r' && (vform(r.x) !== 'kanji' || r.x.r === r.x.w))) continue;
-      if (out.some(o => by === 'r' ? o.x.r === r.x.r : clash(o.x, r.x))) continue;
+      if (out.some(o => by === 'r' ? o.x.r === r.x.r : clash(o.x, r.x) || (by === 's' && o.x.r === r.x.r))) continue;
       out.push(r);
       if (out.length === n) break;
     }
     if (out.length < 3) return null;
     const keys = out.map(r => r.key), idx = keys.map((_, i) => i);
     // One extra answer that belongs to no word: the last pair isn't free.
-    const extra = shuffle(studiedWords()).find(v => (by === 'r' ? vform(v) === 'kanji' && v.r !== v.w && !out.some(o => o.x.r === v.r) : !out.some(o => clash(o.x, v))));
+    const extra = shuffle(studiedWords()).find(v => (by === 'r' ? vform(v) === 'kanji' && v.r !== v.w && !out.some(o => o.x.r === v.r) : !out.some(o => clash(o.x, v) || (by === 's' && o.x.r === v.r))));
     return { rows: out, it: { type: 'match', mode: 'play', by, keys, extra: extra ? 'v:' + extra.w : null, left: shuffle(idx), right: shuffle(extra ? [...idx, idx.length] : idx), ok: [], miss: [], ms: 0 } };
   }
   // ---------- the hard match ----------
@@ -277,13 +277,15 @@ const Quest = (() => {
     A.forEach((x, i) => { let d = i, left = i + 1; row = B.map((y, j) => { const c = Math.min(left + 1, row[j] + 1, d + (x === y ? 0 : 1)); d = row[j]; left = c; return c; }); });
     return row.at(-1) ?? A.length;
   }
-  const fits = (a, b, by) => by === 'r' ? a.r !== b.r && !(a.ar || []).includes(b.r) && !(b.ar || []).includes(a.r) : !tooClose(a, b);   // both can be on one board
+  // by: 'm' kanji to meaning, 's' sound (hiragana, spoken when you tap it) to meaning. 'r', kanji to reading, is no longer built: it could be
+  // won by spotting one sound, without knowing what the word means. Sessions saved with one still open.
+  const fits = (a, b, by) => (by === 'm' || (a.r !== b.r && !(a.ar || []).includes(b.r) && !(b.ar || []).includes(a.r))) && (by === 'r' || !tooClose(a, b));   // both can be on one board
   function alike(a, b, by) {
     const A = kanjiOf(a), B = kanjiOf(b); let n = 0;
     if (A.some(k => B.includes(k))) n += 3;
     else if (A.some(k => peersOf(k).some(x => B.includes(x)))) n += 4;
-    if (by === 'm') { if (close(a, b)) n += 6; n += /^to /.test(short(a)) === /^to /.test(short(b)) ? 1 : -4; }   // a verb among nouns gives itself away
-    else { const d = apart(a.r, b.r), len = Math.min(a.r.length, b.r.length); if (d <= 1 && len >= 3) n += 4; else if (d <= 2 && len >= 4) n += 3; else if (d === 1 && len === 2) n += 2; if ([...a.r].length === [...b.r].length) n += 1; }
+    if (by !== 'r') { if (close(a, b)) n += 6; n += /^to /.test(short(a)) === /^to /.test(short(b)) ? 1 : -4; }   // a verb among nouns gives itself away
+    if (by !== 'm') { const d = apart(a.r, b.r), len = Math.min(a.r.length, b.r.length); if (d <= 1 && len >= 3) n += 4; else if (d <= 2 && len >= 4) n += 3; else if (d === 1 && len === 2) n += 2; if ([...a.r].length === [...b.r].length) n += 1; }
     if (/[ぁ-ん]$/.test(a.w) === /[ぁ-ん]$/.test(b.w)) n += 1;   // the shape of the word gives nothing away
     return n;
   }
@@ -427,7 +429,7 @@ const Quest = (() => {
     // The hard boards mix levels: what matters is that the words are easy to confuse. The ones on the edge of being forgotten stay out.
     const known = () => { const ok = left.filter(r => r.type === 'vocab' && (r.c.lapses || 0) < 3 && !needsRepair(r.c)), from = Math.floor(ok.length * 0.25), band = ok.slice(from, from + Math.max(120, Math.floor(ok.length * 0.6))); return shuffle(band); };
     const m = hardBoard(known(), 'm') || board(steady(), 'm'); if (m) cut(m.rows);
-    const r = hardBoard(known(), 'r') || board(steady(), 'r'); if (r) cut(r.rows);
+    const r = hardBoard(known(), 's') || board(steady(), 's'); if (r) cut(r.rows);
     // Sentences: grammar points that are due, put in order piece by piece.
     const gates = left.filter(x => x.type === 'grammar' && x.x.order).slice(0, 2); cut(gates);
     // Recall: some you know, some in between, some about to go. (The pool is sorted most familiar first.)
@@ -629,11 +631,11 @@ const Quest = (() => {
     it.t0 = Date.now() - it.ms;
     const tile = (side, i) => { const made = it.hard && side === 'r', v = made ? null : wordOf(it.keys[i] || it.extra), got = it.ok.includes(i), sel = it.sel && it.sel[0] === side && it.sel[1] === i;
       const text = side === 'l' ? '' : made ? answerText(it, i) : it.by === 'r' ? v.r : short(v);
-      return `<button class="tile${got ? ' got' : ''}${got && it.pop === i ? ' pop' : ''}${text.length > 26 ? ' long' : ''}${sel ? ' sel' : ''}${it.hard && it.fresh?.[side === 'l' ? 0 : 1] === i ? ' fresh' : ''}" data-tile="${side}${i}" ${got ? 'disabled' : ''} ${side === 'l' || it.by === 'r' ? 'lang="ja"' : ''}><span>${side === 'l' ? front(v) : esc(text)}</span></button>`; };
+      return `<button class="tile${got ? ' got' : ''}${got && it.pop === i ? ' pop' : ''}${text.length > 26 ? ' long' : ''}${sel ? ' sel' : ''}${it.hard && it.fresh?.[side === 'l' ? 0 : 1] === i ? ' fresh' : ''}" data-tile="${side}${i}" ${got ? 'disabled' : ''} ${side === 'l' || it.by === 'r' ? 'lang="ja"' : ''}><span>${side === 'l' ? it.by === 's' ? esc(v.r) : front(v) : esc(text)}</span></button>`; };
     const combo = it.combo > 1 && !done ? `<b class="combo">${it.combo} in a row</b>` : '';
     if (done) drawnItem = null;   // the result starts at the top
     frame(`<div class="eyebrow">Speed match${it.hard && !done ? ` · ${it.ok.length} of ${it.keys.length}` : ''}</div>
-      <h2>${done ? `${secs(it.ms)} seconds${it.record ? ' · new best!' : ''}` : it.by === 'r' ? 'Match each word to its reading' : 'Match each word to its meaning'}</h2>
+      <h2>${done ? `${secs(it.ms)} seconds${it.record ? ' · new best!' : ''}` : it.by === 'r' ? 'Match each word to its reading' : it.by === 's' ? 'Match each sound to its meaning' : 'Match each word to its meaning'}</h2>
       ${done ? '' : `<div class="match-top"><span id="match-clock">${secs(it.ms)} s</span>${combo}<span>${best ? `Best ${secs(best)} s` : 'Set your first time'}</span></div>`}
       ${done ? `<div class="match-list">${it.keys.map((k, i) => { const v = wordOf(k); return `<div${it.mix?.[i] ? ' class="mixed"' : ''}>${openRow(v)}${it.miss.includes(i) ? `<small>${it.mix?.[i] ? `not <span lang="ja">${esc(it.mix[i])}</span> · ` : ''}comes back in a moment</small>` : '<small>✓</small>'}</div>`; }).join('')}</div>`
         : `<div class="tiles${it.hard ? ' hard' : ''}"><div>${it.left.map(i => tile('l', i)).join('')}</div><div>${it.right.map(i => tile('r', i)).join('')}</div></div>`}`,
@@ -643,7 +645,7 @@ const Quest = (() => {
   function tapTile(code) {
     const it = session?.queue[session.i], side = code[0], i = +code.slice(1);
     if (it?.type !== 'match' || it.ok.includes(i) || (it.hard ? !(side === 'l' ? it.left : it.right).includes(i) : !(i < it.keys.length || (side === 'r' && it.extra && i === it.keys.length)))) return;
-    if (!it.sel || it.sel[0] === side) { it.sel = it.sel && it.sel[1] === i ? null : [side, i]; it.ms = Date.now() - it.t0; it.pop = null; return renderSession(); }
+    if (!it.sel || it.sel[0] === side) { it.sel = it.sel && it.sel[1] === i ? null : [side, i]; it.ms = Date.now() - it.t0; it.pop = null; if (it.by === 's' && side === 'l' && it.sel) { const v = wordOf(it.keys[i]); autoSpeak(sayText(v.w, v.r)); } return renderSession(); }
     const word = side === 'l' ? i : it.sel[1], other = side === 'l' ? it.sel[1] : i;
     it.ms = Date.now() - it.t0; it.sel = null; it.pop = word === other ? word : null;
     if (!fresh()) return;
@@ -855,7 +857,7 @@ const Quest = (() => {
   function drawAhead(it, s, words, frame) {
     const m = it.meet ||= { ws: words.map(v => v.w), i: 0, q: words.map((_, i) => i) }, learning = m.i < words.length, v = words[learning ? m.i : m.q[0]];
     if (!v) { meetDone(it); return drawStory(it, frame); }
-    if (!m.i && !m.warm) { m.warm = true; warmPacks(words.map(v => v.ki && BY_KANJI[v.ki] ? v.ki : v.img && v.id).filter(Boolean)); }
+    if (!m.i && !m.warm) { m.warm = true; warmPacks(words.map(v => picKanji(v)?.kanji || (v.img && v.id)).filter(Boolean)); }
     const say = sayBtn(sayText(v.w, v.r), 'Play ' + v.w), skip = '<button class="small-btn" id="story-prep">Skip to the scene</button>';
     if (learning) frame(`<div class="meet"><div class="eyebrow">New word ${m.i + 1} of ${words.length} · for the next scene</div>${meetHtml(v, say)}<div class="meet-skip">${skip}</div></div>`, `<div class="row one"><button class="ans next" id="meet-next">${m.i + 1 < words.length ? 'Next word' : 'Now from memory'}</button></div>`);
     else if (!m.open) frame(`<div class="meet"><div class="eyebrow">From memory · ${m.q.length} to go</div><div class="meet-ask" lang="ja">${rubyHtml(v.w, v.r)}</div><p>What does it mean? Think of the picture.</p><div class="meet-skip">${skip}</div></div>`, '<div class="row one"><button class="ans next" id="meet-show">Show me</button></div>');
@@ -863,7 +865,7 @@ const Quest = (() => {
     const now = `${m.i}.${m.q.length}.${!!m.open}`;
     if (m.said !== now) { m.said = now; if (learning || m.open) autoSpeak(sayText(v.w, v.r)); }
   }
-  const meetHtml = (v, say) => { const k = v.ki && BY_KANJI[v.ki], src = k ? k.image : v.img;
+  const meetHtml = (v, say) => { const k = picKanji(v), src = k ? k.image : v.img;
     return `<div class="lesson"><div class="word-head"><span class="w" lang="ja">${rubyHtml(v.w, v.r)}</span>${say}</div><div class="keyword">${esc(short(v))}</div>${src ? `<img class="card-img" src="${esc(src)}" data-kanji="${esc(k ? k.kanji : v.id)}" alt="Picture for the memory hook" onerror="imgFallback(this)">` : ''}<div class="story">${wordHook(v)}</div></div>`; };
   function meetDone(it) {
     for (const w of (it.meet?.ws || []).slice(0, it.meet?.i)) (data().met ||= {})[w] ||= today();

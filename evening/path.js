@@ -262,7 +262,7 @@ const RailPath = (() => {
   // other parts of the card (the learner asked for this; a known card once showed just its answer).
   function hookFor(it) {
     const {x,type} = it, c = appData.cards[keyOf(type,x)], own = typeof Quest === 'object' ? Quest.ownHook(keyOf(type,x), c) : '';
-    const pk = type === 'vocab' && x.ki && BY_KANJI[x.ki];
+    const pk = type === 'vocab' && picKanji(x);
     const src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'grammar' ? x.img : x.image;
     const id = type === 'vocab' ? (pk ? pk.kanji : x.id) : type === 'grammar' ? 'g:'+x.id : type === 'part' ? 'c:'+x.kanji : x.kanji;
     const text = type === 'vocab' ? wordHook(x) : type === 'grammar' ? (x.mn ? hookHtml(x.mn.hook,x.pattern).html : '') : storyHtml(x.story || '');
@@ -284,7 +284,7 @@ const RailPath = (() => {
   }
   // Only the picture, with no words: a hint before the answer.
   function pictureFor(it) {
-    const {x,type} = it, pk = type === 'vocab' && x.ki && BY_KANJI[x.ki], src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'kanji' ? x.image : '';
+    const {x,type} = it, pk = type === 'vocab' && picKanji(x), src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'kanji' ? x.image : '';
     return src ? `<div class="rail-hook"><img class="card-img small" src="${esc(src)}" data-kanji="${esc(type === 'vocab' ? (pk ? pk.kanji : x.id) : x.kanji)}" alt="Your memory picture" onerror="imgFallback(this)"></div>` : '';
   }
   function draw(it) {
