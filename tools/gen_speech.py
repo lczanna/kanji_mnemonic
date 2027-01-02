@@ -136,6 +136,24 @@ def language(mp3):
     return json.loads(A.post('/audio/transcriptions', {'model': 'whisper-1', 'response_format': 'verbose_json'}, files=mp3).decode()).get('language')
 
 
+def shape(mp3):
+    """(seconds of speech, longest pause inside it): a word said twice, or cut in two, has a pause or runs long."""
+    import subprocess
+    import numpy as np
+    a = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', '-', '-ac', '1', '-ar', '16000', '-f', 's16le', '-'], input=mp3, capture_output=True).stdout, dtype='<i2').astype('float32')
+    k = len(a) // 320
+    e = np.sqrt((a[:k * 320].reshape(k, 320) ** 2).mean(1)) if k else np.zeros(1)
+    on = np.where(e > max(e.max() * 0.06, 60))[0]
+    return ((on[-1] - on[0] + 1) * .02, (np.diff(on).max() - 1) * .02 if len(on) > 1 else 0) if len(on) else (0, 0)
+
+
+def broken(reading, mp3):
+    """今度 came out as 今、今度 and 多分 was said twice; the recogniser let both pass."""
+    long, gap = shape(mp3)
+    mora = len(re.sub('[ゃゅょぁぃぅぇぉャュョァィゥェォ]', '', reading))
+    return gap >= (0.42 if re.search('[っッ]', reading) else 0.24) or long > 0.34 + 0.24 * mora
+
+
 def record(text, spoken=None):
     """Takes in different voices until one is read back right and heard as Japanese; the best take is kept."""
     cid = clip_id(text)
@@ -153,14 +171,15 @@ def record(text, spoken=None):
             mp3 = A.encode(wav, 32)
             score, txt = check(spoken, mp3)
             ja = language(mp3) == 'japanese'
-            rank = (score >= 0.8) + ja + score / 10
+            whole = not short or not broken(spoken, mp3)
+            rank = (score >= 0.8) + ja + 2 * whole + score / 10
             if rank > best[0]:
                 best = (rank, score, txt, mp3)
-            if score >= 0.8 and ja:
+            if score >= 0.8 and ja and whole:
                 break
         rank, score, txt, mp3 = best
         (OUT / f'{cid}.mp3').write_bytes(mp3)
-        return text, cid, score if rank >= 2 else min(score, 0.79), txt + ('' if rank >= 2 else ' (sounds foreign)'), None
+        return text, cid, score if rank >= 4 else min(score, 0.79), txt + ('' if rank >= 4 else ' (sounds foreign, or broken in two)'), None
     except Exception as e:
         return text, cid, 0, '', str(e)
 
@@ -186,6 +205,7 @@ def main():
     g.add_argument('--plan', action='store_true'); g.add_argument('--run', action='store_true')
     g.add_argument('--accent', action='store_true', help='find recorded clips that sound foreign and record them again')
     g.add_argument('--readings', metavar='JMDICT', help='find sentences read with a wrong reading and record them again')
+    g.add_argument('--broken', action='store_true', help='find single words said twice or cut in two and record them again')
     ap.add_argument('--redo', metavar='FILE', help='with --run or --readings: record exactly these texts (a JSON list) and nothing else')
     ap.add_argument('--max-len', type=int, default=0, help='--accent: only texts up to this many characters')
     ap.add_argument('--limit', type=int, default=0)
@@ -225,6 +245,15 @@ def main():
         with ThreadPoolExecutor(a.workers) as pool:
             todo = [t for t, bad in pool.map(heard_foreign, scan) if bad]
         print(f'{len(todo)} of {len(scan)} clips sound foreign: {" ".join(todo[:30])}')
+    if a.broken:   # (or exactly the words in --redo); kanji words are said from their kana
+        vocab = json.loads((ROOT / 'vocab.json').read_text(encoding='utf8'))
+        read = {v['w']: v['r'] for v in vocab}
+        scan = [t for t in index if len(t) <= 12 and not re.search('[。、？！「」]', t) and (OUT / f'{index[t]}.mp3').exists()]
+        with ThreadPoolExecutor(a.workers) as pool:
+            bad = list(pool.map(lambda t: broken(read.get(t, t), (OUT / f'{index[t]}.mp3').read_bytes()), scan))
+        todo = json.loads(Path(a.redo).read_text(encoding='utf8')) if a.redo else [t for t, b in zip(scan, bad) if b]
+        spoken = {t: re.sub('([おこごそぞとどのほぼぽもよろょ])う', r'\1ー', read[t]) for t in todo if t in read and re.search('[一-鿿]', t)}
+        print(f'{len(todo)} of {len(scan)} words said twice or cut in two: {" ".join(todo)}')
     if a.limit:
         todo = todo[:a.limit]
     print(f'{len(todo)} to record')

@@ -276,6 +276,9 @@ input[type="number"], input[type="date"] { border: 1px solid var(--line); backgr
 .opt.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--surface)); }
 .opt.wrong { border-color: var(--again); background: color-mix(in srgb, var(--again) 14%, var(--surface)); }
 .opt.dim { opacity: .5; }
+/* After an answer only yours and the right one stay: one page, one thing. */
+.sheet .opt.dim:not([data-eopt]), .sheet .opt.gone { display: none; } .lead-hook { display: grid; gap: 10px; text-align: left; border-top: 1px solid var(--line); padding-top: 14px; } .lead-hook > b { font-size: 21px; } .lead-hook > span { color: var(--muted); margin-top: -8px; }
+.rail-drill .wrongs { text-align: left; } .rail-drill .wrongs > div { text-align: left; } .more-row { justify-content: center; } .lesson { display: grid; gap: 12px; text-align: left; } .lesson .keyword { font-size: 19px; } .more-card { margin-top: 8px; }
 .opt-w { display: grid; line-height: 1.15; }
 .opt-w small { font-family: var(--font-body); font-size: 12px; font-weight: 600; color: var(--muted); }
 .opt[disabled] { cursor: default; }
@@ -336,9 +339,7 @@ label.mini { display: grid; gap: 2px; font-size: 12px; color: var(--muted); } la
 .form-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: flex-end; } .form-head b { font-size: 24px; } .form-head > span { font-weight: 700; font-size: 18px; }
 .form-uses { display: grid; gap: 10px; } .form-uses [lang=ja] { font-size: 18px; line-height: 1.9; }
 .form-made { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; line-height: 2; }
-.form-more > summary { margin-bottom: 10px; }
-.verb-strip { display: grid; gap: 10px; text-align: left; border-top: 1px solid var(--line); padding-top: 14px; } .verb-strip img { width: 100%; max-width: 300px; margin: 0 auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 12px; }
-.verb-strip > div { display: grid; gap: 8px; } .verb-strip .small-btn { justify-self: start; } #conj-forgot { justify-self: center; } .verb-strip #conj-forgot { justify-self: start; }
+#conj-forgot, #conj-form { justify-self: center; }
 .ex-script { width: 100%; display: grid; gap: 4px; font-size: 15px; line-height: 1.7; }
 .ex-script .ok { color: var(--good); font-weight: 600; }
 .err-note { position: fixed; left: 12px; right: 12px; bottom: 96px; z-index: 50; background: var(--again); color: #fff; font-size: 13px; padding: 10px 12px; border-radius: 10px; }
@@ -384,7 +385,7 @@ u .gl { border-bottom: 2px solid currentColor; }
 .gl-word { font-family: var(--font-kanji); font-weight: 800; font-size: 22px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gl-word span { font-family: var(--font-body); font-weight: 500; font-size: 16px; color: var(--ai); }
 .gl-lemma { font-size: 13px; color: var(--muted); }
-.gl-m { font-size: 14px; }
+.gl-m { font-size: 14px; } .gl-hook { font-size: 14px; line-height: 1.5; padding: 4px 0; }
 .kt-hint { display: grid; gap: 2px; text-align: center; background: var(--ai-soft); border-radius: 10px; padding: 8px 12px; max-width: 100%; }
 .icon-btn[disabled] { opacity: .35; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -2129,6 +2130,7 @@ function showGloss(btn) {
   pop.innerHTML = `<div class="gl-word" lang="ja">${esc(w)} ${r !== w ? `<span>${esc(r)}</span>` : ''} ${sayBtn(say, 'Play ' + (say === sayText(w, r) ? w : lemma))}</div>
     ${lemma !== w ? `<div class="gl-lemma" lang="ja">dictionary form: ${esc(lemma)}${lr && lr !== lemma ? `（${esc(lr)}）` : ''}</div>` : ''}
     <div class="gl-m">${esc(m || 'name or rare word')}${wordLink(BY_WORD[lemma] ? lemma : w)}</div>
+    ${(() => { const v = BY_WORD[lemma] || BY_WORD[w], c = v && appData.cards['v:' + v.w]; return v && v.mn && (lr || r) === v.r && !(c && recall(c) >= 0.85) && !(v.jl !== 'n3' && !c && !basicTodo(v)) ? `<div class="gl-hook">${hookHtml(v.mn, v.w).html}</div>` : ''; })()}
     ${(() => { const word = BY_WORD[lemma] ? lemma : w, ks = [...new Set([...word].filter(ch => BY_KANJI[ch]))];
       return ks.length ? `<div class="chips">${ks.map(ch => `<button class="chip" data-kt="${esc(ch)}" data-w="${esc(word)}"><span lang="ja">${esc(ch)}</span> ${esc(BY_KANJI[ch].keyword)}</button>`).join('')}</div>` : ''; })()}`;
   placePop(pop, btn);
@@ -2423,6 +2425,32 @@ function vocabBackHtml(v, mode) {
         : `shown in kanji once you've studied <span lang="ja">${esc(todo.join('、'))}</span>`}</p>`;
     })() : ''}
   </div>`;
+}
+// After an answer: the point's picture and hook if you missed it, and the whole card folded.
+function grammarAfter(it) {
+  const g = it.x;
+  return `${it.correct || !g.mn ? '' : `<div class="lead-hook"><b lang="ja">${esc(g.pattern)}</b> <span>${esc(g.meaning)}</span>
+    ${g.img ? `<img class="card-img small" src="${esc(g.img)}" data-kanji="${esc('g:' + g.id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}<div class="story" lang="ja">${hookHtml(g.mn.hook, g.pattern).html}</div></div>`}
+    <details><summary>See the full card</summary>${grammarBackHtml(g, true)}</details>`;
+}
+// A new card, one thing at a time: what it is, its picture and story, one example. The rest of the card is folded.
+function lessonHtml(it) {
+  const x = it.x, type = it.type, more = (what, html) => `<details class="more-card"><summary>More about this ${what}</summary>${html}</details>`;
+  const pic = (src, id) => src ? `<img class="card-img" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" onerror="imgFallback(this)">` : '';
+  const ex = (ja, en) => `<div class="ex"><div class="ja" lang="ja">${glossHtml(ja)} ${sayBtn(ja)}</div><div class="en">${esc(en)}</div></div>`;
+  if (type === 'vocab') {
+    const k = x.ki && BY_KANJI[x.ki], e = shownExamples(x)[0], f = vform(x);
+    return `<div class="lesson"><div class="word-head">${f === 'kanji' ? `<span class="w" lang="ja">${kanjiLinks(x.w)}</span><span class="rd" lang="ja">${esc(x.r)} ${sayBtn(sayText(x.w, x.r), 'Play ' + x.w)}</span>` : `<span class="w kana" lang="ja">${esc(x.r)}</span><span class="rd" lang="ja">${f === 'mixed' ? esc(x.w) + ' ' : ''}${sayBtn(sayText(x.w, x.r), 'Play ' + x.r)}</span>`}</div>
+      <div class="keyword">${esc(x.m)}</div>${pic(k ? k.image : x.img, k ? k.kanji : x.id)}${x.mn || k ? `<div class="story">${wordHook(x)}</div>` : ''}${e ? ex(e[0], e[1]) : ''}</div>${more('word', vocabBackHtml(x))}`;
+  }
+  if (type === 'grammar') return `<div class="lesson"><div class="g-head"><span class="pattern" lang="ja">${kanjiLinks(x.pattern)}</span></div><div class="keyword">${esc(x.meaning)}</div>
+      ${x.mn ? `${pic(x.img, 'g:' + x.id)}<div class="story" lang="ja">${hookHtml(x.mn.hook, x.pattern).html}</div>` : ''}${x.examples[0] ? ex(x.examples[0].ja, x.examples[0].en) : ''}</div>${more('grammar point', grammarBackHtml(x))}`;
+  if (type === 'kanji') {
+    const v = (x.vocab || [])[0];
+    return `<div class="lesson" data-in="${esc(x.kanji)}"><div class="headline"><div class="k-small" lang="ja">${esc(x.kanji)}</div><div><div class="keyword">${esc(x.keyword)}</div><div class="meaning" lang="ja">${esc([(x.on || [])[0], (x.kun || [])[0]].filter(Boolean).join(' · '))}</div></div></div>
+      ${pic(x.image, x.kanji)}<div class="story">${storyHtml(x.story || '')}</div>${v ? `<div class="vocab-row"><span class="w" lang="ja">${kanjiLinks(v.w)}</span><span class="rd" lang="ja">${esc(v.r)} ${sayBtn(sayText(v.w, v.r), 'Play ' + v.w)}</span><span class="m">${esc(v.m)}</span></div>` : ''}</div>${more('kanji', backHtml(x, 'learn'))}`;
+  }
+  return partBackHtml(x);
 }
 function grammarBackHtml(g, compact) {
   return `<div class="back">
@@ -3399,13 +3427,17 @@ function practiceAccuracy(kind) {
 function optNotesHtml(q, chosen) {
   if (!q || !q.options) return '';
   const en = q.opts_en || [], w = q.wrong || {};
-  return `<div class="wrongs opt-notes">${q.options.map((o, i) => {
+  const rows = q.options.map((o, i) => {
     const right = i === q.answer, mine = i === chosen && !right;
     // A wrong option's note: why it doesn't fit, and (usage questions) the sentence put right.
     const wn = w[i] && typeof w[i] === 'object' ? `<br>${esc(w[i].why || '')}${w[i].fix ? `<br><span class="ok">✓</span> <span lang="ja">${glossHtml(w[i].fix)}</span>${w[i].fix_en ? ` <span class="muted">· ${esc(w[i].fix_en)}</span>` : ''}` : ''}` : w[i] ? `<br>${esc(w[i])}` : '';
     return `<div class="${mine ? 'picked' : right ? 'right-note' : ''}"><b lang="ja">${i + 1}. ${glossHtml(o)}</b>${en[i] ? ` <span class="muted">· ${esc(en[i])}</span>` : ''}${right ? ' <span class="ok">✓</span>' : wn}</div>`;
-  }).join('')}</div>`;
+  });
+  const mine = chosen != null && chosen !== q.answer && (w[chosen] || en[chosen]) ? rows[chosen] : '';
+  return foldNotes(mine, rows.filter((r, i) => r && !(mine && i === chosen)), 'opt-notes');
 }
+// One page teaches one thing: after an answer you see why, and why yours was wrong; the other answers are a tap away.
+const foldNotes = (mine, rest, cls = '', name = 'The other answers') => `${mine ? `<div class="wrongs ${cls}">${mine}</div>` : ''}${rest.length ? `<details><summary>${name}</summary><div class="wrongs ${cls}">${rest.join('')}</div></details>` : ''}`;
 // Exam conditions (More → Settings): until you answer, text as printed (no taps), recordings once, reading timed.
 const READ_PACE = { short: 3, medium: 5, long: 10, info: 6 };   // minutes per passage at the exam's pace
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
@@ -3416,7 +3448,7 @@ function examScreen(it, tags) {
   const kind = id.startsWith('qr') ? 'qr' : id.startsWith('dl') ? 'dlg' : 'read';
   const optBtns = (qi, opts, labels) => `<div class="opts${labels ? '' : ' long'} g">${opts.map((o, oi) => {
     const a = it.answers[qi], q = kind === 'read' ? x.questions[qi] : x;
-    const cls = a == null ? '' : oi === q.answer ? ' right' : oi === a ? ' wrong' : ' dim';
+    const cls = a == null ? '' : oi === q.answer ? ' right' : oi === a ? ' wrong' : ' dim' + (done ? ' gone' : '');   // between two questions nothing may move
     return `<button class="opt${cls}" data-eopt="${qi}:${oi}" ${a != null ? 'disabled' : ''} lang="ja"><span class="num">${oi + 1}</span>${labels ? '' : esc(o)}</button>`; }).join('')}</div>`;
   if (kind === 'qr') {
     tags.push('<span class="tag" lang="ja">聴解 · 即時応答 QUICK RESPONSE</span>');
@@ -3424,8 +3456,7 @@ function examScreen(it, tags) {
       <div class="prompt">${done ? '' : 'Listen to the line and the three replies (not printed, as in the exam). Which reply fits?'}</div>
       ${optBtns(0, x.options, !done)}${done ? '' : quietBtn()}
       ${done ? `<div class="ex-script"><div lang="ja"><b>${x.s === 'M' ? '男' : '女'}:</b> ${glossHtml(x.line)}</div><div class="muted">${esc(x.en)}</div>
-        ${x.options.map((o, i) => `<div lang="ja" class="${i === x.answer ? 'ok' : ''}">${i + 1}. ${glossHtml(o)} <span class="muted">· ${esc((x.opts_en || [])[i] || '')}</span></div>`).join('')}
-        <div class="why">${esc(x.why || '')}</div></div>` : ''}`;
+        <div class="why">${esc(x.why || '')}</div></div>${foldNotes('', [x.options.map((o, i) => `<div><b lang="ja">${i + 1}. ${glossHtml(o)}</b> <span class="muted">· ${esc((x.opts_en || [])[i] || '')}</span>${i === x.answer ? ' <span class="ok">✓</span>' : ''}</div>`).join('')], '', 'The replies in English')}` : ''}`;
     return { inner: { front }, bar: done ? examBar(it) : pickHint(strict ? 'Exam conditions: it plays once' : 'Tap ▶ to hear it again') };
   }
   if (kind === 'dlg') {
@@ -3434,8 +3465,8 @@ function examScreen(it, tags) {
     const front = `<button class="big-play" data-play="${esc(id)}" aria-label="Play" ${strict && it.played ? 'disabled' : ''}>▶</button>
       <div class="prompt" lang="ja">${x.gist && !done ? '<span lang="en">Listen to the talk. The question and the four choices come at the end, spoken only (not printed), as in the exam.</span>' : gl(x.question)}</div>
       ${optBtns(0, x.options, x.gist && !done)}${done ? '' : quietBtn()}
-      ${done ? `<div class="why">${esc(x.why || '')}</div>${optNotesHtml(x, it.answers[0])}<div class="ex-script">${x.turns.map(t => `<div lang="ja"><b>${t.s === 'M' ? '男' : '女'}:</b> ${glossHtml(t.t)}</div>`).join('')}
-        <details><summary>English</summary><div class="muted">${esc(x.en || '').replace(/\n/g, '<br>')}</div></details></div>` : ''}`;
+      ${done ? `<div class="why">${esc(x.why || '')}</div>${optNotesHtml(x, it.answers[0])}<details${it.correct ? '' : ' open'}><summary>Read the dialogue</summary><div class="ex-script">${x.turns.map(t => `<div lang="ja"><b>${t.s === 'M' ? '男' : '女'}:</b> ${glossHtml(t.t)}</div>`).join('')}</div></details>
+        <details><summary>English</summary><div class="muted">${esc(x.en || '').replace(/\n/g, '<br>')}</div></details>` : ''}`;
     return { inner: { front }, bar: done ? examBar(it) : pickHint(strict ? 'Exam conditions: it plays once' : 'The exam plays it once; here you can replay with ▶') };
   }
   tags.push(`<span class="tag" lang="ja">読解 · ${x.kind === 'info' ? '情報検索 FIND THE INFO' : x.kind === 'long' ? '長文 LONG TEXT' : x.kind === 'medium' ? '中文 PASSAGE' : '短文 SHORT TEXT'}</span><span class="tag">${readLen(x)} CHARACTERS</span>`);
@@ -3455,10 +3486,11 @@ function examScreen(it, tags) {
   const won = done && readWon(appData.practice[id] || {}), stretch = Math.round(size / (it.how ? readParts(x, it.how).filter(p => !p.whole).length : 1)), best = Math.max(it.best || 0, won ? stretch : 0);
   const climb = done && it.best != null ? `<div class="climb"><b>${it.how ? `You read a ${size}-character text, part by part.` : won && stretch > it.best ? `${size} characters: your longest yet.` : `${size} characters read.`}</b>
       <div class="climb-bar" role="img" aria-label="Longest text in one go: ${best} of ${READ_GOAL} characters"><i style="width:${Math.min(100, best / READ_GOAL * 100)}%"></i></div><small>Longest in one go: ${best} · exam texts: about ${READ_GOAL}${won ? '' : ' · the next one will be a little shorter'}</small></div>` : '';
-  const front = `${climb}<div class="passage" lang="ja">${whole(x.text)}</div>
+  const record = won && stretch > it.best;   // the bar leads the page only when there is something to celebrate
+  const front = `${record ? climb : ''}<div class="passage" lang="ja">${whole(x.text)}</div>
     ${!done && !strict && !it.how && size >= 200 && !it.answers.length && session.kind !== 'mock' ? '<button class="small-btn" id="read-parts">Too long today? Read it in parts</button>' : ''}
     ${x.questions.map((_, qi) => question(qi)).join('')}
-    ${done ? `${took}<details><summary>English translation</summary><div class="muted">${esc(x.en || '').replace(/\n/g, '<br>')}</div></details>` : ''}`;
+    ${done ? `<details><summary>English translation</summary><div class="muted">${esc(x.en || '').replace(/\n/g, '<br>')}</div>${record ? '' : climb}${took}</details>` : ''}`;
   return { inner: { front }, bar: done ? examBar(it) : pickHint(strict ? `Exam conditions: about ${pace} min for this ${x.kind === 'long' ? 'text' : 'one'}, no tap meanings` : 'Tap any word for its reading and meaning') };
 }
 // Exam readiness on Today: the three scored sections side by side, so a weak one shows early.
@@ -3920,17 +3952,17 @@ function rubyAll(w, r) {
 }
 const fullName = f => `<span lang="ja">${rubyAll(CONJ_FORMS[f].jp, CONJ_FORMS[f].r)}</span>`;
 // The card of one form: its name explained, the hook and picture, how it is made, when it is used.
-function formCardHtml(f, small) {
+function formCardHtml(f, lesson) {
   const c = CONJ_CARD[f], m = CONJ_FORMS[f], g = BY_GID[c.g]; if (!c) return '';
   const made = ['書く', '食べる', 'する', '来る'].map(w => BY_WORD[w]).filter(v => v && conjugate(v)).map(v => { const F = conjugate(v); return `<span>${rubyAll(v.w, kata2hira(v.r))} → <b>${rubyAll(...F[f])}</b></span>`; }).join('');
+  const use = ([ja, en]) => `<div><div lang="ja">${readHtml(ja, true)} ${sayBtn(plainText(ja))}</div><small>${esc(en)}</small></div>`;
+  const rest = `<div class="form-uses">${c.uses.slice(1).map(use).join('')}</div>${c.watch ? `<div><span class="tag">WATCH</span> <span>${readHtml(c.watch, true)}</span></div>` : ''}<div class="form-made" lang="ja">${made}</div>`;
   return `<div class="form-card">
     <div class="form-head"><b>${fullName(f)}</b><span>${esc(m.en)}</span></div>
-    <div>${esc(c.says)}</div>
+    ${formPicture(g)}
     <div class="form-name">${readHtml(c.name, true)}${m.book ? ` <small>English textbooks say “${esc(m.book)}”.</small>` : ''}</div>
-    <div class="form-uses">${c.uses.map(([ja, en]) => `<div><div lang="ja">${readHtml(ja, true)} ${sayBtn(plainText(ja))}</div><small>${esc(en)}</small></div>`).join('')}</div>
-    ${c.watch ? `<div><span class="tag">WATCH</span> <span>${readHtml(c.watch, true)}</span></div>` : ''}
-    ${g && g.img ? `<img class="card-img${small ? ' small' : ''}" src="${esc(g.img)}" data-kanji="${esc('g:' + g.id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)"><div class="story" lang="ja">${hookHtml(g.mn.hook, g.pattern).html}</div>` : ''}
-    <div class="form-made" lang="ja">${made}</div></div>`;
+    <div class="form-uses">${use(c.uses[0])}</div>
+    ${lesson ? `<details><summary>More examples, and how to make it</summary><div class="form-card">${rest}</div></details>` : rest}</div>`;
 }
 // The verb's own card, for when it's the word you forgot: the kanji card with its picture and story. It comes back for a check tomorrow.
 const forgotBtn = v => `<button class="small-btn" id="conj-forgot">Forgot <span lang="ja">${esc(v.w)}</span>? See its card</button>`;
@@ -3943,26 +3975,23 @@ function showForgotten(it) {
     ${ks.map(k => backHtml(BY_KANJI[k], 'learn')).join('')}</div>`);
   $('modal').scrollTop = 0;
 }
-// The verb after the answer: its reading, meaning, picture and hook in view, the full card one tap away.
-function verbStrip(v) {
-  const pk = v.ki && BY_KANJI[v.ki], k1 = !v.mn && v.k.length === 1 && BY_KANJI[v.k[0]], src = pk ? pk.image : v.img || (k1 && k1.image), id = pk ? pk.kanji : v.img ? v.id : k1 && k1.kanji;
-  return `<div class="verb-strip">${src ? `<img src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for ${esc(v.w)}" loading="lazy" onerror="imgFallback(this)">` : ''}
-    <div><div><b lang="ja">${rubyAll(v.w, kata2hira(v.r))}</b> ${sayBtn(sayText(v.w, v.r))} ${esc(v.m.split(';')[0])}</div>${v.mn ? `<div class="story">${wordHook(v)}</div>` : ''}${forgotBtn(v)}</div></div>`;
-}
-const formKnown = f => ((appData.conj || {})[f] || {}).ok >= 3;
-// What you need after answering: the form's card (folded once you know the form), then the verb.
+// After an answer: the form's picture and hook if you missed it (never a second picture), and two things a tap away.
 function conjAfter(it) {
-  const v = BY_WORD[it.x.w], F = conjugate(v), f = it.x.f, fold = it.correct && (formKnown(f) || it.taught);
-  const all = ['nai', 'te', 'pot', 'vol', 'imp', 'ba', 'tara', 'pass', 'caus', 'cp'].filter(g => F[g]);
-  return `${CONJ_CARD[f] ? `<details class="form-more"${fold ? '' : ' open'}><summary>When to use ${fullName(f)}</summary>${formCardHtml(f, true)}</details>` : ''}
-    ${verbStrip(v)}
-    <details><summary>All forms of <span lang="ja">${esc(v.w)}</span></summary><div class="ex-script">${all.map(g => `<div><b lang="ja">${rubyAll(...F[g])}</b> <span class="muted">${esc(CONJ_FORMS[g].en)} · ${fullName(g)}</span></div>`).join('')}</div></details>`;
+  const v = BY_WORD[it.x.w], f = it.x.f, c = CONJ_CARD[f], g = c && BY_GID[c.g], lead = !it.correct && !it.taught && g && g.img;
+  return `${lead ? `<div class="lead-hook"><b>${fullName(f)}</b> <span>${esc(CONJ_FORMS[f].en)}</span>${formPicture(g, true)}</div>` : ''}
+    <div class="row-wrap more-row">${c ? `<button class="small-btn" id="conj-form">More on ${esc(CONJ_FORMS[f].jp)}</button>` : ''}${forgotBtn(v)}</div>`;
+}
+const formPicture = (g, small) => g && g.img ? `<img class="card-img${small ? ' small' : ''}" src="${esc(g.img)}" data-kanji="${esc('g:' + g.id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)"><div class="story" lang="ja">${hookHtml(g.mn.hook, g.pattern).html}</div>` : '';
+function showForm(it) {
+  const v = BY_WORD[it.x.w], F = conjugate(v), all = ['nai', 'te', 'pot', 'vol', 'imp', 'ba', 'tara', 'pass', 'caus', 'cp'].filter(g => F[g]);
+  showModal('g:' + (CONJ_CARD[it.x.f].g || ''), `${formCardHtml(it.x.f)}<details><summary>All forms of <span lang="ja">${esc(v.w)}</span></summary><div class="ex-script">${all.map(g => `<div><b lang="ja">${rubyAll(...F[g])}</b> <span class="muted">${esc(CONJ_FORMS[g].en)} · ${fullName(g)}</span></div>`).join('')}</div></details>`);
+  $('modal').scrollTop = 0;
 }
 // The first time: the card, no question yet.
 function teachScreen(it, tags) {
   const t = it.teach === 'term' && TERM_BY[it.x.term];
   tags.push(`<span class="tag">${t ? 'NEW GRAMMAR WORD' : 'NEW VERB FORM'}</span>`);
-  return { inner: { front: t ? `<div class="word-front" lang="ja"><span class="whole">${rubyAll(t[0], t[1])}</span></div><div class="keyword" style="text-align:center">${esc(t[2])} ${sayBtn(t[1])}</div><p lang="ja">${esc(TERM_WHY[t[0]])}</p>` : formCardHtml(it.x.f) },
+  return { inner: { front: t ? `<div class="word-front" lang="ja"><span class="whole">${rubyAll(t[0], t[1])}</span></div><div class="keyword" style="text-align:center">${esc(t[2])} ${sayBtn(t[1])}</div><p lang="ja">${esc(TERM_WHY[t[0]])}</p>` : formCardHtml(it.x.f, true) },
     bar: '<div class="row one"><button class="ans good" id="conj-got">Got it · try one</button></div>' };
 }
 function conjGot() {
@@ -4980,12 +5009,13 @@ function wrongsHtml(f, chosen) {
   const w = f.wrong || {};
   const idx = f.choices.map((_, i) => i).filter(i => i !== f.answer && w[f.choices[i]])
     .sort((a, b) => (b === chosen) - (a === chosen));
-  return idx.length ? `<div class="wrongs">${idx.map(i => `<div class="${i === chosen ? 'picked' : ''}"><b lang="ja">${esc(f.choices[i])}</b>${esc(w[f.choices[i]])}</div>`).join('')}</div>` : '';
+  const row = i => `<div class="${i === chosen ? 'picked' : ''}"><b lang="ja">${esc(f.choices[i])}</b>${esc(w[f.choices[i]])}</div>`;
+  return foldNotes(idx.includes(chosen) ? row(chosen) : '', idx.filter(i => i !== chosen).map(row));
 }
 // After an ordering task: each part in the right order, with the readings and meanings of its words.
 function partsHtml(o) {
   const rows = o.chunks.map((c, i) => [c, chunkGl(o, i, true)]).filter(([, gl]) => gl);
-  return rows.length ? `<div class="parts-gl">${rows.map(([c, gl]) => `<div><b lang="ja">${kanjiLinks(c)}</b><span lang="ja">${gl}</span></div>`).join('')}</div>` : '';
+  return rows.length ? `<details><summary>Words in this sentence</summary><div class="parts-gl">${rows.map(([c, gl]) => `<div><b lang="ja">${kanjiLinks(c)}</b><span lang="ja">${gl}</span></div>`).join('')}</div></details>` : '';
 }
 // The question's English: behind a button until you answer, then shown.
 function trHtml(it, en, answered) {
@@ -5026,7 +5056,7 @@ function grammarScreen(it, tags) {
       ${it.think && !answered ? '' : trHtml(it, f.en, answered)}
       ${answered ? `<div class="why">${esc(f.why)} ${sayBtn(f.q.replace('（　）', f.choices[f.answer]))}</div>` : ''}
       ${answered ? wrongsHtml(f, it.chosen) : ''}`;
-    return { inner: { front, back: answered ? grammarBackHtml(g, true) : '' },
+    return { inner: { front, back: answered ? grammarAfter(it) : '' },
       bar: answered ? honest : hideChoices(it) ? '<div class="row one"><button id="show-choices" class="ans reveal">Show choices</button></div>' : `<div class="row one"><span class="muted" style="text-align:center;font-size:13px">Choose what fits （　）</span></div>` };
   }
   // ★ ordering
@@ -5049,7 +5079,7 @@ function grammarScreen(it, tags) {
         return `<button class="opt${gl ? ' with-gl' : ''}" data-chunk="${j}" lang="ja">${rubyRuns(p.c, ((o.rb || {}).chunks || [])[p.i])}${gl || ''}</button>`; }).join('')}</div>
        <div class="prompt">Tap the parts in order. Tap a filled slot to take it back.</div>
        ${(o.cgl || []).some(x => x.length) && !it.showGl ? '<div class="tr"><button class="small-btn" id="g-cgl">Show readings &amp; meanings</button></div>' : ''}`}`;
-  return { inner: { front, back: answered ? grammarBackHtml(g, true) : '' }, bar: answered ? cont : '<div class="row one"><span class="muted" style="text-align:center;font-size:13px">Fill all four slots</span></div>' };
+  return { inner: { front, back: answered ? grammarAfter(it) : '' }, bar: answered ? cont : '<div class="row one"><span class="muted" style="text-align:center;font-size:13px">Fill all four slots</span></div>' };
 }
 
 function answerChoice(i) {
@@ -5331,6 +5361,7 @@ document.addEventListener('click', e => {
     case 'go-conj': return startConj();
     case 'go-surprise': return surprise();
     case 'conj-got': return conjGot();
+    case 'conj-form': return showForm(session.queue[session.i]);
     case 'conj-forgot': return showForgotten(session.queue[session.i]);
     case 'l-yes': case 'l-no': {
       const it = session.queue[session.i], ok = id === 'l-yes';

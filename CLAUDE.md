@@ -88,6 +88,8 @@ sentence against the tap readings (the voice guesses readings: 古家 came out �
 again with ambiguous words in kana (`--redo list.json`: exactly those sentences, after changing tap readings). `--accent` does the same for single words that sound foreign. For a new sentence or two use
 `--run --redo list.json`: a bare `--run` also records the 870 clips that were left out on purpose, and costs money.
 
+`gen_speech.py --broken` lists word clips that are too long or have a pause inside (今度 was recorded as 今、今度); record those again with `--redo`.
+
 `tools/gen_audio.py` records the listening items with clearly male and clearly female voices and checks each line's
 pitch. For the Claude link, read the published `audio/packs/clips.json` and run
 `python3 tools/pack_audio.py <scratch dir> --keep <that index> --speech-kbps 20`: clips stay in their published packs, so only the packs
@@ -106,6 +108,12 @@ asked. Questions are put as what you want to say ("Tie!"), not as a form's name.
 hiragana, and "Forgot 結ぶ?" opens the kanji card with its picture; it grades nothing, and the word opens the next day's session (`quest.forgot`).
 Never use textbook terms (volitional, causative, potential, godan, ichidan) in an explanation: say “let's” form (〜よう), “make / let” form, “can” form, う-verb. After adding or rebuilding grammar.json or exam.json run
 `python3 tools/plain_terms.py` (last; a test checks it). Hiragana is hidden only over kanji the learner probably still knows (`kanjiKnown`: estimated recall 85% or more, not just "once learned").
+
+## One page, one thing
+
+Every page teaches one thing (the learner: "confusing, multiple pictures"). At most one picture, one reason, one example. After an answer only the learner's answer and the right one stay
+(`.opt.dim`, `.opt.gone`), with why, and why theirs was wrong; the picture and hook only if it was missed (`grammarAfter`, `conjAfter`). A new card shows picture, story and one example (`lessonHtml`, `formCardHtml`).
+Everything else is folded or behind a button ("More about…", "The other answers"). A test opens every kind of page and counts pictures, answers and screens.
 
 ## Daily sessions: games and story
 
@@ -129,7 +137,7 @@ to their interval first, two of them kanji or grammar), the rest spread over wha
 checks wait. Simulated over 189 days at the learner's real accuracy (67% where the app predicts 82%), this keeps 20–35% more words and kanji known on exam day than 8 recalls
 did; serving every check exactly on time, or slowing new cards harder, left fewer known. Simulate before changing these numbers.
 Grammar recall is a gap to fill: you think, ask for the choices (`think`), pick, then say whether you had it before seeing them (`had`): only then does it count. A settled word is asked
-inside its own sentence every other time (`gapFor`: the ending of an inflected word stays in view). Right only on sight is no lapse: back tomorrow. A wrong grammar answer opens the full card (hook, picture, examples).
+inside its own sentence every other time (`gapFor`: the ending of an inflected word stays in view). Right only on sight is no lapse: back tomorrow. A wrong grammar answer shows the point's picture and hook, the full card folded.
 Every grammar point has a hook and a picture (`mn` in grammar.json: `hook`, `picture`, `contrast` for a mix-up or `tip` for a form); keep the cast: なる Narwhal, する Surfer, こと Coat, よう Yo-yo, もらう More, くれる Cooler. With no headphones a text takes the dialogue's place.
 The last answer can be undone (`rememberForUndo`), and a tap within 450 ms of the reveal is ignored. Door sentences with several right orders list them in `order.alt`.
 Reading is a climb (`readOrder`, `readLevel` in index.html): each text is a little longer than the last one managed; from 300 characters on, long texts come too, first a paragraph at a time,
@@ -145,6 +153,8 @@ Never name or show anyone before the scene in `start`. New scenes need a `guess`
 from the Japanese, first answer true, third entry the exact line that proves it. Put formal words (訪問, 使用, 価格) in narration, letters or Kurokawa's mouth, not in friends' dialogue. Threads book 5 must pick up:
 the stamp book had other owners for a hundred years, the letter "Do not open the eighth page", the map of the sea on that page, and the postman on the flying bicycle. (Book 4: the three children built the silver train out of
 milk cartons one rainy summer and never ended the game; the conductor is their paper doll, now living in the reader's flat, named Haru or Tsuzuki by the reader, so never write his name without `{"s81": n}`.) New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
+Before a scene, its three main new words are learned by picture and story, one a page, then asked from memory until you have them (`drawAhead`; the learner: "just reading them few times doesn't make them stick").
+Never show new words as a bare list. Nothing is graded; `quest.met` puts them at the front of the new cards.
 
 Books: 1 = chapters 1–7 (easy, 36 N3 words), 2 = chapters 8–14, 3 = chapters 15–21 (32–50 N3 words a chapter, many of them book 2's again, so lighter to read;
 466 of 2,071 in all), 4 = chapters 22–28 (ordinary city life, so everyday words; 605 of 2,071 in all, 140 of them new). Start a book from the list of words the story hasn't used yet. Aim for 30 or more N3 words a chapter.

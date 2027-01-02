@@ -112,7 +112,7 @@
 .inked { animation:ink 2.2s ease-out both; } .lantern { height:8px; border-radius:6px; background:var(--line); overflow:hidden; } .lantern i { display:block; height:100%; background:#f2b705; transform-origin:left; animation:burn 10s linear both; }
 .rail-card .small-btn { justify-self:center; } .story-ask>small { color:var(--muted); font-size:14px; }
 .proud { display:flex; gap:16px; align-items:center; justify-content:center; padding:14px; border-radius:16px; background:color-mix(in srgb,var(--good) 14%,var(--surface)); text-align:left; } .proud b { font:700 34px/1.6 var(--font-kanji); color:var(--good); } .proud span { font-size:15px; }
-.ahead b { line-height:1.9; } .ahead>div { align-items:center; }
+.meet .word-head { align-items:center; margin-top:14px; } .meet rt { font-size:17px; } .meet .word-head .w { line-height:1.5; } .meet-ask { font:800 52px/1.7 var(--font-kanji); text-align:center; margin-top:8vh; } .meet-ask rt { font-size:20px; } .meet-skip { text-align:center; margin-top:14px; }
 @keyframes ink { 0%,25% { filter:blur(14px); opacity:.5; } 100% { filter:none; opacity:1; } } @keyframes burn { to { transform:scaleX(0); } }
 @media(prefers-reduced-motion:reduce) { .inked { animation:none; } }
 .nb { white-space:nowrap; } .line.proof p[lang] { background:color-mix(in srgb,var(--good) 18%,var(--surface)); border-radius:10px; padding-inline:8px; } .line.proof>small:first-child { color:var(--good); }

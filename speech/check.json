@@ -1,12 +1,17 @@
 {
- "当選": {
+ "とみ": {
   "score": 0.79,
-  "heard": "当選。 (sounds foreign)",
+  "heard": "トミー (sounds foreign, or broken in two)",
   "error": null
  },
- "死体": {
+ "そん": {
   "score": 0.0,
-  "heard": "State (sounds foreign)",
+  "heard": "son (sounds foreign, or broken in two)",
+  "error": null
+ },
+ "れい": {
+  "score": 0.5,
+  "heard": "對 (sounds foreign, or broken in two)",
   "error": null
  }
 }
