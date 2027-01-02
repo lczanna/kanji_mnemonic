@@ -496,10 +496,10 @@ await test('verb forms: each new form is taught before it is asked, in plain wor
     $('conj-forgot').click(); const m = $('modal');
     Object.assign(a, { open: !m.hidden && !!m.querySelector('img[data-kanji="結"]') && m.innerText.includes('むす'), due: appData.cards['v:結ぶ'].due, reps: appData.cards['v:結ぶ'].reps, lapses: appData.cards['v:結ぶ'].lapses, forgot: appData.quest.forgot['v:結ぶ'] });
     $('modal-close').click(); a.still = !session.revealed && !!$('sheet').querySelector('[data-copt]');
-    $('sheet').querySelector(`[data-copt="${session.queue[0].x.answer}"]`).click(); a.after = !!$('sheet').querySelector('.verb-strip img') && !!$('sheet').querySelector('.form-more'); return a; });
+    $('sheet').querySelector(`[data-copt="${session.queue[0].x.answer}"]`).click(); a.after = $('sheet').querySelectorAll('.rail-card img').length + ',' + $('sheet').querySelectorAll('.opt').length; $('conj-form').click(); a.form = $('modal').innerText.includes('止') && $('modal').querySelectorAll('.form-uses > div').length === 3; $('modal-close').click(); return a; });
   eq(q.card, true, 'the card comes first, with no question'); eq(q.ask, true, 'asked as what you want to say'); eq(q.ruby, 'むす,むす,むす,むす,むす', 'hiragana on the verb and every choice, even for a kanji you know'); eq(q.line, 1, 'the verb stays on one line'); yes(q.size >= 40, 'and large: ' + q.size);
   eq(q.met, 1, 'the form counts as taught'); eq(q.open, true, 'the kanji card with its picture'); eq(q.due, daysAgo(-1), 'the forgotten word comes back tomorrow'); eq([q.reps, q.lapses].join(), '4,0', 'nothing else about it changes'); eq(q.forgot, daysAgo(0), 'remembered as forgotten');
-  eq(q.still, true, 'back to the same question'); eq(q.after, true, 'the verb with its picture and the form after answering');
+  eq(q.still, true, 'back to the same question'); eq(q.after, '0,4', 'a right answer on a form just taught: no picture'); eq(q.form, true, 'the whole form card is one tap away');
 });
 
 await test('a forgotten word opens the next day\'s session, and hiragana returns over a kanji long past its review', async () => {
@@ -1905,14 +1905,30 @@ await test('picking answers never settles a hard word: not on the boards, not in
   yes(r.first[0] >= 2 && r.first[0] <= 4 && r.first[1] >= 2 && r.first[1] <= 4, 'hard words return within days: ' + r.first); eq(r.first[2], 22, 'an easy one keeps its date'); eq(r.again, 0, 'done once'); yes(r.n > 20, 'boards built'); eq(r.hard, 0, 'no word missed 3+ times on a board'); eq(r.cal, 0, 'a picked answer stays out of the calibration');
 });
 
+await test('words before a scene are learned by picture and story, one a page, then from memory; they come back as cards first and grade nothing', async () => {
+  const p = await legPage();
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}, c0 = JSON.stringify(appData.cards); appData.quest.got.d01 = today();
+    const open = () => { session = { queue: [{ type: 'story', mode: 'play', at: 0, id: 'd01' }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet(); };
+    open(); const ws = session.queue[0].meet.ws; out.n = ws.length; out.pages = [];
+    for (let i = 0; i < ws.length; i++) { out.pages.push([document.querySelectorAll('.meet .card-img').length, !!q('.meet .story').textContent.trim(), q('.meet .word-head').textContent.includes(BY_WORD[ws[i]].r)]); $('meet-next').click(); }
+    out.hidden = !q('.meet .card-img') && !q('.meet .keyword') && !q('.meet .story'); $('meet-show').click(); out.shown = !!q('.meet .card-img'); $('meet-miss').click();
+    session = unpackSession(JSON.parse(JSON.stringify(packSession(session)))); renderSession(); out.left = session.queue[0].meet.q.length;
+    for (let i = 0; i < ws.length; i++) { $('meet-show').click(); $('meet-hit').click(); }
+    out.scene = !!q('.story-scene') && !q('.meet'); out.met = ws.every(w => appData.quest.met[w]); out.first = [...Quest.storyWords().keys()].slice(0, ws.length).sort().join() === ws.slice().sort().join();
+    out.joined = Object.keys(Quest.merge({ met: { a: '2027-01-02' } }, { met: { a: '2027-01-01', b: '2027-01-02' } }).met).length; out.same = JSON.stringify(appData.cards) === c0;
+    open(); out.again = (session.queue[0].meet?.ws || []).some(w => ws.includes(w)); return out; });
+  yes(r.n >= 1 && r.n <= 3, 'three words at most: ' + r.n); yes(r.pages.every(x => x[0] === 1 && x[1] && x[2]), 'one picture, its story and the reading: ' + JSON.stringify(r.pages)); yes(r.hidden, 'asked without help'); yes(r.shown, 'then shown with its picture');
+  eq(r.left, r.n, 'a missed word is asked again, also after a reload'); yes(r.scene, 'then the scene'); yes(r.met && r.first, 'they are the next new cards'); eq(r.joined, 2, 'joined across devices'); yes(r.same, 'no card is touched'); yes(!r.again, 'not taught twice');
+});
+
 await test('story: words to meet first, one question answered from the Japanese, a secret title, and an easy session after a break', async () => {
   const p = await legPage();
   const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}; appData.quest.got.s01 = today(); render(); $('scene-start').click();
-    if ($('story-prep')) { out.meet = document.querySelectorAll('.ahead > div').length; $('story-prep').click(); } for (let i = 0; i < 9 && !q('[data-check]'); i++) $('story-next').click();
+    if ($('story-prep')) { out.meet = session.queue[session.i].meet.ws.length; $('story-prep').click(); } for (let i = 0; i < 9 && !q('[data-check]'); i++) $('story-next').click();
     const see = e => e.checkVisibility(); out.hidden = ![...document.querySelectorAll('.en-btn, .line-en')].some(see); q('[data-check="1"]').click(); out.stay = !!q('[data-check="1"]:disabled') && !q('[data-path]'); q('[data-check="0"]').click(); out.on = !!q('[data-path]'); out.saved = appData.quest.check.s01[0]; closeSheet(); parked = null;
     appData.quest.read.s01 = today(); render(); out.title = q('.quest-art').textContent.includes('？？？') && !q('.quest-art').textContent.includes('三番線');
     appData.history = { [addDays(today(), -9)]: 40 }; appData.quest.days = { [addDays(today(), -9)]: 1 }; render(); out.home = q('.rail-start').textContent + $('leg-start').textContent; $('leg-start').click(); out.kinds = session.queue.map(i => i.type).join(); out.n = session.queue.length; return out; });
-  yes(r.meet === undefined || (r.meet >= 3 && r.meet <= 5), 'up to five words before reading'); yes(r.hidden, 'no English while the question is open'); yes(r.stay, 'a wrong answer sends you back to the text'); yes(r.on, 'the right one opens the choice'); eq(r.saved, 0, 'and it remembers the first try'); yes(r.title, 'the next title is not given away');
+  yes(r.meet === undefined || (r.meet >= 1 && r.meet <= 3), 'up to three words before reading'); yes(r.hidden, 'no English while the question is open'); yes(r.stay, 'a wrong answer sends you back to the text'); yes(r.on, 'the right one opens the choice'); eq(r.saved, 0, 'and it remembers the first try'); yes(r.title, 'the next title is not given away');
   yes(/Welcome back/.test(r.home) && /Your words are safe/.test(r.home) && /Ease back in/.test(r.home), r.home); yes(!r.kinds.includes('boss') && r.kinds.endsWith('find,story') && r.n <= 7, 'short, no boss, the scene is there: ' + r.kinds);
   const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), g = story.scenes.filter(s => s.guess), long = g.filter(s => s.guess[1][0].length === Math.max(...s.guess[1].map(x => x.length))).length;
   yes(long <= g.length / 3, 'the true guess is not the longest: ' + long); eq(story.scenes.filter(s => s.check?.[1].length !== 3).length, 0, 'every scene has its question');
@@ -1989,6 +2005,23 @@ await test('a tapped word\'s box opens beside the word, also on screens with no 
     appData.quest.got.d02 = appData.quest.read.d01 = today(); session = { queue: [{ type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet(); $('story-prep')?.click(); $('story-next').click();
     let n = check('with a button'); while ($('story-next')) $('story-next').click(); q('[data-source="b"]').click(); const bare = !$('answer-bar').offsetHeight; n += check('no button'); $('sheet').scrollTop = 220; n += check('scrolled'); return { out: out.slice(0, 6).join('; '), n, bare }; });
   eq(r.bare, true, 'the screen under test has no button'); yes(r.n > 12, 'words tapped: ' + r.n); eq(r.out, '', 'boxes away from their word'); eq(p.errors.join(), '', 'browser errors');
+});
+await test('one page, one thing: at most one picture and two answers once you have answered, and nothing longer than two screens', async () => {
+  const p = await teamPage(); await p.setViewportSize({ width: 390, height: 664 });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = [], V = w => BY_WORD[w], due = t => RailPath.duePool().find(x => x.type === t && (t !== 'grammar' || x.x.order)).x, free = (d, k) => d.find(x => !appData.cards[k(x)]);
+    const use = f => useItem(CONJ_USE.find(u => u[2] === f)), pages = { word: () => RailPath.practiceCard('vocab', due('vocab')), kanji: () => RailPath.practiceCard('kanji', due('kanji')), fill: () => RailPath.practiceCard('grammar', due('grammar')), order: () => Object.assign(grammarQuiz(due('grammar'), 'order'), { gate: true }),
+      'new word': () => ({ type: 'vocab', x: free(VOCAB.filter(v => v.img), v => 'v:' + v.w), mode: 'learn' }), 'new kanji': () => ({ type: 'kanji', x: free(DECK, k => k.kanji), mode: 'learn' }), 'new grammar': () => ({ type: 'grammar', x: free(GRAMMAR, g => 'g:' + g.id), mode: 'learn' }),
+      boss: () => ({ type: 'boss', mode: 'play', boss: 1, keys: Object.keys(appData.cards).filter(k => k.startsWith('v:')).slice(0, 4), hp: 4, max: 4, hearts: 5, miss: [], again: [] }), dialogue: () => examItem(EXAM.dlg[3]), reply: () => examItem(EXAM.qr[3]), text: () => examItem(EXAM.read.find(x => x.questions.length === 1 && x.text.length < 160)) };
+    for (const f of CONJ_NEW) { pages['use ' + f] = () => use(f); pages['make ' + f] = () => conjItem(V('書く'), f, 'make'); pages['teach ' + f] = () => Object.assign(conjItem(V('書く'), f, 'make'), { teach: 'form' }); }
+    let n = 0; for (const [name, make] of Object.entries(pages)) for (const good of [true, false]) { session = { queue: [make(), { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); const it = session.queue[0];
+      if (it.type === 'find') { out.push(name + ' was skipped'); continue; }
+      if (it.type === 'boss') $('boss-show').click(); else if (it.mode === 'learn' || it.teach) { /* shown as it is */ } else if (it.type === 'conj') q(`[data-copt="${it.x.opts.findIndex((_, i) => (i === it.x.answer) === good)}"]`).click();
+      else if (it.type === 'exam') { const a = it.x.questions ? it.x.questions[0].answer : it.x.answer; q(`[data-eopt="0:${good ? a : (a + 1) % 3}"]`).click(); } else if (it.task === 'fill') { $('show-choices').click(); q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click(); }
+      else if (it.task === 'order') { while (!session.revealed) { const want = it.order.picked.filter(Boolean).length, j = good ? it.order.pool.findIndex(x => x.i === want) : 0; q(`[data-chunk="${j}"]`).click(); } } else $('a-reveal').click();
+      const see = e => e.checkVisibility(), img = [...document.querySelectorAll('.rail-card img')].filter(e => see(e) && !e.closest('.line')).length, opts = it.mode === 'learn' || it.teach ? 0 : [...document.querySelectorAll('.rail-card .opt')].filter(see).length, h = $('sheet').scrollHeight / innerHeight; n++;
+      if (img > 1 || opts > 2 || h > 2.05) out.push(`${name} ${good}: ${img} pictures, ${opts} answers, ${h.toFixed(1)} screens`); }
+    session = null; return { out, n }; });
+  eq(r.out.join('\n'), '', 'crowded pages'); yes(r.n >= 60, 'pages looked at: ' + r.n); eq(p.errors.join(), '', 'browser errors');
 });
 await test('a boss gives back one message of the deleted chat; More shows the next reward, one surprise and the rest folded away', async () => {
   const p = await teamPage();
@@ -2198,13 +2231,13 @@ await test('skipping audio in a daily session swaps the dialogue for a text, and
   yes(r.heard, 'a listening question'); eq(r.n, 3, 'nothing is lost'); yes(r.text, 'a text takes its place'); eq(r.memory, '50%', 'picks don’t count as memory'); eq(p.errors.join(), '', 'browser errors');
 });
 
-await test('grammar answered wrong opens its full card with the hook; right keeps it folded; every grammar point has a hook and a picture', async () => {
+await test('grammar answered wrong shows its picture and hook, the full card folded; right shows neither; every grammar point has a hook and a picture', async () => {
   const p = await legPage();
   const r = await p.evaluate(() => { const x = GRAMMAR.find(g => g.fill && g.order && appData.cards['g:' + g.id]), out = [], q = s => document.querySelector(s);
     for (const good of [true, false]) { const it = RailPath.practiceCard('grammar', x); session = { queue: [it, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); $('show-choices').click(); q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click();
-      out.push([q('.rail-card details').open, document.querySelectorAll('.rail-card .story').length].join()); }
+      out.push([!!q('.lead-hook img') && q('.lead-hook .story').checkVisibility(), [...document.querySelectorAll('.rail-card details')].some(d => d.open)].join()); }
     session = null; $('sheet').hidden = $('answer-bar').hidden = true; return out; });
-  eq(r.join(' '), 'false,1 true,1', 'folded when right, open when wrong, the hook once');
+  eq(r.join(' '), 'false,false true,false', 'the hook when wrong, nothing unfolded');
   eq(grammar.filter(g => !g.mn?.hook || !g.img || !fs.existsSync(ROOT + g.img)).map(g => g.id).join(), '', 'every point has its hook and picture'); eq(p.errors.join(), '', 'browser errors');
 });
 

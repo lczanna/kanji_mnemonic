@@ -9,7 +9,7 @@
 const Quest = (() => {
   const GOAL = 3;
   let story = null, team = null, clock = 0;
-  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {}, looks: {} });
+  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {}, looks: {}, met: {} });
   const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   // Every device's copy counts: most sessions per day, each scene's earliest date, the first choice made, the best time.
   function merge(...copies) {
@@ -28,6 +28,7 @@ const Quest = (() => {
       // What you checked before deciding: the copy that checked more counts.
       for (const [id, l] of Object.entries(q.looks || {})) if (Array.isArray(l) && Array.isArray(l[0]) && l[0].every(x => typeof x === 'string') && Number.isFinite(l[1])) { const o = n.looks[id]; if (!o || l[0].length > o[0].length || (l[0].length === o[0].length && l[1] < o[1])) n.looks[id] = [l[0].slice(0, 6), l[1]]; }
       for (const [k, d] of Object.entries(q.forgot || {})) if (validDay(d) && d > addDays(today(), -14) && !(n.forgot[k] >= d)) n.forgot[k] = d;   // words you said you had forgotten
+      for (const [w, d] of Object.entries(q.met || {})) if (validDay(d) && (!n.met[w] || d < n.met[w])) n.met[w] = d;   // words first met before a scene
       for (const [k, s] of Object.entries(q.best || {})) if (Number.isFinite(s) && s > 0) n.best[k] = Math.min(n.best[k] || Infinity, s);
       if (Number.isInteger(q.won)) n.won = Math.max(n.won, q.won);
     }
@@ -340,6 +341,8 @@ const Quest = (() => {
   // of new cards changes: words still wait for their kanji, as everywhere.
   function storyWords() {
     const out = new Map();
+    // Words learned by their picture before a scene come back as cards first, oldest first: one look fades in days.
+    for (const [w] of Object.entries(data().met || {}).sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0))) if (BY_WORD[w] && !cardOf('v:' + w)) out.set(w, out.size);
     for (const s of [...scenes(), ...bothStories().filter(x => x !== current()).flatMap(x => x.scenes)]) {
       if (data().read[s.id]) continue;
       for (const t of [...s.lines, ...clueLines(s), ...s.choices.flatMap(c => c.lines), ...s.end].map(l => l[1])) for (const w of GL[t] || [])
@@ -552,7 +555,7 @@ const Quest = (() => {
   function drawBoss(it, frame) {
     clearTimeout(lantern);
     const [jp, en] = BOSSES[it.boss] || BOSSES[1], over = !answered(it) && !it.shown && !it.keys.length;   // every word is asked, and every missed one can be won back, whatever the hearts say
-    const scene = cls => `<div class="boss ${cls}"><img src="images/story/boss${it.boss}.jpg" alt="${esc(en)}"><div><b lang="ja">${esc(jp)}</b><small>${esc(en)}</small>
+    const scene = (cls, slim) => `<div class="boss ${cls}">${slim ? '' : `<img src="images/story/boss${it.boss}.jpg" alt="${esc(en)}">`}<div><b lang="ja">${esc(jp)}</b><small>${esc(en)}</small>
       <div class="boss-hp" role="progressbar" aria-label="Words left to win back" aria-valuemin="0" aria-valuemax="${it.max}" aria-valuenow="${it.hp}"><i style="width:${it.hp / it.max * 100}%"></i></div>
       <span class="hearts" aria-label="${it.hearts} hearts left">${'♥'.repeat(it.hearts)}<i>${'♥'.repeat(5 - it.hearts)}</i></span></div></div>`;
     if (over) {
@@ -583,7 +586,7 @@ const Quest = (() => {
       return;
     }
     const partial = !say && !it.hint && vform(v) === 'kanji';
-    frame(`${scene('')}${full}<p class="muted">Did you say it before looking?</p>${RailPath.hookFor({ type: 'vocab', x: v })}`,
+    frame(`${scene('', true)}${full}<p class="muted">Did you say it before looking?</p>${RailPath.hookFor({ type: 'vocab', x: v })}`,
       `${partial ? '<div class="row two partial"><button class="small-btn" id="boss-reading">Only knew reading</button><button class="small-btn" id="boss-meaning">Only knew meaning</button></div>' : ''}<div class="row two"><button class="ans skip" id="boss-miss">Missed it</button><button class="ans skip" id="boss-hit">Got it</button></div>`);
   }
   function reveal() { const it = session?.queue[session.i]; if (it?.type !== 'boss' || it.shown || !it.q || picks(it.q)) return; it.shown = true; session.shownAnswer = Date.now(); it.took = Date.now() - it.q.t0; drawnItem = null; renderSession(); }
@@ -671,9 +674,9 @@ const Quest = (() => {
     if (!s) { session.i++; return renderSession(); }
     it.id = s.id;
     if (subs.scene !== s.id) { subs.clear(); subs.scene = s.id; }
-    const meet = it.prep ? [] : ahead(s);
+    const meet = it.prep || it.at || data().picks[s.id] != null ? [] : it.meet ? it.meet.ws.map(w => BY_WORD[w]).filter(Boolean) : ahead(s);
     if (s.look && it.at >= script(s).indexOf('case') && data().picks[s.id] == null) return drawCase(it, s, frame);
-    if (meet.length >= 3 && !it.at && data().picks[s.id] == null) return drawAhead(s, meet, frame);
+    if (meet.length) return drawAhead(it, s, meet, frame);
     const lines = script(s), at = Math.min(it.at, lines.length - 1), cur = lines[at], checking = cur === 'check', from = s.look && data().picks[s.id] ? lines.findIndex(l => l.pick != null) : 0, asking = cur === 'ask' || checking, last = !asking && at === lines.length - 1;
     if (last && !data().read[s.id]) { data().read[s.id] = today(); saveData(); }
     frame(`<div class="story-scene${checking ? ' no-en' : ''}"><div class="eyebrow">${chapter(s)}</div><h2 lang="ja">${glossHtml(s.t)}</h2>
@@ -688,16 +691,34 @@ const Quest = (() => {
     if (at > 0 && el) (asking ? document.querySelector('.story-ask') : el).scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
     if (it.spoken !== at && Array.isArray(cur)) { it.spoken = at; if (voiceOn()) autoSpeak(cur[1]); }
   }
-  // Words of the scene you have no card for yet: the five that matter most, before you read.
+  // Words of the scene you have no card for yet: the three that matter most, each learned by its picture and story before you
+  // read. Only words with a hook, read here as on their card (or the hook would teach another reading).
   function ahead(s) {
     const n = new Map(), pick = data().picks[s.id]?.[0];
-    for (const l of [...s.lines, ...clueLines(s), ...s.end, ...(pick == null ? s.choices.flatMap(c => c.lines) : s.choices[pick].lines)]) if (shows(l[3])) for (const w of GL[l[1]] || [])
-      if (BY_WORD[w[3]] && /[\u4e00-\u9fff]/.test(w[3]) && !cardOf('v:' + w[3])) n.set(w[3], { w, k: (n.get(w[3])?.k || 0) + 1 });
-    return [...n.values()].sort((a, b) => b.k - a.k || (BY_WORD[a.w[3]].p || 9999) - (BY_WORD[b.w[3]].p || 9999)).slice(0, 5).map(x => x.w);
+    for (const l of [...s.lines, ...clueLines(s), ...s.end, ...(pick == null ? s.choices.flatMap(c => c.lines) : s.choices[pick].lines)]) if (shows(l[3])) for (const w of GL[l[1]] || []) {
+      const v = BY_WORD[w[3]];
+      if (v && (v.mn || v.ki) && w[4] === v.r && /[\u4e00-\u9fff]/.test(v.w) && !cardOf('v:' + v.w) && !data().met?.[v.w]) n.set(v.w, { v, k: (n.get(v.w)?.k || 0) + 1 });
+    }
+    return [...n.values()].sort((a, b) => b.k - a.k || (a.v.p || 9999) - (b.v.p || 9999)).slice(0, 3).map(x => x.v);
   }
-  function drawAhead(s, words, frame) {
-    frame(`<div class="eyebrow">${chapter(s)}</div><h2>Words you’ll meet</h2><div class="match-list ahead">${words.map(w => `<div><b lang="ja">${rubyHtml(w[3], w[4])}</b><span>${esc(w[5].replace(/;? ?\([^)]*[\u3040-\u30ff\u4e00-\u9fff][^)]*\)[^;]*/g, '').trim() || short(BY_WORD[w[3]]))}</span>${sayBtn(sayText(w[3], w[4]))}</div>`).join('')}</div><p>New to you, and in this scene. Tap any of them while you read; your next cards teach them.</p>`,
-      '<div class="row one"><button class="ans next" id="story-prep">Read the scene</button></div>');
+  // One word a page: picture and story. Then each once from memory, without choices, and again until you have it. Nothing is
+  // graded and no card is made; the words go to the front of the new cards (data().met, storyWords).
+  function drawAhead(it, s, words, frame) {
+    const m = it.meet ||= { ws: words.map(v => v.w), i: 0, q: words.map((_, i) => i) }, learning = m.i < words.length, v = words[learning ? m.i : m.q[0]];
+    if (!v) { meetDone(it); return drawStory(it, frame); }
+    if (!m.i && !m.warm) { m.warm = true; warmPacks(words.map(v => v.ki && BY_KANJI[v.ki] ? v.ki : v.img && v.id).filter(Boolean)); }
+    const say = sayBtn(sayText(v.w, v.r), 'Play ' + v.w), skip = '<button class="small-btn" id="story-prep">Skip to the scene</button>';
+    if (learning) frame(`<div class="meet"><div class="eyebrow">New word ${m.i + 1} of ${words.length} · for the next scene</div>${meetHtml(v, say)}<div class="meet-skip">${skip}</div></div>`, `<div class="row one"><button class="ans next" id="meet-next">${m.i + 1 < words.length ? 'Next word' : 'Now from memory'}</button></div>`);
+    else if (!m.open) frame(`<div class="meet"><div class="eyebrow">From memory · ${m.q.length} to go</div><div class="meet-ask" lang="ja">${rubyHtml(v.w, v.r)}</div><p>What does it mean? Think of the picture.</p><div class="meet-skip">${skip}</div></div>`, '<div class="row one"><button class="ans next" id="meet-show">Show me</button></div>');
+    else frame(`<div class="meet"><div class="eyebrow">From memory</div>${meetHtml(v, say)}</div>`, `<div class="row two"><button class="ans again" id="meet-miss">Not yet</button><button class="ans good" id="meet-hit">I had it</button></div>`);
+    const now = `${m.i}.${m.q.length}.${!!m.open}`;
+    if (m.said !== now) { m.said = now; if (learning || m.open) autoSpeak(sayText(v.w, v.r)); }
+  }
+  const meetHtml = (v, say) => { const k = v.ki && BY_KANJI[v.ki], src = k ? k.image : v.img;
+    return `<div class="lesson"><div class="word-head"><span class="w" lang="ja">${rubyHtml(v.w, v.r)}</span>${say}</div><div class="keyword">${esc(short(v))}</div>${src ? `<img class="card-img" src="${esc(src)}" data-kanji="${esc(k ? k.kanji : v.id)}" alt="Picture for the memory hook" onerror="imgFallback(this)">` : ''}<div class="story">${wordHook(v)}</div></div>`; };
+  function meetDone(it) {
+    for (const w of (it.meet?.ws || []).slice(0, it.meet?.i)) (data().met ||= {})[w] ||= today();
+    it.prep = true; drawnItem = null; saveData();
   }
   // ---------- the data team: look for clues, then decide ----------
   // A scene with "look" gives you time for two sources (a chart, a table, a query, an email, a talk). In each one you tap the
@@ -813,7 +834,14 @@ const Quest = (() => {
       case 'boss-hit': return judge(true), true;
       case 'boss-miss': return judge(false), true;
       case 'boss-reading': case 'boss-meaning': return judge(false, t.id.slice(5)), true;
-      case 'story-prep': if (it?.type === 'story') { it.prep = true; renderSession(); } return true;
+      case 'story-prep': if (it?.type === 'story') { stopAudio(); meetDone(it); renderSession(); } return true;
+      case 'meet-next': case 'meet-show': case 'meet-hit': case 'meet-miss': {
+        const m = it?.meet; if (!m) return true;
+        if (t.id === 'meet-next') m.i++;
+        else if (t.id === 'meet-show') m.open = true;
+        else { const i = m.q.shift(); if (t.id === 'meet-miss') m.q.push(i); m.open = false; if (!m.q.length) meetDone(it); }
+        stopAudio(); drawnItem = null; renderSession(); return true;
+      }
       case 'boss-next': return strikeNext(), true;
       case 'story-next': if (it?.type === 'story') { it.at++; stopAudio(); renderSession(); } return true;
       case 'story-voice': try { localStorage.setItem('kanji_srs_voice', voiceOn() ? '0' : '1'); } catch { /* private window */ }
