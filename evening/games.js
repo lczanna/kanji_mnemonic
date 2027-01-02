@@ -304,7 +304,7 @@ const Quest = (() => {
     const best = boards.sort((a, b) => b.total - a.total)[Math.floor(Math.random() * Math.min(3, boards.length))];   // not always the very hardest: the boards vary
     if (!best) return null;
     const rows = shuffle(best.out), keys = rows.map(r => r.key), it = { type: 'match', mode: 'play', by, hard: true, keys, next: keys.map((_, i) => i).slice(SLOTS), decoys: [], left: shuffle(keys.map((_, i) => i).slice(0, SLOTS)), right: [], ok: [], miss: [], mix: {}, ms: 0 };
-    it.right = shuffle([...it.left, ...it.next.slice(0, 1)]);
+    it.right = shuffle([...it.left, ...it.next.slice(0, 2)]);   // two answers of words still to come, one made up
     while (it.right.length < SLOTS + SPARE) it.right.push(decoy(it));
     it.right = shuffle(it.right);
     return { rows: best.out, it };
@@ -324,13 +324,16 @@ const Quest = (() => {
     }
     return top ? add({ t: it.by === 'r' ? top.r : short(top), k: 'v:' + top.w, of }) : add({ t: it.by === 'r' ? 'こうかん' : 'to exchange', of });
   }
-  // A pair is solved: the next word takes its place, and its answer either waits on the board already or comes now.
+  // A pair is solved: a new word and a new answer take the two places. They never belong together (two tiles that arrive
+  // at once would be a free pair): the new word's answer has been on the board for a while, as one of the spare ones,
+  // and the new answer is for a word still to come, or for none.
   function refill(it, word) {
-    const l = it.left.indexOf(word), r = it.right.indexOf(word), waiting = it.next.filter(i => it.right.includes(i)), hidden = it.next.filter(i => !it.right.includes(i));
-    const pickFrom = waiting.length && (!hidden.length || Math.random() < 0.5) ? waiting : hidden.length ? hidden : waiting, w = pickFrom[0];
+    const l = it.left.indexOf(word), r = it.right.indexOf(word), at = i => it.right.includes(i), any = a => a[Math.floor(Math.random() * a.length)];
+    const w = any(it.next.filter(at)) ?? it.next[0];
     if (w != null) { it.next.splice(it.next.indexOf(w), 1); it.left[l] = w; }
-    const later = it.next.filter(i => !it.right.includes(i));
-    it.right[r] = w != null && !it.right.includes(w) ? w : later.length && Math.random() < 0.6 ? later[0] : decoy(it);
+    if (w != null && !at(w)) it.right[it.right.findIndex(j => j >= it.keys.length)] = w;   // (a board saved before this rule: its answer takes the place of a made-up one)
+    const later = it.next.filter(i => !at(i)), ready = it.next.some(at);
+    it.right[r] = later.length && (!ready || Math.random() < 0.5) ? any(later) : decoy(it);   // one answer for a later word is always waiting
     it.fresh = [w ?? null, it.right[r]];
   }
   // New words come from the scenes ahead first (nearest first), so you learn a word before you read it. Only the order
