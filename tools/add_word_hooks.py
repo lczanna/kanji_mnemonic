@@ -54,6 +54,51 @@ def kun_hooks(vocab):
     return out
 
 
+def shared(vocab, taken):
+    """word -> (kanji, the story's sentence with its sound, connecting line) for every other word written with one kanji
+    that is read as that kanji's story teaches: 正 せい (the Sailor is in the story), 動かす (うご, as in 動く). One character, one
+    picture, one story: a second set for the same character only competes with the first. Field "kp", not "ki": the app
+    takes a "ki" word as learned with its kanji, and knowing 動 is not knowing 動かす."""
+    hira = lambda s: ''.join(chr(ord(c) - 96) if 'ァ' <= c <= 'ヶ' else c for c in s)
+    K = {c['kanji']: c for c in json.loads((ROOT / 'kanji.json').read_text(encoding='utf8'))['cards']}
+    own = json.loads((ROOT / 'data' / 'word_mnemonics.json').read_text(encoding='utf8'))
+    bridge = json.loads((ROOT / 'data' / 'word_bridges.json').read_text(encoding='utf8'))
+    out = {}
+    for v in vocab:
+        w, hs = v['w'], re.findall(r'[\u3400-\u9fff々]', v['w'])
+        if w in taken or len(hs) != 1 or hs[0] not in K or w[0] != hs[0] or not v.get('r'):
+            continue
+        k, tail = K[w[0]], w[1:]
+        if tail and not v['r'].endswith(hira(tail)):
+            continue
+        stem = v['r'][:len(v['r']) - len(tail)] if tail else v['r']
+        said = {s['r']: s['hook'] for s in k.get('sound', [])}
+        on = next((h for r, h in said.items() if r != hira(r) and hira(r) == stem), None)
+        kun = next((x.strip('-') for x in k.get('kun', []) if x.strip('-').split('.')[0] == stem and x.strip('-').replace('.', '') in said), None)
+        if not on and not kun:
+            continue
+        hook = on or said[kun.replace('.', '')]
+        hook = re.sub(r'\s*\([^)]*\)', '', hook)   # "Echo (cave echo nymph)" is Echo in the story
+        if hook not in k['story']:
+            continue
+        sent = next((s for s in re.split(r"(?<![MD]r\.)(?<=[.!?])\s+(?=[A-Z'~^\[])", k['story']) if hook in s), k['story'])
+        mean = re.sub(r'\s*\([^)]*\)|~', '', v['m'].split(';')[0]).strip(' ,')
+        mean = ', '.join(x.strip() for x in mean.split(',')[:2]) or v['m']
+        old = own.get(w, '')
+        if w in bridge:
+            line = bridge[w]
+        elif not tail and (on or '.' not in kun):
+            line = ''   # the word is what the kanji means
+        elif old.startswith('Built from') and not re.search(r'[~^]', old):
+            line = old
+        elif kun:
+            line = f"The same {stem} as in {w[0]}{kun.split('.')[1] if '.' in kun else ''}: {{{mean}}}."
+        else:
+            line = f"{stem} again, from the story ({hook}): {{{mean}}}."
+        out[w] = (w[0], re.sub(r'\[([^\]]+)\]', r'\1', sent), line)
+    return out
+
+
 def main():
     hooks = json.loads((ROOT / 'data' / 'word_mnemonics.json').read_text(encoding='utf8'))
     path = ROOT / 'vocab.json'
@@ -73,6 +118,15 @@ def main():
             v['mn'], v['ki'] = kun[v['w']]
         else:
             v.pop('ki', None)
+    for v in vocab:
+        v.pop('kp', None); v.pop('br', None)
+    same = shared(vocab, {v['w'] for v in vocab if v.get('ki')})
+    for v in vocab:
+        if v['w'] in same:
+            v['kp'], v['mn'], line = same[v['w']]
+            if line:
+                v['br'] = line
+    print(f'{len(same)} more words show their kanji\'s picture and story')
     print(f'{len(kun)} words share their kanji\'s sound-alike')
     # "fa": a word stored as mixed (shown in kana) whose kanji are now all in the deck; the app shows it in kanji
     # once the learner has those kanji.

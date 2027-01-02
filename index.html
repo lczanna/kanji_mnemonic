@@ -385,7 +385,7 @@ u .gl { border-bottom: 2px solid currentColor; }
 .gl-word { font-family: var(--font-kanji); font-weight: 800; font-size: 22px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gl-word span { font-family: var(--font-body); font-weight: 500; font-size: 16px; color: var(--ai); }
 .gl-lemma { font-size: 13px; color: var(--muted); }
-.gl-m { font-size: 14px; } .gl-hook { font-size: 14px; line-height: 1.5; padding: 4px 0; }
+.gl-m { font-size: 14px; } .word-br { display: block; margin-top: 10px; } .gl-hook { font-size: 14px; line-height: 1.5; padding: 4px 0; }
 .kt-hint { display: grid; gap: 2px; text-align: center; background: var(--ai-soft); border-radius: 10px; padding: 8px 12px; max-width: 100%; }
 .icon-btn[disabled] { opacity: .35; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -1730,6 +1730,9 @@ const IRREG = { person: 'people', child: 'children', man: 'men', woman: 'women',
 // Keywords written short or as a prefix, and the words a story uses for them.
 const KW_SAY = { 'inst.': 'institute|institution|hospital', 'bldg.': 'building', 'esq.': 'esq|gentleman|sama', 'road-way': 'road|way', 'year-end': 'year-end|year end',
   'mr./ms.': 'mister|madam|sama', 'be aware': 'aware', 'own body': 'own body|body', 'humbly say': 'humbly say|humbly says|humbly said|humbly saying' };
+// Other words the stories use for a kanji, besides its keyword and meanings.
+const KANJI_SAY = { '自': 'itself|himself|self', '曜': 'of the week', '然': 'natural', '身': 'himself', '成': 'became|become', '有': 'has|had', '中': 'inside|in the middle|into the', '議': 'deliberate', '様': 'mister', '話': 'talk|call', '上': 'raise|over', '出': 'out', '号': 'number', '験': 'test', '優': 'tender', '電': 'electric', '一': 'single', '不': 'not', '無': 'without', '非': 'opposite|unusual|unbelievable|unthinkable|un-smiling|unsmiling', '反': 'against|opposite|opposed',
+  '行': 'goes|going|gone', '否': 'says no|refuse', '彼': 'his|him|he stands|he cheers', '結': 'tying', '調': 'tune|tone', '居': 'there', '慣': 'used to|customary', '伝': 'passes|passed', '付': 'stuck|stick' };
 // The forms of one English word a story may use: studies, deliberates (deliberation), diligently (diligence), wrote (write)…
 function wordForms(k) {
   const f = new Set(), add = (...xs) => xs.forEach(x => x.length >= 3 && f.add(x));
@@ -1766,10 +1769,11 @@ function keywordRe(kw) {
 }
 // The hook a word's card shows. A word that shares its kanji's picture (図る for 図) shows that kanji's whole story, not
 // just the sentence with its own reading: the picture draws all of it, and the rest of the card is remembered with it.
+const picKanji = v => BY_KANJI[v.ki || v.kp];   // ki: the word its kanji card teaches; kp: another word read the same way (正, 動かす)
 function wordHook(v) {
-  const k = v.ki && BY_KANJI[v.ki];
+  const k = picKanji(v);
   if (!k || !k.story) return v.mn ? hookHtml(v.mn, v.w).html : '';
-  return `<span data-in="${esc(k.kanji)}">${storyHtml(k.story)}${v.mn && !(v.mn.match(/\^[^^]+\^/g) || []).every(h => k.story.includes(h)) ? ' ' + hookHtml(v.mn, v.w).html : ''}</span>`;
+  return `<span data-in="${esc(k.kanji)}">${storyHtml(k.story)}${v.br ? `<span class="word-br">${hookHtml(v.br, v.w).html}</span>` : v.kp ? '' : v.mn && !(v.mn.match(/\^[^^]+\^/g) || []).every(h => k.story.includes(h)) ? ' ' + hookHtml(v.mn, v.w).html : ''}</span>`;
 }
 function hookHtml(mn, w) {
   const all = [...new Set([...w].filter(ch => BY_KANJI[ch]))], left = all.slice();
@@ -1781,16 +1785,18 @@ function hookHtml(mn, w) {
     return done ? out : null;
   };
   for (const ch of all) {
-    const kw = BY_KANJI[ch].keyword;
-    if (!kw || kw.length < 3) continue;
-    const re = keywordRe(kw);
+    // named by the card's keyword, or by another of the kanji's meanings (性: sex, or nature; 有: have, or has)
+    const kw = BY_KANJI[ch].keyword, res = [kw, ...String(BY_KANJI[ch].meaning || '').split(';').map(x => x.replace(/\([^)]*\)/g, '').trim()), ...(KANJI_SAY[ch] || '').split('|')].filter(x => x && x.length >= 3).map(keywordRe);
+    const hit = re => {
     // the story first, then the {meaning} ("{to write}" names 書)
     for (const x of [...parts.filter(x => x.h !== null && !x.kw), ...parts.filter(x => x.h === null ? x.t.startsWith('{') : x.kw)]) {
       if (x.h === null && !x.t.startsWith('{')) continue;
       if (x.h === null) x.h = esc(x.t.slice(1, -1)), x.kw = true;
       const r = link(x.h, ch, re);
-      if (r !== null) { x.h = r; left.splice(left.indexOf(ch), 1); break; }
+      if (r !== null) { x.h = r; left.splice(left.indexOf(ch), 1); return true; }
     }
+    return false; };
+    res.some(hit);
   }
   return { html: parts.map(x => x.h === null ? storyHtml(x.t) : x.kw ? `<span class="kw">${x.h}</span>` : x.h).join(''), left };
 }
@@ -2130,7 +2136,7 @@ function showGloss(btn) {
   pop.innerHTML = `<div class="gl-word" lang="ja">${esc(w)} ${r !== w ? `<span>${esc(r)}</span>` : ''} ${sayBtn(say, 'Play ' + (say === sayText(w, r) ? w : lemma))}</div>
     ${lemma !== w ? `<div class="gl-lemma" lang="ja">dictionary form: ${esc(lemma)}${lr && lr !== lemma ? `（${esc(lr)}）` : ''}</div>` : ''}
     <div class="gl-m">${esc(m || 'name or rare word')}${wordLink(BY_WORD[lemma] ? lemma : w)}</div>
-    ${(() => { const v = BY_WORD[lemma] || BY_WORD[w], c = v && appData.cards['v:' + v.w]; return v && v.mn && (lr || r) === v.r && !(c && recall(c) >= 0.85) && !(v.jl !== 'n3' && !c && !basicTodo(v)) ? `<div class="gl-hook">${hookHtml(v.mn, v.w).html}</div>` : ''; })()}
+    ${(() => { const v = BY_WORD[lemma] || BY_WORD[w], c = v && appData.cards['v:' + v.w]; return v && v.mn && (lr || r) === v.r && !(c && recall(c) >= 0.85) && !(v.jl !== 'n3' && !c && !basicTodo(v)) ? `<div class="gl-hook">${hookHtml(v.mn, v.w).html}${v.br ? ' ' + hookHtml(v.br, v.w).html : ''}</div>` : ''; })()}
     ${(() => { const word = BY_WORD[lemma] ? lemma : w, ks = [...new Set([...word].filter(ch => BY_KANJI[ch]))];
       return ks.length ? `<div class="chips">${ks.map(ch => `<button class="chip" data-kt="${esc(ch)}" data-w="${esc(word)}"><span lang="ja">${esc(ch)}</span> ${esc(BY_KANJI[ch].keyword)}</button>`).join('')}</div>` : ''; })()}`;
   placePop(pop, btn);
@@ -2397,7 +2403,7 @@ function backHtml(k, mode) {
 function vocabBackHtml(v, mode) {
   const f = vform(v), hook = v.mn ? hookHtml(v.mn, v.w) : null;
   // A kanji's own kun word (連れる for 連) shares that kanji's sound-alike sentence and picture (v.ki).
-  const pk = v.ki && BY_KANJI[v.ki] && BY_KANJI[v.ki].image ? BY_KANJI[v.ki] : null;
+  const pk = picKanji(v)?.image ? picKanji(v) : null;
   const img = pk || v.img ? `<img class="card-img${mode === 'learn' ? '' : ' small'}" src="${esc(pk ? pk.image : v.img)}" data-kanji="${esc(pk ? pk.kanji : v.id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : '';
   const head = f === 'kanji'
     ? `<span class="w" lang="ja">${kanjiLinks(v.w)}</span><span class="rd" lang="ja">${esc(v.r)} ${sayBtn(sayText(v.w, v.r), 'Play ' + v.w)}</span>`
@@ -2405,7 +2411,7 @@ function vocabBackHtml(v, mode) {
   return `<div class="back">
     <div class="word-head">${head}</div>
     <div class="keyword" style="font-size:18px">${esc(v.m)}</div>
-    ${f === 'kanji' ? wordKanjiChips(v.w, v.mn ? hook.left : [...new Set([...v.w].filter(ch => BY_KANJI[ch]))]) : ''}
+    ${f === 'kanji' && !picKanji(v) ? wordKanjiChips(v.w, v.mn ? hook.left : [...new Set([...v.w].filter(ch => BY_KANJI[ch]))]) : ''}
     ${soundTwins(v).length ? `<div class="muted">Same sound: ${soundTwins(v).map(o => `<span lang="ja">${kanjiLinks(o.w)}</span> ${esc(o.m.split(/[;,]/)[0])}`).join(' · ')}</div>` : ''}
     ${v.mn ? `<div><div class="section-label">Memory hook</div>${img}<div class="story">${wordHook(v)}</div>${v.nc ? `<div class="g-contrast"><span class="tag">DON'T CONFUSE</span> <span lang="ja">${kanjiLinks(v.nc.other)}</span> · <span lang="ja">${esc(v.nc.note)}</span></div>` : ''}</div>` : ''}
     ${shownExamples(v).length ? `<div><div class="section-label">In context</div><div class="examples">${shownExamples(v).map(([ja, en, , here]) => `
@@ -2439,7 +2445,7 @@ function lessonHtml(it, own = '') {
   const pic = (src, id) => own + (src ? `<img class="card-img" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" onerror="imgFallback(this)">` : '');   // your own hook comes first
   const ex = (ja, en) => `<div class="ex"><div class="ja" lang="ja">${glossHtml(ja)} ${sayBtn(ja)}</div><div class="en">${esc(en)}</div></div>`;
   if (type === 'vocab') {
-    const k = x.ki && BY_KANJI[x.ki], e = shownExamples(x)[0], f = vform(x);
+    const k = picKanji(x), e = shownExamples(x)[0], f = vform(x);
     return `<div class="lesson"><div class="word-head">${f === 'kanji' ? `<span class="w" lang="ja">${kanjiLinks(x.w)}</span><span class="rd" lang="ja">${esc(x.r)} ${sayBtn(sayText(x.w, x.r), 'Play ' + x.w)}</span>` : `<span class="w kana" lang="ja">${esc(x.r)}</span><span class="rd" lang="ja">${f === 'mixed' ? esc(x.w) + ' ' : ''}${sayBtn(sayText(x.w, x.r), 'Play ' + x.r)}</span>`}</div>
       <div class="keyword">${esc(x.m)}</div>${pic(k ? k.image : x.img, k ? k.kanji : x.id)}${x.mn || k ? `<div class="story">${wordHook(x)}</div>` : ''}${e ? ex(e[0], e[1]) : ''}</div>${more('word', vocabBackHtml(x))}`;
   }
@@ -3969,7 +3975,7 @@ const forgotBtn = v => `<button class="small-btn" id="conj-forgot">Forgot <span 
 function wordKeyFor(v) { return appData.cards['v:' + v.w] ? 'v:' + v.w : (v.k || []).find(k => appData.cards[k]) || 'v:' + v.w; }
 function showForgotten(it) {
   const v = BY_WORD[it.x.w], key = wordKeyFor(v), ks = (v.k || []).filter(k => BY_KANJI[k]), back = typeof Quest === 'object' && Quest.forgot(key);
-  const own = !ks.length || (v.mn && !v.ki);   // the word has a hook of its own besides its kanji's
+  const own = !ks.length || (v.mn && !v.ki && !v.kp);   // the word has a hook of its own besides its kanji's
   showModal(key, `<div class="stack">${back ? '<p class="muted" style="margin:0">No problem. It comes back tomorrow, so you can check it again.</p>' : ''}
     ${own ? vocabBackHtml(v, 'learn') : `<div class="word-head"><span class="w" lang="ja">${rubyAll(v.w, kata2hira(v.r))}</span><span class="rd">${sayBtn(sayText(v.w, v.r), 'Play ' + v.w)} ${esc(v.m)}</span></div>`}
     ${ks.map(k => backHtml(BY_KANJI[k], 'learn')).join('')}</div>`);
@@ -4386,7 +4392,7 @@ const duePartItems = () => dueToday('part').map(x => quizItem('part', x));
 function runQueue(items, fresh, type, tail, small = 0) {
   fresh = withParts(fresh);
   if (small) fresh = fresh.slice(0, small - items.length);
-  warmPacks(fresh.slice(0, 12).map(f => f.type === 'vocab' ? (f.x.ki && BY_KANJI[f.x.ki] ? f.x.ki : f.x.img && f.x.id) : f.type === 'grammar' ? f.x.img && keyOf(f.type, f.x) : keyOf(f.type, f.x)).filter(Boolean));
+  warmPacks(fresh.slice(0, 12).map(f => f.type === 'vocab' ? (picKanji(f.x)?.kanji || (f.x.img && f.x.id)) : f.type === 'grammar' ? f.x.img && keyOf(f.type, f.x) : keyOf(f.type, f.x)).filter(Boolean));
   // Interleave: a new card after every 3 reviews keeps sessions from front-loading all the hard work.
   const queue = [];
   let ri = 0;
@@ -4917,8 +4923,8 @@ function cueHtml(it) {
   const v = it.word || x, meaning = ['meaningOnly', 'meaning', 'hear'].includes(it.task);
   const first = meaning ? v.m?.split(/[ ,;]/)[0]?.slice(0, 1) :
     (v.r || x.vocab?.[0]?.r || x.pattern || x.keyword || '').slice(0, 1);
-  const image = x.image || x.img || BY_KANJI[x.ki]?.image;
-  const pic = image && it.cueLevel > 1 ? `<img class="card-img small" src="${esc(image)}" data-kanji="${esc(x.ki || x.id || x.kanji)}" alt="Memory cue" onerror="imgFallback(this)">` : '';
+  const image = x.image || picKanji(x)?.image || x.img;
+  const pic = image && it.cueLevel > 1 ? `<img class="card-img small" src="${esc(image)}" data-kanji="${esc(x.ki || x.kp || x.id || x.kanji)}" alt="Memory cue" onerror="imgFallback(this)">` : '';
   return `<div class="kt-hint">${pic || esc(first) + '…'}<small>Practice with a hint</small></div>`;
 }
 function auditWords() {

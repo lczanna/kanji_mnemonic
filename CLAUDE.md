@@ -42,6 +42,9 @@ A kanji's own kun word (連れる for 連) has no hook of its own: `tools/add_wo
 each kun word (着る, 着く) gets its own reading's sentence. After changing a kanji story's
 kun sentence, rerun `python3 tools/add_word_hooks.py`. Sound-alikes are real English words or phrases you can picture
 (Two Rails, Minotaur), never the Japanese word with an animal glued on.
+**One character, one picture, one story** (the learner: "why need to create a new image and description? It will confuse me"). A word written with one kanji and read as that kanji's story teaches (性, 正, 動かす: うご as in 動く)
+shows the kanji's own picture and whole story (`kp`, set by `add_word_hooks.py`), plus one line (`br`): from `data/word_bridges.json` when it means something else than the keyword (性: nature). Not `ki`: a `ki` word counts as learned with its kanji.
+Only a new sound (下る くだる) gets a picture of its own. A word of several kanji names the meaning of each of them in its story (`hookHtml` links them; a test checks all). Other words for a kanji go in `KANJI_SAY`.
 `python3 tools/check_hooks.py` (needs `pip install wordfreq`; also run by the tests) lists any hook that isn't real English.
 
 After adding words or changing a reading in `vocab.json`, run `python3 tools/kanji_readings.py` (how each kanji is
@@ -127,9 +130,10 @@ A fight asks four hard words and four fading ones, all of them even with no hear
 Seeing the picture first and then remembering is no lapse: the card comes back tomorrow, unchanged (`tomorrow`). Never reward a perfect
 self-graded score. `basicTodo`: N5/N4 words sorted "not known" are taught too (481 were once locked out behind the top 1,200), with furigana
 until their kanji have cards. The learner's own hooks are in `quest.hooks`, shown above the deck's.
+The speed match must not be winnable without the meaning (the learner: "matching but often don't know the meaning, I just look at words that match some sounds"): the two boards are kanji to meaning (`m`) and sound to meaning (`s`, hiragana, spoken on tap); kanji to reading (`r`) is never built any more.
 The speed match must not be solvable by exclusion (the learner: "too easy, I can by exclusion"; don't judge it by the event log, where mixed-up pairs are not recorded as choices): `hardBoard` puts eight words that are easy to confuse on a board (a shared kanji, look-alike kanji,
 close meanings, close readings; at most two N5 words), three on show against six answers that stay six to the last pair. Spare answers belong to a word still to come or are made for a word on show. A new word never arrives with its own answer (that was a free pair): its answer is already among the spare ones. Meanings that
-would both fit never meet: `data/near.json` ([close but different], [too close]; after adding words run `tools/near_words.py`, a few cents). A wrong pair costs two seconds and is named at the end. Records: `quest.best.m8`, `r8`. The easy `board` stays for the first session after a break. (Simulated over 189 days: 1,153 N3 words known against 1,183 with the easy boards, three runs each.)
+would both fit never meet: `data/near.json` ([close but different], [too close]; after adding words run `tools/near_words.py`, a few cents). A wrong pair costs two seconds and is named at the end. Records: `quest.best.m8`, `s8` (`r8`: the old reading board). The easy `board` stays for the first session after a break. (Simulated over 189 days: 1,153 N3 words known against 1,183 with the easy boards, three runs each.)
 A word with `ki` shows its kanji's whole story (`wordHook`), and every answer shows picture and story, known cards too: the learner asked for it.
 Every session carries one exam question (`practice`: dialogues and texts in turn, a quick reply one time in six, whole long texts only at weekends; `examReady`
 adds it if exam.json came late). A session has 12 recall questions: four places for cards with three reviews or fewer (`young`, the latest relative
