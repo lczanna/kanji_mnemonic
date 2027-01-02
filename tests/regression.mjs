@@ -1981,6 +1981,14 @@ await test('stories start in Japanese; EN shows and hides the English of one phr
     session.i = 1; renderSession(); $('find-open').click(); out.chat = en(); q('.chat-log .en-btn').click(); out.chatOn = en(); closeSheet(); parked = null; $('modal').hidden = true; return out; });
   eq(r.start, 0, 'no English at first'); eq(r.one, '1,true', 'only that phrase'); eq(r.still, true, 'the page stays put'); eq(r.kept, 1, 'it stays open on the next line'); eq(r.off, 0, 'and closes again'); eq(r.board, '0/3', 'the sources too'); eq(r.tile, '1,true', 'EN on a source doesn\'t choose it'); eq(r.hunt, 0, 'none while you look for the clue'); eq(r.found, 3, 'each line once it is found'); eq(r.chat, 0, 'the chat in Japanese'); eq(r.chatOn, 1, 'one message at a time'); eq(p.errors.join(), '', 'browser errors');
 });
+await test('a tapped word\'s box opens beside the word, also on screens with no button at the bottom', async () => {
+  const p = await teamPage(); await p.setViewportSize({ width: 390, height: 617 });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = [], check = name => { const words = [...document.querySelectorAll('#sheet [data-gl]')].filter(w => { const b = w.getBoundingClientRect(); return b.top > 0 && b.bottom < popFloor(); });
+      for (const w of words) { w.click(); const b = w.getBoundingClientRect(), m = $('gl-pop').getBoundingClientRect(), gap = Math.max(m.top - b.bottom, b.top - m.bottom); if (gap < 0 || gap > 12 || m.top < 0 || m.bottom > innerHeight) out.push(`${name}: ${w.textContent} gap ${Math.round(gap)}`); } $('gl-pop').hidden = true; return words.length; };
+    appData.quest.got.d02 = appData.quest.read.d01 = today(); session = { queue: [{ type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet(); $('story-prep')?.click(); $('story-next').click();
+    let n = check('with a button'); while ($('story-next')) $('story-next').click(); q('[data-source="b"]').click(); const bare = !$('answer-bar').offsetHeight; n += check('no button'); $('sheet').scrollTop = 220; n += check('scrolled'); return { out: out.slice(0, 6).join('; '), n, bare }; });
+  eq(r.bare, true, 'the screen under test has no button'); yes(r.n > 12, 'words tapped: ' + r.n); eq(r.out, '', 'boxes away from their word'); eq(p.errors.join(), '', 'browser errors');
+});
 await test('a boss gives back one message of the deleted chat; More shows the next reward, one surprise and the rest folded away', async () => {
   const p = await teamPage();
   const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}; session = { queue: [{ type: 'find', mode: 'play', n: 2 }, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet(); $('find-open').click();
