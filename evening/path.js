@@ -258,17 +258,14 @@ const RailPath = (() => {
     $('answer-bar').innerHTML = bar;
     $('sheet').scrollTop = y;
   }
-  // The memory picture and its hook, shown with the answer while a card
-  // isn't solid yet (or was ever missed): that is when the hook does its
-  // work. A card you know well shows just the answer; the rest is one tap away.
+  // The memory picture and its whole story, shown with every answer, known cards too: seeing all of it brings back the
+  // other parts of the card (the learner asked for this; a known card once showed just its answer).
   function hookFor(it) {
     const {x,type} = it, c = appData.cards[keyOf(type,x)], own = typeof Quest === 'object' ? Quest.ownHook(keyOf(type,x), c) : '';
-    // Two right answers in a row on later days and the hook has done its job: from then on the word stands alone.
-    if (c && (((c.stability || 0) >= 21 && !c.lapses) || (c.recovered || 0) >= 2)) return own;
     const pk = type === 'vocab' && x.ki && BY_KANJI[x.ki];
     const src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'grammar' ? x.img : x.image;
     const id = type === 'vocab' ? (pk ? pk.kanji : x.id) : type === 'grammar' ? 'g:'+x.id : type === 'part' ? 'c:'+x.kanji : x.kanji;
-    const text = type === 'vocab' ? (x.mn ? hookHtml(x.mn,x.w).html : '') : type === 'grammar' ? (x.mn ? hookHtml(x.mn.hook,x.pattern).html : '') : storyHtml(x.story || '');
+    const text = type === 'vocab' ? wordHook(x) : type === 'grammar' ? (x.mn ? hookHtml(x.mn.hook,x.pattern).html : '') : storyHtml(x.story || '');
     if (!src && !text) return own;
     return `<div class="rail-hook">${own}${src ? `<img class="card-img small" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}
       ${text ? `<div class="story">${text}</div>` : ''}</div>`;

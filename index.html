@@ -1763,6 +1763,13 @@ function keywordRe(kw) {
   if (!forms.length) return /(?!)/;
   return new RegExp(`\\b(${forms.map(e).sort((a, b) => b.length - a.length).join('|')})\\b`, 'i');
 }
+// The hook a word's card shows. A word that shares its kanji's picture (図る for 図) shows that kanji's whole story, not
+// just the sentence with its own reading: the picture draws all of it, and the rest of the card is remembered with it.
+function wordHook(v) {
+  const k = v.ki && BY_KANJI[v.ki];
+  if (!k || !k.story) return v.mn ? hookHtml(v.mn, v.w).html : '';
+  return `<span data-in="${esc(k.kanji)}">${storyHtml(k.story)}${v.mn && !(v.mn.match(/\^[^^]+\^/g) || []).every(h => k.story.includes(h)) ? ' ' + hookHtml(v.mn, v.w).html : ''}</span>`;
+}
 function hookHtml(mn, w) {
   const all = [...new Set([...w].filter(ch => BY_KANJI[ch]))], left = all.slice();
   const parts = String(mn).split(/(~[^~]*~|\^[^^]*\^|\{[^}]*\})/).map(t => ({ t, h: /^[~{^]/.test(t) ? null : esc(t) }));
@@ -2392,7 +2399,7 @@ function vocabBackHtml(v, mode) {
     <div class="keyword" style="font-size:18px">${esc(v.m)}</div>
     ${f === 'kanji' ? wordKanjiChips(v.w, v.mn ? hook.left : [...new Set([...v.w].filter(ch => BY_KANJI[ch]))]) : ''}
     ${soundTwins(v).length ? `<div class="muted">Same sound: ${soundTwins(v).map(o => `<span lang="ja">${kanjiLinks(o.w)}</span> ${esc(o.m.split(/[;,]/)[0])}`).join(' · ')}</div>` : ''}
-    ${v.mn ? `<div><div class="section-label">Memory hook</div>${img}<div class="story">${hook.html}</div>${v.nc ? `<div class="g-contrast"><span class="tag">DON'T CONFUSE</span> <span lang="ja">${kanjiLinks(v.nc.other)}</span> · <span lang="ja">${esc(v.nc.note)}</span></div>` : ''}</div>` : ''}
+    ${v.mn ? `<div><div class="section-label">Memory hook</div>${img}<div class="story">${wordHook(v)}</div>${v.nc ? `<div class="g-contrast"><span class="tag">DON'T CONFUSE</span> <span lang="ja">${kanjiLinks(v.nc.other)}</span> · <span lang="ja">${esc(v.nc.note)}</span></div>` : ''}</div>` : ''}
     ${shownExamples(v).length ? `<div><div class="section-label">In context</div><div class="examples">${shownExamples(v).map(([ja, en, , here]) => `
       <div class="ex"><div class="ja" lang="ja">${glossHtml(ja)} ${sayBtn(ja)}</div><div class="en">${esc(en)}</div>${here ? `<div class="sense"><span lang="ja">${esc(vform(v) === 'kanji' ? v.w : v.r)}</span> here: ${esc(here)}</div>` : ''}</div>`).join('')}</div></div>` : ''}
     ${v.k.length ? `<div><div class="section-label">${f === 'kanji' ? 'Built from' : 'Contains'}</div><div class="parts">${v.k.map(ch => { const k = BY_KANJI[ch];
@@ -3934,7 +3941,7 @@ function showForgotten(it) {
 function verbStrip(v) {
   const pk = v.ki && BY_KANJI[v.ki], k1 = !v.mn && v.k.length === 1 && BY_KANJI[v.k[0]], src = pk ? pk.image : v.img || (k1 && k1.image), id = pk ? pk.kanji : v.img ? v.id : k1 && k1.kanji;
   return `<div class="verb-strip">${src ? `<img src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for ${esc(v.w)}" loading="lazy" onerror="imgFallback(this)">` : ''}
-    <div><div><b lang="ja">${rubyAll(v.w, kata2hira(v.r))}</b> ${sayBtn(sayText(v.w, v.r))} ${esc(v.m.split(';')[0])}</div>${v.mn ? `<div class="story">${hookHtml(v.mn, v.w).html}</div>` : ''}${forgotBtn(v)}</div></div>`;
+    <div><div><b lang="ja">${rubyAll(v.w, kata2hira(v.r))}</b> ${sayBtn(sayText(v.w, v.r))} ${esc(v.m.split(';')[0])}</div>${v.mn ? `<div class="story">${wordHook(v)}</div>` : ''}${forgotBtn(v)}</div></div>`;
 }
 const formKnown = f => ((appData.conj || {})[f] || {}).ok >= 3;
 // What you need after answering: the form's card (folded once you know the form), then the verb.
@@ -5645,6 +5652,7 @@ Promise.all([getJson('kanji.json'), getJson('vocab.json', true), getJson('gramma
   nightLab?.ready();
   getJson('data/ruby.json', true).then(x => { if (x && !Array.isArray(x)) RUBY = x; });
   getJson('data/rally.json', true).then(x => { if (typeof Rally === 'object') { Rally.load(x); if (!session && view === 'today') render(); } });
+  getJson('data/near.json', true).then(x => { if (typeof Quest === 'object') Quest.loadNear(x); });
   // Both stories together, so a session never starts one because the other was slow.
   Promise.all([getJson('data/team.json', true), getJson('data/story.json', true)]).then(([t, x]) => { if (typeof Quest === 'object') { Quest.loadTeam(t); Quest.load(x); if (!session && view === 'today') render(); } });
   getJson('speech/index.json', true).then(x => { if (x && !Array.isArray(x)) REC = x; });

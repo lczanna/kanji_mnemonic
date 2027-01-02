@@ -119,6 +119,10 @@ A fight asks four hard words and four fading ones, all of them even with no hear
 Seeing the picture first and then remembering is no lapse: the card comes back tomorrow, unchanged (`tomorrow`). Never reward a perfect
 self-graded score. `basicTodo`: N5/N4 words sorted "not known" are taught too (481 were once locked out behind the top 1,200), with furigana
 until their kanji have cards. The learner's own hooks are in `quest.hooks`, shown above the deck's.
+The speed match must not be solvable by exclusion (the learner: "too easy, I can by exclusion"; don't judge it by the event log, where mixed-up pairs are not recorded as choices): `hardBoard` puts eight words that are easy to confuse on a board (a shared kanji, look-alike kanji,
+close meanings, close readings; at most two N5 words), three on show against six answers that stay six to the last pair. Spare answers belong to a word still to come or are made for a word on show. Meanings that
+would both fit never meet: `data/near.json` ([close but different], [too close]; after adding words run `tools/near_words.py`, a few cents). A wrong pair costs two seconds and is named at the end. Records: `quest.best.m8`, `r8`. The easy `board` stays for the first session after a break. (Simulated over 189 days: 1,153 N3 words known against 1,183 with the easy boards, three runs each.)
+A word with `ki` shows its kanji's whole story (`wordHook`), and every answer shows picture and story, known cards too: the learner asked for it.
 Every session carries one exam question (`practice`: dialogues and texts in turn, a quick reply one time in six, whole long texts only at weekends; `examReady`
 adds it if exam.json came late). A session has 12 recall questions: four places for cards with three reviews or fewer (`young`, the latest relative
 to their interval first, two of them kanji or grammar), the rest spread over what is due; the bosses take the words closest to being forgotten. 5 new cards, 4 while more than 25

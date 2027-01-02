@@ -1950,6 +1950,28 @@ await test('data team story file: every scene can be solved, every Japanese text
   }
   eq(bad.join('\n'), '', 'problems'); const g = t.scenes.filter(s => s.guess[1][0].length === Math.max(...s.guess[1].map(x => x.length))).length; yes(g <= t.scenes.length / 3, 'true guess the longest: ' + g);
 });
+await test('hard match: confusable words, six live answers to the last pair, no second right answer, wrong pairs cost time and name the mix-up', async () => {
+  const cards = {}; vocab.filter(v => ['n4', 'n3'].includes(v.jl) && /[一-鿿]/.test(v.w)).slice(0, 420).forEach((v, i) => { cards['v:' + v.w] = { stability: 5 + i % 40, difficulty: 5, reps: 3, lapses: 0, lastReview: daysAgo(20), due: daysAgo(1 + i % 12) }; (v.k || []).forEach(k => { cards[k] ||= { stability: 60, difficulty: 5, reps: 6, lapses: 0, lastReview: daysAgo(3), due: daysAgo(-40) }; }); });
+  const p = await legPage({ cards }); await p.waitForFunction(() => Quest.fits({ w: '会議', m: 'x', r: 'a' }, { w: '会合', m: 'y', r: 'b' }, 'm') === false, null, { timeout: 8000 });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = { boards: 0, twice: [], live: new Set(), stuck: 0, seen: new Set(), n5: 0, near: 0, rand: 0 }, W = k => BY_WORD[k.slice(2)];
+    for (let n = 0; n < 6; n++) for (const by of ['m', 'r']) {
+      const b = Quest.hardBoard(shuffle(RailPath.duePool()), by); if (!b) continue; out.boards++; const it = b.it, ws = it.keys.map(W); out.n5 = Math.max(out.n5, ws.filter(v => v.jl === 'n5').length); it.keys.forEach(k => out.seen.add(k));
+      ws.forEach((v, i) => ws.slice(i + 1).forEach(o => { if (!Quest.fits(v, o, by)) out.twice.push(v.w + o.w); out.near += Quest.alike(v, o, by) / 28; })); const any = shuffle(RailPath.duePool().filter(x => x.type === 'vocab')).slice(0, 8).map(x => x.x); any.forEach((v, i) => any.slice(i + 1).forEach(o => { out.rand += Quest.alike(v, o, by) / 28; }));
+      session = { queue: [it, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
+      for (let k = 0; k < 8; k++) { const w = it.left.find(i => !it.ok.includes(i)); if (!it.right.includes(w)) { out.stuck++; break; } const texts = it.right.map(j => Quest.answerText(it, j)); out.live.add(new Set(texts).size); const right = Quest.answerText(it, w);
+        if (by === 'm') for (const j of it.right) if (j >= it.keys.length && it.decoys[j - it.keys.length].k && !Quest.fits(W(it.keys[w]), W(it.decoys[j - it.keys.length].k), 'm')) out.twice.push(W(it.keys[w]).w + texts);
+        if (k === 3 && n === 0) { const j = it.right.find(x => x !== w), ms = it.ms; q(`[data-tile="l${w}"]`).click(); q(`[data-tile="r${j}"]`).click(); out.fine = it.ms - ms >= 2000; out.mix = !!it.mix[w] && it.miss.includes(w); }
+        q(`[data-tile="l${w}"]`).click(); q(`[data-tile="r${w}"]`).click(); }
+      out.done = it.ok.length; out.named = by === 'm' && n === 0 ? q('.match-list .mixed')?.textContent.includes('not') : out.named; clearInterval(0); session = null; }
+    return { ...out, live: [...out.live].join(), seen: out.seen.size, twice: out.twice.slice(0, 5).join(), best: Object.keys(appData.quest.best).join() }; });
+  eq(r.boards, 12, 'boards built'); eq(r.stuck, 0, 'every word on show has its answer'); eq(r.live, '6', 'six different answers, always'); eq(r.twice, '', 'two answers that would both fit'); yes(r.n5 <= 2, 'very basic words: ' + r.n5); yes(r.seen >= 40, 'boards vary: ' + r.seen + ' words');
+  yes(r.near > r.rand * 1.6, `closer than words picked at random: ${r.near.toFixed(0)} against ${r.rand.toFixed(0)}`); eq(r.done, 8, 'eight pairs'); yes(r.fine && r.mix && r.named, 'a wrong pair costs two seconds and is named at the end'); yes(!/^m$|^r$|,m$|,r$/.test(r.best), 'records of their own: ' + r.best); eq(p.errors.join(), '', 'browser errors');
+});
+await test('a word that shares its kanji\'s picture shows the whole story, on every answer, known words too', async () => {
+  const p = await legPage(); const r = await p.evaluate(() => { const bad = VOCAB.filter(v => v.ki && BY_KANJI[v.ki]).filter(v => { const d = document.createElement('div'); d.innerHTML = vocabBackHtml(v); const a = d.textContent.replace(/\s+/g, ' '); d.innerHTML = storyHtml(BY_KANJI[v.ki].story); return !a.includes(d.textContent.replace(/\s+/g, ' ')); }).map(v => v.w);
+    appData.cards['v:図る'] = { stability: 90, difficulty: 3, reps: 9, lapses: 0, lastReview: daysAgo(3), due: daysAgo(0) }; function daysAgo(n) { return addDays(today(), -n); } return { bad: bad.slice(0, 5).join(), known: RailPath.hookFor({ type: 'vocab', x: BY_WORD['図る'] }) }; });
+  eq(r.bad, '', 'words with only part of the story'); yes(/Zookeeper/.test(r.known) && /Hacker/.test(r.known) && /<img/.test(r.known), 'the whole story and picture under a well-known word');
+});
 await test('a boss gives back one message of the deleted chat; More shows the next reward, one surprise and the rest folded away', async () => {
   const p = await teamPage();
   const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}; session = { queue: [{ type: 'find', mode: 'play', n: 2 }, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet(); $('find-open').click();
@@ -2026,6 +2048,9 @@ await test('speed match fits one screen, and a tap never moves the page (match, 
     sizes.push(await p.evaluate(() => { const len = v => Quest.short(v).length, ks = VOCAB.filter(v => vform(v) === 'kanji').sort((a, b) => len(b) - len(a)).slice(0, 5).map(v => 'v:' + v.w); let over = 0, cut = 0;
       for (const by of ['m', 'r']) { session = { queue: [{ type: 'match', mode: 'play', by, keys: ks, left: [0, 1, 2, 3, 4], right: [4, 3, 2, 1, 0], ok: [], miss: [], ms: 0 }], i: 0, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
         over += $('sheet').scrollHeight - $('sheet').clientHeight; cut += [...document.querySelectorAll('.tile')].filter(t => t.scrollHeight > t.clientHeight + 1 || t.getBoundingClientRect().bottom > innerHeight).length; }
+      const all = VOCAB.filter(v => vform(v) === 'kanji').sort((a, b) => len(b) - len(a)).slice(0, 14).map(v => 'v:' + v.w);   // the hard board, with the longest meanings
+      session = { queue: [{ type: 'match', mode: 'play', by: 'm', hard: true, keys: all.slice(0, 8), next: [3, 4, 5, 6, 7], decoys: all.slice(8, 11).map(k => ({ t: Quest.short(BY_WORD[k.slice(2)]), k, of: 0 })), left: [0, 1, 2], right: [8, 1, 9, 0, 10, 2], ok: [], miss: [], mix: {}, ms: 0 }], i: 0, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
+      over += $('sheet').scrollHeight - $('sheet').clientHeight; cut += [...document.querySelectorAll('.tile')].filter(t => t.scrollHeight > t.clientHeight + 1 || t.getBoundingClientRect().bottom > innerHeight).length;
       session = null; return over + ' over, ' + cut + ' cut'; })); }
   eq([...new Set(sizes)].join(' / '), '0 over, 0 cut', 'all ten tiles on screen, with the longest meanings, at every size');
   await p.setViewportSize({ width: 320, height: 420 });
