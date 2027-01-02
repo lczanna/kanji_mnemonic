@@ -86,7 +86,7 @@ def main():
     assert all(w in words and all(o in words for o in t['other'].split('・')) for w, t in twins.items()), 'twins for words not in the deck'
     for v in vocab:
         if v['w'] in twins:
-            v['nc'] = twins[v['w']]
+            v['nc'] = {k: x for k, x in twins[v['w']].items() if k != 'picture'}   # the scene is only for gen_images.py --pairs
         else:
             v.pop('nc', None)
     path.write_text(json.dumps(vocab, ensure_ascii=False, separators=(',', ':')), encoding='utf8')

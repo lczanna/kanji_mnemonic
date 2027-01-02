@@ -1830,8 +1830,9 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (q('#show-choices')) { q('#show-choices').click(); continue; } if (it.task === 'fill' && !session.revealed) { q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click(); continue; }
     if (it.type === 'exam' && !session.revealed) { const qi = it.x.questions ? it.x.questions.findIndex((_, i) => it.answers[i] == null) : 0; q(`[data-eopt^="${qi}:"]`).click(); continue; }
     if (it.type === 'conj' && !session.revealed) { (q('#conj-got') || q('[data-copt]')).click(); continue; }
-    const b = ['#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#had-it', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
-    if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } $('guess-done')?.click(); });
+    if (it.type === 'mix' && q('[data-which]:not(:disabled)')) { q(`[data-which="${good ? it.q[it.i][0] : 1 - it.q[it.i][0]}"]`).click(); continue; }
+    const b = ['#mix-go', '#mix-next', '#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#had-it', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
+    if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } $('proud-done')?.click(); $('guess-done')?.click(); });
 
 await test('a full session only adds to progress: no card lost, none reviewed twice in a day, counts match, story and session saved', async () => {
   const p = await legPage();
@@ -2022,6 +2023,37 @@ await test('one page, one thing: at most one picture and two answers once you ha
       if (img > 1 || opts > 2 || h > 2.05) out.push(`${name} ${good}: ${img} pictures, ${opts} answers, ${h.toFixed(1)} screens`); }
     session = null; return { out, n }; });
   eq(r.out.join('\n'), '', 'crowded pages'); yes(r.n >= 60, 'pages looked at: ' + r.n); eq(p.errors.join(), '', 'browser errors');
+});
+await test('the word you keep missing ends the session with its card: one picture, story and reading, on a page of its own; words in result lists open their card', async () => {
+  const p = await teamPage(); await p.setViewportSize({ width: 390, height: 664 });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = { bad: [] }, c0 = JSON.stringify(appData.cards), see = e => e.checkVisibility();
+    const end = key => { session = { queue: [], i: 0, revealed: false, done: 5, kind: 'study', type: 'all', path: true, leg: 1, missed: 0, history: [], proud: { key, n: 7 } }; openSheet(); };
+    const keys = [...Object.keys(appData.cards).filter(k => k.startsWith('v:')).slice(0, 12), ...Object.keys(appData.cards).filter(k => BY_KANJI[k]).slice(0, 4), ...Object.keys(appData.cards).filter(k => k.startsWith('g:')).slice(0, 4)];
+    for (const k of keys) { end(k); const img = [...document.querySelectorAll('.rail-card img')].filter(see).length, x = BY_WORD[k.slice(2)];
+      if (!/Missed 7 times/.test(q('.rail-card .eyebrow').textContent) || img > 1 || !q('.lesson .keyword') || q('.rail-card .leg-dots') || (x && ((x.mn || x.ki) && !q('.lesson .story') || !q('.lesson').textContent.includes(x.r)))) out.bad.push(k); }
+    $('proud-done').click(); $('guess-done')?.click(); out.day = !!q('.rail-card .leg-dots') && !$('proud-done') && !/undefined/.test($('sheet').textContent);
+    const w = keys[0], list = it => { session = { queue: [it, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); q('[data-v]').click(); const ok = !$('modal').hidden && $('modal').textContent.includes(BY_WORD[w.slice(2)].r); $('modal').hidden = true; return ok; };
+    out.match = list({ type: 'match', mode: 'play', by: 'm', keys: [w], ok: [0], miss: [0], left: [], right: [], ms: 9000 }); out.boss = list({ type: 'boss', mode: 'play', boss: 1, keys: [], hp: 1, max: 4, hearts: 4, miss: [w], again: [], closed: true });
+    out.same = JSON.stringify(appData.cards) === c0;
+    const ks = Object.keys(appData.cards).filter(k => k.startsWith('v:') && BY_WORD[k.slice(2)].img).slice(0, 2); session = { queue: [{ type: 'boss', mode: 'play', boss: 1, keys: ks, hp: 2, max: 2, hearts: 5, miss: [], again: [] }, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
+    for (let i = 0; i < 2; i++) { $('boss-show').click(); $('boss-miss').click(); } out.asked = !q('.rail-card .card-img') && !!q('[data-boss]'); const i = session.queue[0].q.opts.findIndex(o => o !== session.queue[0].q.right); q(`[data-boss="${i}"]`).click();
+    out.back = [document.querySelectorAll('.rail-card img').length, document.querySelectorAll('.boss-opts .tile').length, !!q('.rail-card .story')].join(); return out; });
+  yes(r.asked, 'winning a word back is asked without its picture'); eq(r.back, '1,2,true', 'and answered with its picture and story, your answer and the right one');
+  eq(r.bad.join(), '', 'shown without its card'); yes(r.day, 'then the day'); yes(r.match && r.boss, 'a word in a result list opens its card: ' + r.match + r.boss); yes(r.same, 'no card changes'); eq(p.errors.join(), '', 'browser errors');
+});
+await test('two words you mix up (作る, 使う) come back side by side in a session: a wrong pick is asked again, one picture, nothing graded, growing gaps', async () => {
+  const p = await teamPage(); await p.setViewportSize({ width: 390, height: 664 });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = { bad: [] }, card = () => ({ stability: 30, difficulty: 5, reps: 3, lapses: 0, lastReview: addDays(today(), -9), due: addDays(today(), 20) });
+    for (const k of ['v:作る', 'v:使う', '作', '使']) appData.cards[k] ||= card(); appData.confusions = { [pairKey('未', '末')]: { due: today(), ok: 0, n: 1 } }; for (const k of '未末') appData.cards[k] ||= card();
+    const c0 = JSON.stringify(appData.cards), pairs = Quest.mixPairs(); out.first = pairs[0]; out.kanji = pairs.includes(pairKey('未', '末')); out.inSession = Quest.build(RailPath.duePool()).filter(it => it.type === 'mix').map(it => it.pair).join();
+    const play = (pair, slip) => { session = { queue: [Quest.mixItem(pair), { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); $('mix-go')?.click(); let n = 0;
+      while (session.queue[session.i]?.type === 'mix' && n < 12) { const it = session.queue[0], at = it.q[it.i][0]; if (q('.rail-card .mix-right') || q('.rail-card img')) out.bad.push('answer shown early'); q(`[data-which="${slip && !n ? 1 - at : at}"]`).click();
+        session = unpackSession(JSON.parse(JSON.stringify(packSession(session)))); renderSession(); const img = [...document.querySelectorAll('.rail-card img')].filter(e => e.checkVisibility()).length; if (img > 1 || $('sheet').scrollHeight / innerHeight > 2.05 || /undefined/.test(q('.rail-card').textContent)) out.bad.push(pair + ' ' + img); $('mix-next').click(); n++; } return n; };
+    out.slip = play(out.first, true); out.after = appData.quest.mix[out.first].join(); appData.quest.mix[out.first][2] = addDays(today(), -1); out.back = Quest.mixPairs().includes(out.first); out.clean = play(out.first); out.rec = appData.quest.mix[out.first].slice(0, 2).join(); out.rest = Quest.mixPairs().includes(out.first);
+    for (const k of Quest.mixPairs()) play(k); { session = { queue: [Quest.mixItem(out.first), { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); out.most = 0; while (session.queue[session.i].type === 'mix' && out.most < 50) { const it = session.queue[0]; q(`[data-which="${1 - it.q[it.i][0]}"]`).click(); $('mix-next').click(); out.most++; } } session = null; $('modal').hidden = true; Quest.showPair(out.first); out.card = [document.querySelectorAll('#modal img').length, [...document.querySelectorAll('#modal mark')].map(m => m.textContent).join('')].join(); $('modal').hidden = true; out.same = JSON.stringify(appData.cards) === c0; out.join = Quest.merge({ mix: { a: [1, 1, '2027-01-02'] } }, { mix: { a: [3, 0, '2027-01-01'] } }).mix.a.join();
+    out.read = RailPath.readings(BY_KANJI['作']); out.day = today(); return out; });
+  eq(r.first, '作る|使う', 'the pair you named comes first'); yes(r.kanji, 'kanji you picked wrongly come back too'); eq(r.inSession, '作る|使う', 'one pair a session'); eq(r.most, 10, 'it ends, even if every answer is wrong'); eq(r.card, '1,くかくか', 'one card, one picture, the sound that differs marked'); eq(r.slip, 7, 'a wrong pick is asked again'); eq(r.after, '1,0,' + r.day, 'and starts the gaps over'); yes(r.back, 'back the next day');
+  eq(r.clean, 6, 'sentence, sound and kanji for each'); eq(r.rec, '2,1', 'a clean round counts'); yes(!r.rest, 'then it rests'); eq(r.bad.join(), '', 'one thing a page'); yes(r.same, 'no card is graded'); eq(r.join, '3,0,2027-01-01', 'joined across devices'); eq(r.read, 'サク · サ · つく（る）', 'readings as you say them'); eq(p.errors.join(), '', 'browser errors');
 });
 await test('a boss gives back one message of the deleted chat; More shows the next reward, one surprise and the rest folded away', async () => {
   const p = await teamPage();

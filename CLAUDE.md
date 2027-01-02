@@ -154,7 +154,14 @@ from the Japanese, first answer true, third entry the exact line that proves it.
 the stamp book had other owners for a hundred years, the letter "Do not open the eighth page", the map of the sea on that page, and the postman on the flying bicycle. (Book 4: the three children built the silver train out of
 milk cartons one rainy summer and never ended the game; the conductor is their paper doll, now living in the reader's flat, named Haru or Tsuzuki by the reader, so never write his name without `{"s81": n}`.) New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
 Before a scene, its three main new words are learned by picture and story, one a page, then asked from memory until you have them (`drawAhead`; the learner: "just reading them few times doesn't make them stick").
-Never show new words as a bare list. Nothing is graded; `quest.met` puts them at the front of the new cards.
+Never show new words as a bare list. The same goes for words you miss: the session ends with the card of the hardest word you remembered
+(`proudCard`, a page of its own), a word in a result list opens its card (`openRow`), and a word won back from a boss shows its picture.
+Pairs the learner mixes up: put them in `data/word_twins.json` (`other`, `note` built on both words' current hooks, `ask` = the other word when the learner named the pair), then run `tools/add_word_hooks.py`.
+Each session brings one pair back (`mixPairs`, `drawMix`): named pairs first, then kanji picked wrongly (`confusions`, `p:` cards), then often-missed words with a near twin; `quest.mix` keeps the gaps, no card is graded.
+A pair that sounds alike gets one card of its own (`pairCard`: `key` = the syllable that differs and what it stands for, `picture` and `img`, drawn with `gen_images.py --pairs`, packed as `m:<a>|<b>`). Build it on the sound that stays in
+every form (つくる/つかう: く cook makes, か car is used; る/う is gone in つくって), not on the two stories: the learner's trouble was the sound, not the hooks.
+`data/word_mnemonics.json` is the source of `mn`: change a hook there too, or `add_word_hooks.py` brings the old one back.
+A hook that changes makes the notes about it stale (使う still spoke of a raccoon): check both words' notes. Nothing is graded; `quest.met` puts them at the front of the new cards.
 
 Books: 1 = chapters 1–7 (easy, 36 N3 words), 2 = chapters 8–14, 3 = chapters 15–21 (32–50 N3 words a chapter, many of them book 2's again, so lighter to read;
 466 of 2,071 in all), 4 = chapters 22–28 (ordinary city life, so everyday words; 605 of 2,071 in all, 140 of them new). Start a book from the list of words the story hasn't used yet. Aim for 30 or more N3 words a chapter.

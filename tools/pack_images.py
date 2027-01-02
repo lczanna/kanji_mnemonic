@@ -38,6 +38,8 @@ def main():
     cards += [('g:' + g['id'], g['img']) for g in json.loads(gram.read_text(encoding='utf8')) if g.get('img')] if gram.exists() else []
     deck = json.loads((ROOT / 'kanji.json').read_text(encoding='utf8'))
     cards += [('c:' + p['kanji'], p['image']) for p in deck.get('partCards', []) if p.get('image')]   # part cards, keyed c:<glyph>
+    twins = json.loads((ROOT / 'data' / 'word_twins.json').read_text(encoding='utf8'))
+    cards += [('m:' + '|'.join(sorted([w, t['ask']])), t['img']) for w, t in twins.items() if t.get('picture') and (ROOT / t['img']).exists()]   # pairs easily mixed up
     looks = ROOT / 'lookalikes.json'
     if looks.exists():   # look-alike group pictures, keyed l:<group id>
         for g in json.loads(looks.read_text(encoding='utf8')):

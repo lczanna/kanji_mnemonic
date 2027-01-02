@@ -2434,9 +2434,9 @@ function grammarAfter(it) {
     <details><summary>See the full card</summary>${grammarBackHtml(g, true)}</details>`;
 }
 // A new card, one thing at a time: what it is, its picture and story, one example. The rest of the card is folded.
-function lessonHtml(it) {
+function lessonHtml(it, own = '') {
   const x = it.x, type = it.type, more = (what, html) => `<details class="more-card"><summary>More about this ${what}</summary>${html}</details>`;
-  const pic = (src, id) => src ? `<img class="card-img" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" onerror="imgFallback(this)">` : '';
+  const pic = (src, id) => own + (src ? `<img class="card-img" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" onerror="imgFallback(this)">` : '');   // your own hook comes first
   const ex = (ja, en) => `<div class="ex"><div class="ja" lang="ja">${glossHtml(ja)} ${sayBtn(ja)}</div><div class="en">${esc(en)}</div></div>`;
   if (type === 'vocab') {
     const k = x.ki && BY_KANJI[x.ki], e = shownExamples(x)[0], f = vform(x);
@@ -4478,7 +4478,7 @@ function lookup(type, key) {
   return type === 'kanji' ? BY_KANJI[key] : type === 'vocab' ? BY_WORD[key.slice(2)] : type === 'part' ? BY_PART[key.slice(2)] : BY_GID[key.slice(2)];
 }
 function packItem(it) {
-  if (['match', 'boss', 'find', 'story'].includes(it.type)) return it;
+  if (['match', 'boss', 'find', 'story', 'mix'].includes(it.type)) return it;
   if (it.type === 'outing' || it.type === 'listen' || it.type === 'mock' || it.type === 'conj') return it;
   if (it.type === 'exam') return Object.assign({}, it, { x: it.x.id });
   const o = Object.assign({}, it, { x: keyOf(it.type, it.x) });
@@ -4488,6 +4488,7 @@ function packItem(it) {
 function unpackItem(o) {
   if (o.type === 'story' || o.type === 'find') return o;   // its text loads later
   if (o.type === 'match' || o.type === 'boss') return typeof Quest === 'object' && o.keys.every(k => BY_WORD[k.slice(2)]) ? o : null;
+  if (o.type === 'mix') return typeof Quest === 'object' && Quest.sides(o.pair) ? o : null;
   if (o.type === 'outing') return routeLab?.getQuestion(o) ? o : null;
   if (o.type === 'listen' || o.type === 'mock') return o;
   if (o.type === 'conj' && o.x.use) return USE_BY[o.x.use] && BY_WORD[o.x.w] ? o : null;
@@ -5235,7 +5236,7 @@ function grade(g) {
   session.done++;
   if (session.path && routeLab) routeLab.afterGrade(g);
   else if (g === 1 && (!session.small || !it.again)) insertLater(retryItem(it), 4);
-  if (g > 1 && session.leg && !it.hinted) Quest.proud(it.x, (appData.cards[key] || {}).lapses || 0);
+  if (g > 1 && session.leg && !it.hinted) Quest.proud(key, (appData.cards[key] || {}).lapses || 0);
   saveData();
   next();
 }
@@ -5319,6 +5320,7 @@ document.addEventListener('click', e => {
   if (t.closest('#tabs')) { view = t.dataset.view; confirmingReset = false; render(); window.scrollTo(0, 0); return; }
   if (t.dataset.k && !t.closest('.sheet')) return showDetail(t.dataset.k);
   if (t.dataset.k && t.closest('.sheet')) return;
+  if (t.dataset.pair) return Quest.showPair(t.dataset.pair);
   if (t.dataset.v) { $('gl-pop').hidden = true; const v = BY_WORD[t.dataset.v]; if (v) showModal('v:' + v.w, vocabBackHtml(v)); return; }
   if (t.dataset.gId) { const g = BY_GID[t.dataset.gId]; if (g) showModal('g:' + g.id, grammarBackHtml(g)); return; }
   if (t.dataset.dtype) { deckFilter.type = t.dataset.dtype; deckFilter.q = ''; render(); return; }
