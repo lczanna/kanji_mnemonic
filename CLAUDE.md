@@ -158,6 +158,8 @@ Never show new words as a bare list. The same goes for words you miss: the sessi
 (`proudCard`, a page of its own), a word in a result list opens its card (`openRow`), and a word won back from a boss shows its picture.
 Pairs the learner mixes up: put them in `data/word_twins.json` (`other`, `note` built on both words' current hooks, `ask` = the other word when the learner named the pair), then run `tools/add_word_hooks.py`.
 Each session brings one pair back (`mixPairs`, `drawMix`): named pairs first, then kanji picked wrongly (`confusions`, `p:` cards), then often-missed words with a near twin; `quest.mix` keeps the gaps, no card is graded.
+Look-alikes (`looksItem`, `drawLooks`; the learner missed the old “Which one?” screens, which the daily sessions had dropped): ten questions against the clock over families from `lookalikes.json`, always four studied choices so none is a coin flip or left over, gaps in `quest.fam`.
+A wrong pick shows the two drawings with the strokes that differ, and the pair comes back in `mixPairs`. `tellApart` gives a session one of the two: a named pair when due, else the day's look-alikes, else another pair.
 A pair that sounds alike gets one card of its own (`pairCard`: `key` = the syllable that differs and what it stands for, `picture` and `img`, drawn with `gen_images.py --pairs`, packed as `m:<a>|<b>`). Build it on the sound that stays in
 every form (つくる/つかう: く cook makes, か car is used; る/う is gone in つくって), not on the two stories: the learner's trouble was the sound, not the hooks.
 `data/word_mnemonics.json` is the source of `mn`: change a hook there too, or `add_word_hooks.py` brings the old one back.

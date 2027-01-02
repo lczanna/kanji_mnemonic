@@ -1830,8 +1830,9 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (q('#show-choices')) { q('#show-choices').click(); continue; } if (it.task === 'fill' && !session.revealed) { q(`[data-opt="${it.f.choices.findIndex((_, i) => (i === it.f.answer) === good)}"]`).click(); continue; }
     if (it.type === 'exam' && !session.revealed) { const qi = it.x.questions ? it.x.questions.findIndex((_, i) => it.answers[i] == null) : 0; q(`[data-eopt^="${qi}:"]`).click(); continue; }
     if (it.type === 'conj' && !session.revealed) { (q('#conj-got') || q('[data-copt]')).click(); continue; }
+    if (it.type === 'looks' && q('[data-look]')) { q(`[data-look="${it.qs[it.i].o.findIndex(c => (c === it.qs[it.i].k) === good)}"]`).click(); continue; }
     if (it.type === 'mix' && q('[data-which]:not(:disabled)')) { q(`[data-which="${good ? it.q[it.i][0] : 1 - it.q[it.i][0]}"]`).click(); continue; }
-    const b = ['#mix-go', '#mix-next', '#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#had-it', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
+    const b = ['#looks-next', '#mix-go', '#mix-next', '#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#had-it', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
     if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } $('proud-done')?.click(); $('guess-done')?.click(); });
 
 await test('a full session only adds to progress: no card lost, none reviewed twice in a day, counts match, story and session saved', async () => {
@@ -2054,6 +2055,27 @@ await test('two words you mix up (作る, 使う) come back side by side in a se
     out.read = RailPath.readings(BY_KANJI['作']); out.day = today(); return out; });
   eq(r.first, '作る|使う', 'the pair you named comes first'); yes(r.kanji, 'kanji you picked wrongly come back too'); eq(r.inSession, '作る|使う', 'one pair a session'); eq(r.most, 10, 'it ends, even if every answer is wrong'); eq(r.card, '1,くかくか', 'one card, one picture, the sound that differs marked'); eq(r.slip, 7, 'a wrong pick is asked again'); eq(r.after, '1,0,' + r.day, 'and starts the gaps over'); yes(r.back, 'back the next day');
   eq(r.clean, 6, 'sentence, sound and kanji for each'); eq(r.rec, '2,1', 'a clean round counts'); yes(!r.rest, 'then it rests'); eq(r.bad.join(), '', 'one thing a page'); yes(r.same, 'no card is graded'); eq(r.join, '3,0,2027-01-01', 'joined across devices'); eq(r.read, 'サク · サ · つく（る）', 'readings as you say them'); eq(p.errors.join(), '', 'browser errors');
+});
+await test('look-alikes in a session: ten quick questions among four studied kanji, a wrong pick shows the two side by side and brings the pair back, nothing graded', async () => {
+  const p = await teamPage(); await p.setViewportSize({ width: 390, height: 664 });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = { bad: [] }, card = () => ({ stability: 30, difficulty: 5, reps: 3, lapses: 1, lastReview: addDays(today(), -9), due: addDays(today(), 20) });
+    for (const g of LOOK.slice(0, 20)) for (const c of g.kanji) if (BY_KANJI[c]) appData.cards[c] ||= card(); appData.confusions = {};
+    const c0 = Object.entries(appData.cards).filter(([k]) => !k.startsWith('p:')).map(x => JSON.stringify(x)).join();
+    for (let t = 0; t < 20; t++) { const it = Quest.looksItem(); if (it.qs.length !== 10) out.bad.push('questions ' + it.qs.length); it.qs.forEach((x, i) => { if (new Set(x.o).size !== 4 || !x.o.includes(x.k) || x.o.some(c => !appData.cards[c]) || x.w?.[0].includes(x.k) || (i && it.qs[i - 1].g === x.g)) out.bad.push(x.k + x.o.join('')); }); }
+    session = { queue: [Quest.looksItem(), { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); const it0 = session.queue[0], first = it0.qs[0], wrong = first.o.findIndex(c => c !== first.k), pair = pairKey(first.k, first.o[wrong]), tiles = [];
+    q(`[data-look="${wrong}"]`).click(); out.two = [document.querySelectorAll('.look-row').length, !!q('[data-look]'), $('sheet').scrollHeight <= innerHeight * 1.3].join(); session = unpackSession(JSON.parse(JSON.stringify(packSession(session)))); renderSession(); out.kept = document.querySelectorAll('.look-row').length; $('looks-next').click();
+    for (let i = 0; i < 9; i++) { const it = session.queue[0], x = it.qs[it.i]; tiles.push(Math.round(q('.look-tiles').getBoundingClientRect().top)); q(`[data-look="${x.o.indexOf(x.k)}"]`).click(); }
+    out.still = new Set(tiles).size; out.end = /9 of 10/.test(q('.rail-card').textContent); out.back = Quest.mixPairs().includes(pair); out.fam = appData.quest.fam[first.g].join(); out.best = appData.quest.best.looks ?? null; $('game-next').click(); out.on = session.queue[session.i].type;
+    out.same = Object.entries(appData.cards).filter(([k]) => !k.startsWith('p:')).map(x => JSON.stringify(x)).join() === c0; out.rest = !Quest.looksItem()?.qs.some(x => x.g === first.g); out.join = Quest.merge({ fam: { a: [1, 1, '2027-01-02'] } }, { fam: { a: [2, 2, '2027-01-02'] } }).fam.a.join(); out.day = today();
+    out.turn = [0, 1].map(n => { for (const r of Object.values(appData.quest.fam)) r[2] = addDays(today(), n - 1); for (const v of VOCAB) if (v.nc?.ask) delete appData.cards['v:' + v.w]; return Quest.tellApart()?.type; }).join(); return out; });
+  eq(r.bad.slice(0, 5).join(), '', 'four studied choices, no family twice in a row'); eq(r.two, '2,false,true', 'a wrong pick shows the two and nothing else'); eq(r.kept, 2, 'also after a reload'); eq(r.still, 1, 'the tiles never move'); yes(r.end, 'the result'); yes(r.back, 'the pair comes back'); eq(r.fam, '1,0,' + r.day, 'its family too'); eq(r.best, null, 'a record needs a clean round');
+  eq(r.on, 'find', 'the session goes on'); yes(r.same, 'no card is graded'); yes(r.rest, 'a family rests until its day'); eq(r.join, '2,2,2027-01-02', 'joined across devices'); eq(r.turn, 'looks,mix', 'look-alikes once a day, then the other pairs'); eq(p.errors.join(), '', 'browser errors');
+});
+await test('no function is defined twice: the second would silently replace the first', async () => {
+  const twice = [];
+  for (const [f, re] of [['evening/games.js', /^  (?:async )?function (\w+)/gm], ['evening/path.js', /^  (?:async )?function (\w+)/gm], ['index.html', /^(?:async )?function (\w+)/gm]]) {
+    const names = [...fs.readFileSync(ROOT + f, 'utf8').matchAll(re)].map(m => m[1]); twice.push(...names.filter((x, i) => names.indexOf(x) !== i).map(x => f + ' ' + x)); }
+  eq(twice.join(), '', 'defined twice');
 });
 await test('a boss gives back one message of the deleted chat; More shows the next reward, one surprise and the rest folded away', async () => {
   const p = await teamPage();
