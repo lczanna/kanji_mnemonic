@@ -9,7 +9,7 @@
 const Quest = (() => {
   const GOAL = 3;
   let story = null, team = null, clock = 0;
-  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {}, looks: {}, met: {}, mix: {} });
+  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {}, looks: {}, met: {}, mix: {}, fam: {} });
   const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   // Every device's copy counts: most sessions per day, each scene's earliest date, the first choice made, the best time.
   function merge(...copies) {
@@ -28,7 +28,7 @@ const Quest = (() => {
       // What you checked before deciding: the copy that checked more counts.
       for (const [id, l] of Object.entries(q.looks || {})) if (Array.isArray(l) && Array.isArray(l[0]) && l[0].every(x => typeof x === 'string') && Number.isFinite(l[1])) { const o = n.looks[id]; if (!o || l[0].length > o[0].length || (l[0].length === o[0].length && l[1] < o[1])) n.looks[id] = [l[0].slice(0, 6), l[1]]; }
       for (const [k, d] of Object.entries(q.forgot || {})) if (validDay(d) && d > addDays(today(), -14) && !(n.forgot[k] >= d)) n.forgot[k] = d;   // words you said you had forgotten
-      for (const [k, r] of Object.entries(q.mix || {})) if (Array.isArray(r) && Number.isInteger(r[0]) && r[0] > 0 && Number.isInteger(r[1]) && validDay(r[2])) { const o = n.mix[k]; if (!o || r[0] > o[0] || (r[0] === o[0] && r[2] > o[2])) n.mix[k] = [r[0], Math.max(0, Math.min(r[1], 4)), r[2]]; }   // pairs told apart: more rounds count
+      for (const f of ['mix', 'fam']) for (const [k, r] of Object.entries(q[f] || {})) if (Array.isArray(r) && Number.isInteger(r[0]) && r[0] > 0 && Number.isInteger(r[1]) && validDay(r[2])) { const o = n[f][k]; if (!o || r[0] > o[0] || (r[0] === o[0] && r[2] > o[2])) n[f][k] = [r[0], Math.max(0, Math.min(r[1], 4)), r[2]]; }   // pairs and families told apart: more rounds count
       for (const [w, d] of Object.entries(q.met || {})) if (validDay(d) && (!n.met[w] || d < n.met[w])) n.met[w] = d;   // words first met before a scene
       for (const [k, s] of Object.entries(q.best || {})) if (Number.isFinite(s) && s > 0) n.best[k] = Math.min(n.best[k] || Infinity, s);
       if (Number.isInteger(q.won)) n.won = Math.max(n.won, q.won);
@@ -438,7 +438,7 @@ const Quest = (() => {
     // Fewer new cards while many are still waiting for a check.
     const fresh = lessons(waiting > 25 ? 4 : 5, 0), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice();
     const gate = gates.map(x => Object.assign(grammarQuiz(x.x, 'order'), { gate: true }));
-    const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 3), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it, mixItem(),
+    const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 3), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it, tellApart(),
       ...recall.slice(4), ...fresh.slice(3), ...gate.slice(1), ...verbs.slice(1), test].filter(Boolean);
     if (hard.length >= 4) queue.push({ type: 'boss', mode: 'play', boss: played() % 3 + 1, keys: shuffle(hard.map(x => x.key)), hp: hard.length, max: hard.length, hearts: 5, miss: [], again: [] });
     queue.push({ type: 'find', mode: 'play', n: 1 });
@@ -472,7 +472,7 @@ const Quest = (() => {
   }
 
   // ---------- screens ----------
-  const mine = it => ['match', 'boss', 'find', 'story', 'mix'].includes(it?.type);
+  const mine = it => ['match', 'boss', 'find', 'story', 'mix', 'looks'].includes(it?.type);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   function draw(it, frame) {
     clearInterval(clock);
@@ -480,6 +480,7 @@ const Quest = (() => {
     if (it.type === 'boss') return drawBoss(it, frame);
     if (it.type === 'find') return drawFind(it, frame);
     if (it.type === 'mix') return drawMix(it, frame);
+    if (it.type === 'looks') return drawLooks(it, frame);
     return drawStory(it, frame);
   }
   const secs = ms => (ms / 1000).toFixed(1);
@@ -549,6 +550,77 @@ const Quest = (() => {
     it.chosen = null; it.said = false; stopAudio(); drawnItem = null;
     if (++it.i < it.q.length) return renderSession();
     const all = data().mix ||= {}, r = all[it.pair] || [0, 0]; all[it.pair] = [r[0] + 1, it.miss ? 0 : Math.min(r[1] + 1, 4), today()]; saveData(); next();
+  }
+  // ---------- look-alikes ----------
+  // "Which one?": ten quick questions over five families of kanji that look alike (lookalikes.json), two from each, against the clock.
+  // You see the meaning and a word with the kanji missing, and pick it among its look-alikes. A right pick goes straight on; a
+  // wrong one stops to show the two drawn side by side, costs two seconds, and that pair comes back in "Tell them apart".
+  // Only kanji you have studied. Nothing is graded. quest.fam[family] keeps the gaps, like quest.mix.
+  const LOOKS = 10, met1 = c => !!BY_KANJI[c] && (cardOf(c)?.reps || 0) >= 1;
+  function looksItem() {
+    const mixed = Object.keys(appData.confusions), fams = LOOK.map(g => ({ g, ks: g.kanji.filter(met1) })).filter(f => f.ks.length >= 2 && (r => !r || daysBetween(r[2], today()) >= MIX_GAP[r[1]])(data().fam?.[f.g.id]))
+      .map(f => ({ ...f, n: f.ks.reduce((a, c) => a + (cardOf(c).lapses || 0), 0) / f.ks.length + mixed.filter(k => k.split('|').every(c => f.ks.includes(c))).length * 3 - (data().fam?.[f.g.id]?.[0] || 0) + Math.random() })).sort((a, b) => b.n - a.n);
+    const seen = new Set(), qs = [];
+    // Always four choices: a small family is filled up with kanji that share its parts.
+    const known = Object.keys(appData.cards).filter(met1), near = (k, ks) => { const A = new Set(BY_KANJI[k].components || []); return known.filter(c => !ks.includes(c)).map(c => [c, (BY_KANJI[c].components || []).filter(x => A.has(x)).length * 2 + Math.random()]).sort((a, b) => b[1] - a[1]).map(a => a[0]); };
+    for (const f of fams) {
+      if (qs.length >= LOOKS) break;
+      const two = shuffle(f.ks.filter(c => !seen.has(c))).sort((a, b) => (cardOf(b).lapses || 0) - (cardOf(a).lapses || 0)).slice(0, 2); if (two.length < 2) continue;
+      two.forEach(c => seen.add(c));
+      // One time in three the same kanji is asked twice, so the second answer is never simply the one that is left.
+      for (const k of Math.random() < 1 / 3 ? [two[0], two[0]] : two) {
+        const ws = (BY_KANJI[k].vocab || []).filter(v => v.w.length > 1 && v.w.includes(k) && !f.ks.some(c => c !== k && v.w.includes(c))), fresh = ws.filter(v => !qs.some(q => q.k === k && q.w?.[1] === v.r)), w = (fresh.length ? fresh : ws)[Math.floor(Math.random() * (fresh.length || ws.length))];
+        qs.push({ g: f.g.id, k, o: shuffle([...two, ...shuffle(f.ks.filter(c => !two.includes(c))), ...near(k, f.ks)].slice(0, 4)), w: w ? [w.w.replaceAll(k, '〇'), w.r] : null });
+      }
+    }
+    if (qs.length < 6) return null;
+    // The two of a family never follow each other: the second would be the one that is left.
+    const a = shuffle(qs.filter((_, i) => i % 2 === 0)), b = a.map(x => qs.find(y => y.g === x.g && y !== x));
+    return { type: 'looks', mode: 'play', qs: [...a, ...b], i: 0, miss: [], chosen: null, ms: 0 };
+  }
+  // One place a session for telling things apart: a pair you named as soon as it is due, then the day's look-alikes, then other pairs.
+  function tellApart() {
+    const pair = mixPairs()[0], named = pair && sides(pair).word && sides(pair).x.some(v => v.nc?.ask && pairKey(v.w, v.nc.ask) === pair);
+    return named ? mixItem(pair) : Object.values(data().fam || {}).some(r => r[2] === today()) ? mixItem(pair) || looksItem() : looksItem() || mixItem(pair);
+  }
+  function drawLooks(it, frame) {
+    const over = it.i >= it.qs.length, best = data().best.looks;
+    if (over) {
+      drawnItem = null;
+      return frame(`<div class="eyebrow">Look-alikes</div><h2>${secs(it.ms)} seconds${it.record ? ' · new best!' : ''}</h2><p>${it.qs.length - it.miss.length} of ${it.qs.length} told apart${best && !it.record ? ` · best ${secs(best)} s` : ''}</p>
+        ${it.miss.length ? `<div class="match-list looks-missed">${it.miss.map(([k, c]) => `<div><button class="row-word" data-open-k="${esc(k)}"><b lang="ja">${esc(k)}</b><span>${esc(BY_KANJI[k].keyword)}</span><small>not <span lang="ja">${esc(c)}</span> ${esc(BY_KANJI[c].keyword)}</small><i aria-hidden="true">›</i></button></div>`).join('')}</div><p>${it.miss.length === 1 ? 'This pair comes' : 'These pairs come'} back side by side.</p>` : ''}`,
+        '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>');
+    }
+    const q = it.qs[it.i], k = BY_KANJI[q.k], shown = it.chosen != null, g = LOOK.find(x => x.id === q.g), last = it.i ? it.qs[it.i - 1] : null;
+    if (shown) {   // wrong: what tells the two apart, and nothing else
+      const row = (c, ok) => `<button class="look-row${ok ? ' me' : ''}" data-open-k="${esc(c)}">${g?.strokes?.[c] && g.strokes[q.o[it.chosen]] ? strokeSvg(g, c) : `<b lang="ja">${esc(c)}</b>`}<span><b>${esc(BY_KANJI[c].keyword)}</b>${ok ? '' : ' <small>you picked this</small>'}<br>${esc((g?.tips || {})[c] || '').replace(/^[^:]{1,24}: /, '')}</span></button>`;
+      return frame(`<div class="eyebrow">Look-alikes · ${it.i + 1} of ${it.qs.length}</div><h2>${esc(k.keyword)} is <span lang="ja">${esc(q.k)}</span></h2><div class="look-two">${row(q.k, true)}${row(q.o[it.chosen])}</div>`, '<div class="row one"><button class="ans next" id="looks-next">Next</button></div>');
+    }
+    it.t0 = Date.now() - it.ms; it.at = Date.now();
+    frame(`<div class="eyebrow">Look-alikes · ${it.i + 1} of ${it.qs.length}</div><div class="match-top"><span id="match-clock">${secs(it.ms)} s</span>${last && it.miss.at(-1)?.[0] !== last.k ? `<b class="combo"><span lang="ja">${esc(last.k)}</span> ✓</b>` : ''}<span>${best ? `Best ${secs(best)} s` : 'Which one?'}</span></div>
+      <div class="look-ask"><h2>${esc(k.keyword)}</h2><p lang="ja">${q.w ? `${esc(q.w[0])}（${esc(q.w[1])}）` : ''}</p></div>
+      <div class="look-tiles">${q.o.map((c, i) => `<button class="tile" data-look="${i}" lang="ja">${esc(c)}</button>`).join('')}</div>`, '');
+    clock = setInterval(() => { const el = document.getElementById('match-clock'); if (!el || document.hidden) return el || clearInterval(clock); el.textContent = secs(Date.now() - it.t0) + ' s'; }, 100);
+  }
+  function pickLook(i) {
+    const it = session?.queue[session.i], q = it?.qs?.[it.i]; if (it?.type !== 'looks' || !q || it.chosen != null || !fresh()) return;
+    if (window.event?.isTrusted && Date.now() - it.at < 250) return;   // the second half of a double tap is not an answer
+    it.ms = Date.now() - it.t0;
+    if (q.o[i] === q.k) return nextLook();
+    it.chosen = i; it.ms += 2000; it.miss.push([q.k, q.o[i]]); noteConfusion(q.k, q.o[i]);
+    const r = data().mix?.[pairKey(q.k, q.o[i])]; if (r) data().mix[pairKey(q.k, q.o[i])] = [r[0] + 1, 0, today()];   // mixed up again: its gaps start over
+    saveData(); drawnItem = null; renderSession();
+  }
+  function nextLook() {
+    const it = session?.queue[session.i]; if (it?.type !== 'looks' || it.i >= it.qs.length) return;
+    it.chosen = null; it.i++;
+    if (it.i >= it.qs.length) {
+      const fam = data().fam ||= {};
+      for (const g of new Set(it.qs.map(q => q.g))) { const r = fam[g] || [0, 0], bad = it.qs.some(q => q.g === g && it.miss.some(m => m[0] === q.k)); fam[g] = [r[0] + 1, bad ? 0 : Math.min(r[1] + 1, 4), today()]; }
+      const best = data().best.looks; if (it.qs.length === LOOKS && !it.miss.length && (!best || it.ms < best)) { data().best.looks = it.ms; it.record = !!best; }
+      saveData();
+    }
+    renderSession();
   }
   // A word in a result list opens its card: picture, story and examples.
   const openRow = v => `<button class="row-word" data-v="${esc(v.w)}" aria-label="${esc(v.w)}: open its card"><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span><i aria-hidden="true">›</i></button>`;
@@ -881,6 +953,7 @@ const Quest = (() => {
   // ---------- clicks ----------
   function click(t) {
     if (t.dataset.tile) return tapTile(t.dataset.tile), true;
+    if (t.dataset.look) return pickLook(+t.dataset.look), true;
     if (t.dataset.which) return pickMix(+t.dataset.which), true;
     if (t.dataset.boss) return strike(+t.dataset.boss), true;
     if (t.dataset.hook) return editHook(t.dataset.hook), true;
@@ -923,6 +996,7 @@ const Quest = (() => {
       }
       case 'mix-go': if (it?.type === 'mix') { it.met = true; drawnItem = null; renderSession(); } return true;
       case 'mix-next': return nextMix(), true;
+      case 'looks-next': return nextLook(), true;
       case 'boss-next': return strikeNext(), true;
       case 'story-next': if (it?.type === 'story') { it.at++; stopAudio(); renderSession(); } return true;
       case 'story-voice': try { localStorage.setItem('kanji_srs_voice', voiceOn() ? '0' : '1'); } catch { /* private window */ }
@@ -996,5 +1070,5 @@ const Quest = (() => {
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { sides, showPair, pairKeys, mixPairs, mixItem, blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get team() { return team; }, loadTeam, loadNear, hardBoard, alike, fits, answerText, hunt, meter, current, chapter, upcoming, lastRead, get chat() { return team ? [chatGot(), team.chat.lines.length] : null; }, get read() { return bothStories().flatMap(x => x.scenes).filter(s => data().read[s.id]).length; } };
+  return { looksItem, tellApart, sides, showPair, pairKeys, mixPairs, mixItem, blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get team() { return team; }, loadTeam, loadNear, hardBoard, alike, fits, answerText, hunt, meter, current, chapter, upcoming, lastRead, get chat() { return team ? [chatGot(), team.chat.lines.length] : null; }, get read() { return bothStories().flatMap(x => x.scenes).filter(s => data().read[s.id]).length; } };
 })();
