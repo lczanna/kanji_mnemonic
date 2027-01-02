@@ -150,10 +150,10 @@ all missed, made the learner want to give up. Records: `practice[id]` = `{d, ok,
 Judge changes by recall a day or more later in the event log, never by in-game scores.
 Sessions done, scenes unlocked/read, choices and best times are in `appData.quest` (synced in `meta`, joined by `Quest.merge`): only add to it.
 
-What brings the learner back: each scene has a `guess` (question + three answers, the first one true), asked when a session ends and
-answered only by reading on; the next picture stays veiled until then. After every boss a `find` item gives one random lost object
+What brings the learner back: each scene has a `guess` (a question, and its answers from when it was asked): the question is shown when a session ends, and
+only reading on answers it; the next picture stays veiled until then. Never ask for it: "I need to guess without knowing anything". After every boss a `find` item gives one random lost object
 (two for a fight without a miss) from `finds` in the story file; three from one person open a secret letter once the scene in `after` is read.
-Never name or show anyone before the scene in `start`. New scenes need a `guess` (true answer first, not the longest; the title stays hidden until read) and a `check`: one question answered
+Never name or show anyone before the scene in `start`. New scenes need a `guess` (its question is the teaser; the title stays hidden until read) and a `check`: one question answered
 from the Japanese, first answer true, third entry the exact line that proves it. Put formal words (訪問, 使用, 価格) in narration, letters or Kurokawa's mouth, not in friends' dialogue. Threads book 5 must pick up:
 the stamp book had other owners for a hundred years, the letter "Do not open the eighth page", the map of the sea on that page, and the postman on the flying bicycle. (Book 4: the three children built the silver train out of
 milk cartons one rainy summer and never ended the game; the conductor is their paper doll, now living in the reader's flat, named Haru or Tsuzuki by the reader, so never write his name without `{"s81": n}`.) New cards take the words of unread scenes first, with the kanji they need (`storyWords`, `storyKanji`).
@@ -185,6 +185,8 @@ finished. Both keep their places in `appData.quest` by scene id (`d01`…); More
 A scene: `lines`, then `look` (three sources, time for two: `chart`, `table` (`col: true` = tap a column), `sql`, `mail`, `talk`; each has a `hunt` question answered by tapping `key`), then `choices`
 with `fx` on the three meters (trust, team, money; added up from the picks, never stored) and maybe `need` (the source that opens it), then `end`. `when` can test a pick (`{"d05": 1}`) or a meter (`{"trust": [7, 10]}`).
 Every scene needs a fair answer without the clue, real consequences later, and its data trap must be true (an average with an outlier, a cut axis, a common cause). Stories show no English by default: each phrase has an EN button (`phrase`, `data-sub`) for its own English, hidden while a clue or a check question is open.
+On every clue and answer all words are tappable where they stand (`cell`, `sqlText`; SQL words get their meaning from `SQL`), and a ○ (`.pick`) gives the answer, so a word tap never answers (the learner: "there should be a way for me to click on words I don't understand, even for queries").
+A source with a `note` needs a `why`: two or three plain English sentences on why it is the clue, for someone who doesn't write SQL. A row of `code` without a query part is the timer that starts it (⏱), not a comment.
 What you checked is in `quest.looks`. Bosses give back the eight messages of a deleted chat (`found.log0`…) instead of lost objects. Open threads for week two: whose name is on the three-year-old deletion (the reader's own),
 who A and B in the chat are, the copy B kept, who opened the door for Shiraishi, the new station beside the harbour store, and the file "見るな".
 Readings: `data/team_gloss.json` (numbers need whole phrases: 六百円 ろっぴゃくえん), then `gen_story.py --gloss|--audio|--pictures|--faces --file data/team.json`. Publish `data/team.json`, `images/story/d*.jpg`, `team-faces.jpg`, the audio packs, `clips.json`, `speech/index.json`.

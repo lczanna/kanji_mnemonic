@@ -1847,7 +1847,7 @@ const playLeg = p => p.evaluate(async () => { const q = s => document.querySelec
     if (it.type === 'looks' && q('[data-look]')) { q(`[data-look="${it.qs[it.i].o.findIndex(c => (c === it.qs[it.i].k) === good)}"]`).click(); continue; }
     if (it.type === 'mix' && q('[data-which]:not(:disabled)')) { q(`[data-which="${good ? it.q[it.i][0] : 1 - it.q[it.i][0]}"]`).click(); continue; }
     const b = ['#looks-next', '#mix-go', '#mix-next', '#story-prep', '#find-open', '#game-next', '#boss-next', '#story-next', '#a-reveal', '#a-learned', '#e-next', '#had-it', '#a-continue', good ? '[data-g="3"]' : '[data-g="1"]'].map(q).find(Boolean);
-    if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } $('proud-done')?.click(); $('guess-done')?.click(); });
+    if (!b) throw new Error('nothing to tap on ' + it.type); b.click(); } $('proud-done')?.click(); });
 
 await test('a full session only adds to progress: no card lost, none reviewed twice in a day, counts match, story and session saved', async () => {
   const p = await legPage();
@@ -1969,6 +1969,21 @@ await test('data team: two clues a scene, found by reading; some answers need a 
   eq(r.a.locked + '/' + r.a.answers, '0/3', 'with the clue every answer is open'); eq(r.b.locked + '/' + r.b.answers, '1/2', 'without it one stays shut'); eq(r.a.meters, '5,6,5', 'a good decision'); eq(r.b.meters, '4,6,3', 'a bad one'); eq(r.saved, 'a,b', 'what you checked is saved'); yes(r.a.read && r.b.read, 'scenes count as read');
   yes(r.mina && r.gone, 'an earlier decision changes the last scene'); yes(r.merge, 'devices merge in any order'); eq(r.after, 's02', 'after the week the train goes on'); eq(r.train, 's02', 'and you can switch back any time'); eq(p.errors.join(), '', 'browser errors');
 });
+await test('clues: every word can be tapped where it stands, SQL too; tapping a word never answers; the ○ does, and every clue explains itself', async () => {
+  const p = await teamPage(); await p.setViewportSize({ width: 390, height: 760 });
+  const r = await p.evaluate(() => { const q = s => document.querySelector(s), all = s => [...document.querySelectorAll(s)], out = { bad: [] }, pop = () => $('gl-pop').hidden ? '' : $('gl-pop').textContent;
+    for (const s of Quest.team.scenes) for (const o of s.look.of) { appData.quest.picks = {}; appData.quest.looks = {}; appData.quest.got[s.id] = today();
+      session = { queue: [{ type: 'story', mode: 'play', at: 0, id: s.id, prep: true }, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, scene: true }; openSheet(); for (let k = 0; k < 12 && !q('[data-source]'); k++) $('story-next').click();
+      const tile = q(`[data-source="${o.id}"]`).closest('.pickable'), w0 = tile.querySelector('[data-gl]'); if (w0) { w0.click(); if (!pop() || !q('[data-source]')) out.bad.push(s.id + o.id + ' a word opened the source'); } tile.click();
+      const id = s.id + o.id, words = all('.source [data-gl], .source-title [data-gl]'); if (!words.length) out.bad.push(id + ' no words to tap');
+      for (const w of words.slice(0, 12)) { w.click(); if (!pop() || session.queue[0].bad != null || session.queue[0].hit) out.bad.push(id + ' ' + w.textContent); }
+      if (o.kind === 'chart' && new Set(all('.cbar i').map(b => Math.round(b.getBoundingClientRect().bottom))).size > 1) out.bad.push(id + ' bars not on one line');
+      if (q('.source').scrollWidth > q('.source').clientWidth + 1) out.bad.push(id + ' too wide'); const pick = q(`[data-hunt="${o.key}"]`); (pick.matches('button') ? pick : pick.querySelector('.pick')).click(); if (!session.queue[0].hit) out.bad.push(id + ' the circle did not answer');
+      if (o.note && (!o.why || !q('.why') || all('.proof').length !== 1)) out.bad.push(id + ' not explained'); if (/undefined/.test(q('.rail-card').textContent)) out.bad.push(id + ' undefined');
+      if (o.kind === 'sql') { const f = all('.sqlk').find(b => /FROM/.test(b.textContent)); f.click(); out.from = pop(); out.sound = !!q('#gl-pop [data-say]'); } }
+    return out; });
+  eq(r.bad.join('\n'), '', 'clue screens'); yes(/from this table/.test(r.from), r.from); eq(r.sound, false, 'FROM has nothing to say in Japanese'); eq(p.errors.join(), '', 'browser errors');
+});
 await test('data team story file: every scene can be solved, every Japanese text has readings, true guesses are not the longest', async () => {
   const t = JSON.parse(fs.readFileSync(ROOT + 'data/team.json', 'utf8')), idx = JSON.parse(fs.readFileSync(ROOT + 'speech/index.json', 'utf8')), bad = [], kan = /[一-鿿]/;
   for (const s of t.scenes) {
@@ -2052,7 +2067,7 @@ await test('the word you keep missing ends the session with its card: one pictur
     const keys = [...Object.keys(appData.cards).filter(k => k.startsWith('v:')).slice(0, 12), ...Object.keys(appData.cards).filter(k => BY_KANJI[k]).slice(0, 4), ...Object.keys(appData.cards).filter(k => k.startsWith('g:')).slice(0, 4)];
     for (const k of keys) { end(k); const img = [...document.querySelectorAll('.rail-card img')].filter(see).length, x = BY_WORD[k.slice(2)];
       if (!/Missed 7 times/.test(q('.rail-card .eyebrow').textContent) || img > 1 || !q('.lesson .keyword') || q('.rail-card .leg-dots') || (x && ((x.mn || x.ki) && !q('.lesson .story') || !q('.lesson').textContent.includes(x.r)))) out.bad.push(k); }
-    $('proud-done').click(); $('guess-done')?.click(); out.day = !!q('.rail-card .leg-dots') && !$('proud-done') && !/undefined/.test($('sheet').textContent);
+    $('proud-done').click(); out.day = !!q('.rail-card .leg-dots') && !$('proud-done') && !/undefined/.test($('sheet').textContent);
     const w = keys[0], list = it => { session = { queue: [it, { type: 'find', mode: 'play', n: 1 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); q('[data-v]').click(); const ok = !$('modal').hidden && $('modal').textContent.includes(BY_WORD[w.slice(2)].r); $('modal').hidden = true; return ok; };
     out.match = list({ type: 'match', mode: 'play', by: 'm', keys: [w], ok: [0], miss: [0], left: [], right: [], ms: 9000 }); out.boss = list({ type: 'boss', mode: 'play', boss: 1, keys: [], hp: 1, max: 4, hearts: 4, miss: [w], again: [], closed: true });
     out.same = JSON.stringify(appData.cards) === c0;
@@ -2190,7 +2205,7 @@ await test('speed match fits one screen, and a tap never moves the page (match, 
   eq(p.errors.join(), '', 'browser errors');
 });
 
-await test('a guess waits for its scene, the box after a boss holds a surprise, and three of a kind open a secret letter', async () => {
+await test('the next scene is only hinted at, never to be guessed; the box after a boss holds a surprise, and three of a kind open a secret letter', async () => {
   const p = await legPage();
   const r = await p.evaluate(() => { const q = s => document.querySelector(s), out = {}, end = item => { session = { queue: [item, { type: 'story', mode: 'play', at: 0 }], i: 0, revealed: false, done: 0, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet(); };
     // A box: closed until tapped, one thing, saved at once, never the same thing twice, never one from people you haven't met.
@@ -2207,12 +2222,12 @@ await test('a guess waits for its scene, the box after a boss holds a surprise, 
   yes(r.sealed && r.why, 'a complete set stays sealed until its chapter'); yes(r.letter && r.opened && r.gone, 'then the letter opens'); yes(r.all, 'everything can be found'); yes(r.skipped, 'no empty box');
   await p.reload(); await p.waitForFunction(() => Quest.story);
   const g = await p.evaluate(() => { appData.quest = Quest.blank(); appData.quest.got.s01 = appData.quest.read.s01 = today(); session = { queue: [{ type: 'story', mode: 'play', at: 0 }], i: 1, revealed: false, done: 3, kind: 'study', type: 'all', path: true, leg: 1, missed: 0 }; openSheet();
-    const q = s => document.querySelector(s), told = q('.guess').textContent, n = document.querySelectorAll('[data-guess]').length; q('[data-guess="s02:1"]').click(); const kept = [appData.quest.guess.s02[0], document.querySelectorAll('[data-guess]').length, /The next scene will tell/.test(q('.guess').textContent)].join(); closeSheet();
-    const veiled = !!q('.quest-art.veiled'); appData.quest.got.s02 = today(); render(); $('scene-start').click(); let end = ''; for (let i = 0; i < 24 && !q('.story-more'); i++) (q('[data-check="0"]') || q('[data-path="0"]') || $('story-prep') || $('story-next')).click(); end = q('.guess').textContent;
+    const q = s => document.querySelector(s), told = $('sheet').textContent, n = document.querySelectorAll('.rail-card .tile, [data-guess]').length, tease = !!q('.next-up em')?.textContent, day = !!q('.leg-dots'); closeSheet();
+    const veiled = !!q('.quest-art.veiled');
     const m = Quest.merge({ hooks: { 'v:嵐': ['old', 5] }, fights: { a: [addDays(today(), -2)], b: [addDays(today(), -20)] }, guess: { s02: [1, 50], s03: [7, 1] }, found: { cat0: '2026-12-02' }, opened: { cat: '2026-12-03' } }, { hooks: { 'v:嵐': ['new', 9] }, fights: { a: [today()] }, guess: { s02: [0, 90] }, found: { cat0: '2026-12-01', ken1: '2026-12-05' } });
-    return { told, n, kept, veiled, end, m: JSON.stringify([m.guess, m.found, m.opened]), h: m.hooks['v:嵐'][0] + ' ' + m.fights.a.length + ' ' + !m.fights.b }; });
+    return { told, n, tease, day, veiled, m: JSON.stringify([m.guess, m.found, m.opened]), h: m.hooks['v:嵐'][0] + ' ' + m.fights.a.length + ' ' + !m.fights.b }; });
   eq(g.h, 'new 2 true', 'own hooks: the latest wording; fights of the last week');
-  eq(g.n, 3, 'three answers to guess from'); yes(!/truth/i.test(g.told), 'no spoiler'); eq(g.kept, '1,0,true', 'the guess is kept, and only one is allowed'); yes(g.veiled, 'the next picture is veiled'); yes(/It fooled you/.test(g.end) && /Turn pale/.test(g.end) && /0 of 1/.test(g.end), 'the scene gives the answer: ' + g.end);
+  eq(g.n, 0, 'nothing to guess'); yes(g.tease && g.day, 'the day, with the question the next scene answers'); yes(!/truth|What do you think/i.test(g.told), 'no spoiler, no bet'); yes(g.veiled, 'the next picture is veiled');
   eq(g.m, JSON.stringify([{ s02: [1, 50] }, { cat0: '2026-12-01', ken1: '2026-12-05' }, { cat: '2026-12-03' }]), 'merged across devices');
   const story = JSON.parse(fs.readFileSync(ROOT + 'data/story.json', 'utf8')), rec = JSON.parse(fs.readFileSync(ROOT + 'speech/index.json', 'utf8')), bad = [];
   for (const s of story.scenes.slice(1)) if (s.guess?.[1].length !== 3 || new Set(s.guess[1]).size !== 3) bad.push('guess ' + s.id);

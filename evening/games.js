@@ -66,22 +66,10 @@ const Quest = (() => {
   }
 
   // ---------- things to look forward to ----------
-  // A guess about the next scene: asked when a session ends, answered only by reading on.
+  // The next scene's question (guess[0]) is shown, never asked: betting on a scene you haven't read is guessing with nothing to go on
+  // (the learner: "I need to guess without knowing anything"). Old answers stay in quest.guess.
   const seed = t => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
   const options = s => [0, 1, 2].sort((a, b) => seed(s.id + a + 'x') % 97 - seed(s.id + b + 'x') % 97);   // answer 0 is the true one
-  const guessed = s => data().guess[s.id]?.[0];
-  function guessHtml(s) {
-    if (!s?.guess) return '';
-    const g = guessed(s);
-    return `<div class="guess"><small>What do you think?</small><b>${esc(s.guess[0])}</b>
-      ${g == null ? options(s).map(i => `<button class="tile" data-guess="${s.id}:${i}"><span>${esc(s.guess[1][i])}</span></button>`).join('') : `<p>Your guess: <b>${esc(s.guess[1][g])}</b><br>The next scene will tell.</p>`}</div>`;
-  }
-  function verdict(s) {
-    const g = guessed(s);
-    if (g == null || !s.guess) return '';
-    const done = seriesOf(s).scenes.filter(x => x.guess && data().read[x.id] && guessed(x) != null), right = done.filter(x => guessed(x) === 0).length;
-    return `<div class="guess ${g === 0 ? 'right' : ''}"><small>${esc(s.guess[0])}</small><b>${g === 0 ? 'You saw it coming!' : 'It fooled you!'}</b><p>${g === 0 ? '' : `You guessed: ${esc(s.guess[1][g])}.<br>The truth: `}${esc(s.guess[1][0])}.</p><small>Detective score: ${right} of ${done.length}</small></div>`;
-  }
   // Lost objects: one in the box after every boss, won or lost (a prize for a perfect fight would pay you to fool
   // yourself, since you are the judge). Which one is a surprise.
   // Three from the same person open a secret letter, once you know them well enough (the scene in "after").
@@ -835,8 +823,8 @@ const Quest = (() => {
       <div class="story-tools"><button class="small-btn" id="story-voice" aria-pressed="${voiceOn()}">${voiceOn() ? '🔊 Reads aloud' : '🔈 Read aloud'}</button></div>
       <div class="lines">${lines.slice(0, at + 1).map((l, j) => j < from || l === 'ask' || l === 'check' ? '' : l === 'fx' ? metersHtml(s.choices[data().picks[s.id][0]].fx) : l.pick != null ? pickHtml(s, l.pick) : lineHtml(l, j === at, it.proof && l[1] === s.check?.[2])).join('')}</div>
       ${checking ? `<div class="story-ask"><small>Did you catch it? The answer is in the Japanese.</small><b>${esc(s.check[0])}</b>${options(s).map(i => `<button class="tile${(it.tried || []).includes(i) ? ' bad' : ''}" data-check="${i}" ${(it.tried || []).includes(i) ? 'disabled' : ''}><span>${esc(s.check[1][i])}</span></button>`).join('')}${it.tried?.length ? '<small>Not that one. Read it once more; tap a word for its meaning.</small>' : ''}</div>`
-        : asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => `<div class="story-pick ${enBox(c.ja)}"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button>${enBtn(c.ja)}<span class="line-en">${esc(c.en)}</span></div>`).join('')}</div>` : ''}
-      ${last ? `${verdict(s)}<p class="story-more" lang="ja">${s === team?.scenes.at(-1) ? '第一週・終わり' : 'つづく'}</p>${s === team?.scenes.at(-1) ? '<p>End of week one. Want to know whose name that really is? Ask Claude for week two.</p>' : ''}` : ''}</div>`,
+        : asking ? `<div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => choice(c.ja, c.en, `data-path="${i}"`)).join('')}</div>` : ''}
+      ${last ? `<p class="story-more" lang="ja">${s === team?.scenes.at(-1) ? '第一週・終わり' : 'つづく'}</p>${s === team?.scenes.at(-1) ? '<p>End of week one. Want to know whose name that really is? Ask Claude for week two.</p>' : ''}` : ''}</div>`,
       asking ? '' : `<div class="row one"><button class="ans next" id="${last ? 'game-next' : 'story-next'}">${last ? 'To be continued…' : 'Next'}</button></div>`);
     const el = document.querySelector('.line.new') || document.querySelector('.story-ask');
     if (at > 0 && el) (asking ? document.querySelector('.story-ask') : el).scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
@@ -876,32 +864,37 @@ const Quest = (() => {
   // line, row or bar that answers a question: reading is how you find the clue. Some answers need a clue you may not have.
   const looked = s => data().looks?.[s.id]?.[0] || [];
   const KIND = { chart: '📊', table: '▦', sql: '⌨', mail: '✉', talk: '💬' };
-  function wordsOf(o) {   // the words of a chart, table or query, to tap for their meaning
-    const ts = [...new Set([o.title, ...(o.cols || []), ...(o.rows || []).flat(), ...(o.bars || []).map(b => b[0]), ...(o.code || []).map(c => c[1])])].filter(t => t && !/^\d/.test(t) && GL[t]?.length && /[一-鿿ァ-ヶ]/.test(t));
-    return ts.length ? `<div class="case-words" lang="ja">${ts.slice(0, 9).map(t => glossHtml(t)).join('<span aria-hidden="true"> · </span>')}</div>` : '';
-  }
+  // Every word can be tapped where it stands, for its meaning; a ○ gives the answer (a tap next to the words does too). The
+  // learner: "there should be a way for me to click on words I don't understand, even for queries".
+  const cell = t => /^\d/.test(t) ? esc(t) : GL[t]?.length ? glossHtml(t) : plainFuri(t);
+  const SQL = { SELECT: 'show these columns', '*': 'every column', FROM: 'from this table', WHERE: 'only the rows where this is true (with no WHERE, the whole table is read)', AND: 'and this must be true too', JOIN: 'put a second table next to the first', USING: 'the column that links the two tables',
+    'ORDER BY': 'sort the result by this', DELETE: 'remove rows for good', '>=': 'this much or more', '=': 'is exactly', '--': 'a comment: a note for people. The database skips it' };
+  const sqlWord = w => `<button class="gl sqlk" data-gl="${esc(JSON.stringify([w, w, w, w, SQL[w]]))}">${esc(w)}</button>`;
+  const sqlText = t => t.split(/(\bSELECT\b|\bFROM\b|\bWHERE\b|\bORDER BY\b|\bDELETE\b|\bJOIN\b|\bUSING\b|\bAND\b|\*|>=|=|[\u3040-\u30ff\u4e00-\u9fff]+)/).map(x => SQL[x] ? sqlWord(x) : /[\u3040-\u9fff]/.test(x) ? `<span lang="ja">${cell(x)}</span>` : esc(x)).join('');
   function sourceHtml(o, it) {
-    const hit = it.hit, cls = i => hit && i === o.key ? ' hit' : it.bad === i ? ' miss' : '', dis = hit ? 'disabled' : '', code = (o.sql || o.code || []);
-    const sqlText = t => esc(t).replace(/\b(SELECT|FROM|WHERE|ORDER BY|DELETE|JOIN|USING|AND|AVG)\b/g, '<b>$1</b>');
+    const hit = it.hit, cls = i => hit && i === o.key ? ' hit' : it.bad === i ? ' miss' : '', at = i => hit ? '' : ` data-hunt="${i}"`, pick = (i, what) => hit ? '' : `<button class="pick" aria-label="${what}"></button>`;
     const body = o.kind === 'chart' ? (() => { const lo = o.axis || 0, hi = o.axis ? 100 : Math.max(...o.bars.map(b => b[1]));
-      return `<div class="cbars${o.axis ? ' trick' : ''}">${o.axis ? `<div class="axis"><span>${hi}</span><button class="${cls('axis')}" data-hunt="axis" ${dis}>${lo}</button></div>` : ''}${o.bars.map(([l, v], i) => `<button class="cbar${cls(i)}" data-hunt="${i}" ${dis}><small>${v}</small><i style="height:${Math.max(2, (v - lo) / (hi - lo) * 130)}px"></i><span lang="ja">${plainFuri(l)}</span></button>`).join('')}</div>`; })()
-      : o.kind === 'table' ? `<div class="case-table"><table><thead><tr>${o.cols.map((c, j) => `<th${o.col ? ` data-hunt="${j}" class="tap${cls(j)}"` : ''} lang="ja">${plainFuri(c)}</th>`).join('')}</tr></thead><tbody>${o.rows.map((r, i) => `<tr${o.col ? '' : ` data-hunt="${i}" class="tap${cls(i)}"`}>${r.map((c, j) => `<td${o.col ? ` data-hunt="${j}" class="tap${cls(j)}"` : ''} lang="ja">${plainFuri(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-      : o.kind === 'sql' ? `<div class="sql">${o.code.map(([c, ja], i) => `<button class="${cls(i)}" data-hunt="${i}" ${dis}><code>${sqlText(c)}</code>${ja ? `<span lang="ja">-- ${plainFuri(ja)}</span>` : ''}</button>`).join('')}</div>`
-      : `<div class="${o.kind === 'mail' ? 'mail' : ''} hunt-lines${hit ? ' done' : ''}">${o.kind === 'mail' ? `<div class="mail-head"><small>From</small> <span lang="ja">${plainFuri(o.from)}</span><br><small>Subject</small> <b lang="ja">${plainFuri(o.subj)}</b></div>` : ''}${o.lines.map((l, i) => `<div class="hunt${cls(i)}"${hit ? '' : ` data-hunt="${i}"`}>${lineHtml(o.kind === 'mail' ? ['n', ...l.slice(1)] : l)}${hit ? '' : '<button aria-label="This line"></button>'}</div>`).join('')}</div>`;
-    return `<div class="source">${o.sql ? `<div class="sql small">${code.map(([c]) => `<code>${sqlText(c)}</code>`).join('')}</div>` : ''}${o.title ? `<div class="source-title"><span lang="ja">${plainFuri(o.title)}</span>${o.unit ? ` <small lang="ja">${plainFuri(o.unit)}</small>` : ''}</div>` : ''}${body}</div>${wordsOf(o)}`;
+      return `<div class="cbars${o.axis ? ' trick' : ''}">${o.axis ? `<div class="axis"><span>${hi}</span><button class="${cls('axis')}" data-hunt="axis" ${hit ? 'disabled' : ''}>${lo}</button></div>` : ''}${o.bars.map(([l, v], i) => `<div class="cbar${cls(i)}"${at(i)}><small>${v}</small><i style="height:${Math.max(2, (v - lo) / (hi - lo) * 130)}px"></i><span lang="ja"${[...l].length > 4 ? ' class="lbl2"' : ''}>${cell(l)}</span>${pick(i, 'This bar')}</div>`).join('')}</div>`; })()
+      : o.kind === 'table' ? `<div class="case-table"><table><thead>${o.col && !hit ? `<tr class="picks">${o.cols.map((_, j) => `<th data-hunt="${j}">${pick(j, 'This column')}</th>`).join('')}</tr>` : ''}<tr>${o.cols.map((c, j) => `<th${o.col ? `${at(j)} class="tap${cls(j)}"` : ''} lang="ja">${cell(c)}</th>`).join('')}${o.col || hit ? '' : '<th></th>'}</tr></thead><tbody>${o.rows.map((r, i) => `<tr${o.col ? '' : `${at(i)} class="tap${cls(i)}"`}>${r.map((c, j) => `<td${o.col ? `${at(j)} class="tap${cls(j)}"` : ''} lang="ja">${cell(c)}</td>`).join('')}${o.col || hit ? '' : `<td class="end">${pick(i, 'This row')}</td>`}</tr>`).join('')}</tbody></table></div>`
+      : o.kind === 'sql' ? `<div class="sql">${o.code.map(([c, ja], i) => `<div class="hunt${cls(i)}${c ? '' : ' timer'}"${at(i)}><div>${c ? `<code>${sqlText(c)}</code>` : ''}${ja ? `<span class="note" lang="ja">${c ? sqlWord('--') : '⏱'} ${cell(ja)}</span>` : ''}</div>${pick(i, 'This line')}</div>`).join('')}</div>`
+      : `<div class="${o.kind === 'mail' ? 'mail' : ''} hunt-lines${hit ? ' done' : ''}">${o.kind === 'mail' ? `<div class="mail-head"><small>From</small> <span lang="ja">${cell(o.from)}</span><br><small>Subject</small> <b lang="ja">${cell(o.subj)}</b></div>` : ''}${o.lines.map((l, i) => `<div class="hunt${cls(i)}"${at(i)}>${lineHtml(o.kind === 'mail' ? ['n', ...l.slice(1)] : l)}${pick(i, 'This line')}</div>`).join('')}</div>`;
+    return `<div class="source">${o.sql ? `<div class="sql small">${o.sql.map(([c]) => `<code>${sqlText(c)}</code>`).join('')}</div>` : ''}${o.title ? `<div class="source-title"><span lang="ja">${cell(o.title)}</span>${o.unit ? ` <small lang="ja">${cell(o.unit)}</small>` : ''}</div>` : ''}${body}</div>`;
   }
+  // An answer or a place to look: its words can be tapped too, and the ○ chooses it (so does a tap beside the words).
+  const choice = (ja, en, attr, icon = '') => `<div class="story-pick ${enBox(ja)}"><div class="tile pickable">${icon}<span lang="ja">${cell(ja)}</span><button class="pick" ${attr} aria-label="Choose: ${esc(en)}"></button></div>${enBtn(ja)}<span class="line-en">${esc(en)}</span></div>`;
   const clue = o => o.note || o.lines[o.key].slice(1);   // what you learned there
   function drawCase(it, s, frame) {
     const seen = looked(s), o = s.look.of.find(x => x.id === it.src), head = `<div class="eyebrow">${chapter(s)}</div>`;
-    if (o) return frame(`<div class="story-scene case${it.hit ? '' : ' no-en'}">${head}<h2 lang="ja">${plainFuri(o.ja)}</h2><p class="hunt-ask${it.hit ? ' found' : ''}">${it.hit ? 'Clue found' : esc(o.hunt)}</p>${sourceHtml(o, it)}
-        ${it.hit && o.note ? `<div class="line proof">${phrase(...o.note)}</div>` : ''}
+    if (o) return frame(`<div class="story-scene case${it.hit ? '' : ' no-en'}">${head}<h2 lang="ja">${plainFuri(o.ja)}</h2><p class="hunt-ask${it.hit ? ' found' : ''}">${it.hit ? 'Clue found' : esc(o.hunt)}</p>${it.hit ? '' : '<p class="tap-hint">Tap ○ to answer, a word for its meaning</p>'}
+        ${it.hit && o.note ? `<div class="line proof">${phrase(...o.note)}</div>` : ''}${it.hit && o.why ? `<details class="why"><summary>Why? Explain it in English</summary><p>${esc(o.why)}</p></details>` : ''}
+        ${sourceHtml(o, it)}
         ${it.bad != null && !it.hit ? `<p class="muted" role="status">${it.miss >= 2 ? '' : 'Not that one. Read it once more; tap a word for its meaning.'}</p>` : ''}</div>`,
       it.hit ? `<div class="row one"><button class="ans next" id="case-back">${seen.length < s.look.n ? 'Back to the team' : 'Time to decide'}</button></div>` : it.miss >= 2 ? '<div class="row one"><button class="ans skip" id="case-show">Show me</button></div>' : '');
     const known = seen.length ? `<div class="known"><small>What you know</small>${seen.map(id => s.look.of.find(x => x.id === id)).map(x => `${phrase(clue(x)[0], clue(x)[1], `${glossHtml(clue(x)[0])} ${enBtn(clue(x)[0])}`)}`).join('')}</div>` : '';
     if (seen.length < s.look.n) return frame(`<div class="story-scene case">${head}<h2>Where do you look?</h2>${metersHtml()}<p class="case-left">${esc(s.look.ask)}</p>
-      <div class="sources">${s.look.of.filter(x => !seen.includes(x.id)).map(x => `<div class="story-pick ${enBox(x.ja)}"><button class="tile" data-source="${x.id}"><i aria-hidden="true">${KIND[x.kind]}</i><span lang="ja">${plainFuri(x.ja)}</span></button>${enBtn(x.ja)}<span class="line-en">${esc(x.en)}</span></div>`).join('')}</div>${known}</div>`, '');
+      <div class="sources">${s.look.of.filter(x => !seen.includes(x.id)).map(x => choice(x.ja, x.en, `data-source="${x.id}"`, `<i aria-hidden="true">${KIND[x.kind]}</i>`)).join('')}</div>${known}</div>`, '');
     frame(`<div class="story-scene case">${head}<h2>Your decision</h2>${metersHtml()}${known}
-      <div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => c.need && !seen.includes(c.need) ? '<div class="locked">🔒 Another answer needs a clue you don’t have</div>' : `<div class="story-pick ${enBox(c.ja)}"><button class="tile" data-path="${i}" lang="ja"><span>${plainFuri(c.ja)}</span></button>${enBtn(c.ja)}<span class="line-en">${esc(c.en)}</span></div>`).join('')}</div></div>`, '');
+      <div class="story-ask"><b>${esc(s.ask)}</b>${s.choices.map((c, i) => c.need && !seen.includes(c.need) ? '<div class="locked">🔒 Another answer needs a clue you don’t have</div>' : choice(c.ja, c.en, `data-path="${i}"`)).join('')}</div></div>`, '');
   }
   const caseAt = () => { const it = session?.queue[session.i], s = it?.type === 'story' && byId(it.id); return s?.look && data().picks[s.id] == null ? [it, s, s.look.of.find(x => x.id === it.src)] : []; };
   function openSource(id) {
@@ -917,7 +910,8 @@ const Quest = (() => {
     it.hit = true; it.bad = null;
     (data().looks ||= {})[s.id] = [[...looked(s), o.id], Date.now()];
     saveData(); const y = $('sheet').scrollTop; renderSession(); $('sheet').scrollTop = y;
-    document.querySelector('.line.proof, .hunt.hit')?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    if (o.note) $('sheet').scrollTop = 0;   // what you found stands at the top, the source under it
+    else document.querySelector('.hunt.hit')?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
   }
   function answerCheck(i) {
     const it = session?.queue[session.i], s = it?.type === 'story' && byId(it.id);
@@ -961,7 +955,6 @@ const Quest = (() => {
     if (t.dataset.hook) return editHook(t.dataset.hook), true;
     if (t.id === 'hook-save') return saveHook(t.dataset.key), true;
     if (t.id === 'proud-done') { if (session) { session.proudSeen = true; stopAudio(); drawnItem = null; renderSession(); } return true; }
-    if (t.id === 'guess-done') { if (session) { session.guessed = true; drawnItem = null; renderSession(); } return true; }
     if (t.dataset.check) return answerCheck(+t.dataset.check), true;
     if (t.dataset.path) return choose(+t.dataset.path), true;
     if (t.dataset.story) return open(t.dataset.story), true;
@@ -969,7 +962,6 @@ const Quest = (() => {
     if (t.dataset.source) return openSource(t.dataset.source), true;
     if (t.dataset.series) { appData.settings.story = t.dataset.series; appData.settingsAt = Date.now(); saveData(); if (!session) render(); return open(), true; }
     if (t.dataset.letter) return openLetter(t.dataset.letter), true;
-    if (t.dataset.guess) { const [id, i] = t.dataset.guess.split(':'), y = $('sheet').scrollTop; if (byId(id) && guessed(byId(id)) == null) { data().guess[id] = [+i, Date.now()]; saveData(); if (session) { renderSession(); $('sheet').scrollTop = y; } else render(); } return true; }
     const it = session?.queue[session.i];
     switch (t.id) {
       case 'leg-start': case 'leg-again': if (session) closeSheet(); return start(), true;
@@ -1024,18 +1016,13 @@ const Quest = (() => {
     const days = [...Object.keys(appData.history), ...Object.keys(data().days)].filter(d => d < today()).sort();
     return days.length ? daysBetween(days.at(-1), today()) : 0;
   }
+  const nextUp = (s, when) => s ? `<div class="next-up"><img src="images/story/${s.id}.jpg" alt=""><div><small>${when} · ${chapter(s)}</small><b lang="ja">？？？</b>${s.guess ? `<em>${esc(s.guess[0])}</em>` : ''}</div></div>` : '';
   function finish(frame) {
     clearInterval(clock);
-    if (session.scene) return frame(`<div class="eyebrow">Story</div><h2>Next scene: one session away</h2>${dots()}${guessHtml(upcoming())}`, '<div class="row one"><button class="ans next" id="s-finish">Back to today</button></div>', true);
-    // First the hardest word you remembered, with its card; then the cliffhanger, on a screen of its own; then the day.
+    if (session.scene) return frame(`<div class="eyebrow">Story</div><h2>Next scene: one session away</h2>${dots()}${nextUp(upcoming(), 'Next')}`, '<div class="row one"><button class="ans next" id="s-finish">Back to today</button></div>', true);
+    // First the hardest word you remembered, with its card; then the day, with the question the next scene answers.
     const hardest = session.proudSeen ? '' : proudCard();
     if (hardest) return frame(hardest, '<div class="row one"><button class="ans next" id="proud-done">Continue</button></div>', true);
-    const tease = upcoming();
-    if (tease?.guess && !session.guessed) {
-      const made = guessed(tease) != null;
-      return frame(`<div class="eyebrow">Before you go</div><div class="next-up"><img src="images/story/${tease.id}.jpg" alt=""><div><small>${chapter(tease)}</small><b lang="ja">？？？</b></div></div>${guessHtml(tease)}`,
-        `<div class="row one"><button class="ans ${made ? 'next' : 'skip'}" id="guess-done">${made ? 'Continue' : 'No guess'}</button></div>`, true);
-    }
     const won = appData.settings.showJourney && typeof Rally === 'object' ? Rally.check() : [];
     if (won.length) saveData();
     const n = legs(), g = goal(), full = n >= g, next = upcoming(), t = session.tally;
@@ -1044,7 +1031,7 @@ const Quest = (() => {
       ${won.length ? Rally.won(won) : `<h2>${full ? 'That’s today done' : n === 1 ? 'One session down' : 'Nicely played'}</h2>`}
       ${dots(n)}
       <div class="leg-sum"><div><b>${session.done}</b><small>answers</small></div>${t?.n ? `<div><b>${Math.round(t.ok / t.n * 100)}%</b><small>right in games</small></div>` : ''}${boss ? `<div><b>${boss.max - boss.miss.length}/${boss.max}</b><small>from memory</small></div>` : ''}</div>
-      ${next ? `<div class="next-up"><img src="images/story/${next.id}.jpg" alt=""><div><small>${full ? 'Tomorrow' : 'Next'} · ${chapter(next)}</small><b lang="ja">？？？</b>${next.guess ? `<em>${esc(next.guess[0])}</em>` : ''}</div></div>` : scenes().length ? '<p>You’ve reached the end of this part of the story. Your sessions go on; new scenes are added in an update.</p>' : ''}
+      ${next ? nextUp(next, full ? 'Tomorrow' : 'Next') : scenes().length ? '<p>You’ve reached the end of this part of the story. Your sessions go on; new scenes are added in an update.</p>' : ''}
       <p role="status">${!storageOk ? 'Storage unavailable. Back up from More.' : full ? 'You can stop here. Anything more is a bonus.' : `You can stop here: today counts. ${g - n} more for the full day.`}</p>`,
       full ? '<div class="row two"><button class="ans skip" id="leg-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
         : `<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="leg-again">Session ${n + 1}</button></div>`, true);
