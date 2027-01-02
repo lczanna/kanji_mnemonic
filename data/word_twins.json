@@ -1,11 +1,11 @@
 {
  "黙る": {
   "other": "騙す",
-  "note": "だまる: る = the monk's RULE of silence → to be silent. だます: す = SWINDLE → to trick."
+  "note": "だまる: on the DAM, A ROO holds its breath (る) → to be silent. だます: the con man of DAMASCUS (す) → to trick."
  },
  "騙す": {
   "other": "黙る",
-  "note": "だます: す = SWINDLE → to trick. だまる: る = the monk's RULE of silence → to be silent."
+  "note": "だます: the con man of DAMASCUS (す) → to trick. だまる: on the DAM, A ROO holds its breath (る) → to be silent."
  },
  "叫ぶ": {
   "other": "避ける",
@@ -17,19 +17,19 @@
  },
  "悲しい": {
   "other": "かなり",
-  "note": "かなしい: a can with \"nashi\" (no pear) → sad. かなり: the loud CANARY → considerably."
+  "note": "かなしい: CAN A SHEEP cry this much? → sad. かなり: the loud CANARY → considerably."
  },
  "かなり": {
   "other": "悲しい",
-  "note": "かなり: the loud CANARY → considerably, quite. かなしい: a can with \"nashi\" → sad."
+  "note": "かなり: the loud CANARY → considerably, quite. かなしい: CAN A SHEEP cry this much? → sad."
  },
  "三日": {
   "other": "三つ",
-  "note": "みっか: か = the day the MITTENS dry → three days / the 3rd. みっつ: MEAT-SUshi → three things."
+  "note": "みっか: three MITTENS, one dries each day (か = day) → three days / the 3rd. みっつ: three MITTS in the chimney → three things."
  },
  "三つ": {
   "other": "三日",
-  "note": "みっつ: MEAT-SUshi → three things. みっか: か = the day the MITTENS dry → three days / the 3rd."
+  "note": "みっつ: three MITTS in the chimney → three things. みっか: three MITTENS, one dries each day (か = day) → three days / the 3rd."
  },
  "肩": {
   "other": "硬い",
@@ -129,19 +129,19 @@
  },
  "遂に": {
   "other": "常に",
-  "note": "ついに: TWEEty finally lands → at last. つねに: the cat at the same window every hour → always (常 = usual)."
+  "note": "ついに: TWEEty lands on my knee at last → at last. つねに: the TWO-KNEE pad hangs there as usual → always (常 = usual)."
  },
  "常に": {
   "other": "遂に",
-  "note": "つねに: same window, every hour → always (常 = usual). ついに: TWEEty finally lands → at last."
+  "note": "つねに: the TWO-KNEE pad hangs there as usual → always (常 = usual). ついに: TWEEty lands on my knee at last → at last."
  },
  "異なる": {
   "other": "断る",
-  "note": "ことなる: every coat in NARnia (なる) → to differ. ことわる: the cat pushes the bowl aWAY (わる) → to refuse."
+  "note": "ことなる: every coat in NARnia (なる) → to differ. ことわる: the COAT WALRUS won't pick it up (わる) → to refuse."
  },
  "断る": {
   "other": "異なる",
-  "note": "ことわる: the cat pushes the bowl aWAY (わる) → to refuse. ことなる: every coat in NARnia (なる) → to differ."
+  "note": "ことわる: the COAT WALRUS won't pick it up (わる) → to refuse. ことなる: every coat in NARnia (なる) → to differ."
  },
  "思う": {
   "other": "重い",
@@ -177,11 +177,23 @@
  },
  "掴む": {
   "other": "使う",
-  "note": "つかむ: TWO CAMeras (む) → to grab. つかう: the raccoon tries each tool (う) → to use."
+  "note": "つかむ: TWO CAMeras (む) → to grab. つかう: two COWS that moo (う) → to use."
  },
  "使う": {
-  "other": "掴む",
-  "note": "つかう: the raccoon tries each tool → to use. つかむ: TWO CAMeras at once (む) → to grab."
+  "other": "作る",
+  "note": "つくる has く: a COOK makes. つかう has か: a CAR is used. The く or か stays in every form (つくって, つかって).",
+  "ask": "作る",
+  "key": {
+   "作る": [
+    1,
+    "a COOK makes"
+   ],
+   "使う": [
+    1,
+    "a CAR is used"
+   ]
+  },
+  "img": "images/words/pair-tsukuru-tsukau.jpg"
  },
  "始める": {
   "other": "初めて",
@@ -230,5 +242,22 @@
  "激しい": {
   "other": "嵐",
   "note": "はげしい is an い-adjective (it ends in しい): how strong anything is, rain, pain, competition, like the bald coach's intense yelling. あらし is a noun: the STORM itself, like the boy band Arashi (山 mountain over 風 wind)."
+ },
+ "作る": {
+  "other": "使う",
+  "note": "つくる has く: a COOK makes. つかう has か: a CAR is used. The く or か stays in every form (つくって, つかって).",
+  "ask": "使う",
+  "key": {
+   "作る": [
+    1,
+    "a COOK makes"
+   ],
+   "使う": [
+    1,
+    "a CAR is used"
+   ]
+  },
+  "img": "images/words/pair-tsukuru-tsukau.jpg",
+  "picture": "One wide scene on a sunny village street, in two clear halves. Left half: a huge jolly cook with a tall white chef's hat makes a towering cake, hands deep in icing, flour flying. Right half: a delighted grandmother uses a tiny bright red car as her delivery van, driving off with a finished cake strapped on its roof. The cook and the red car are equally big, in the foreground and instantly recognisable. No writing anywhere."
  }
 }

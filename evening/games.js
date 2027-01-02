@@ -9,7 +9,7 @@
 const Quest = (() => {
   const GOAL = 3;
   let story = null, team = null, clock = 0;
-  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {}, looks: {}, met: {} });
+  const blank = () => ({ days: {}, got: {}, read: {}, picks: {}, best: {}, won: 0, guess: {}, found: {}, opened: {}, check: {}, hooks: {}, fights: {}, forgot: {}, looks: {}, met: {}, mix: {} });
   const validDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d);
   // Every device's copy counts: most sessions per day, each scene's earliest date, the first choice made, the best time.
   function merge(...copies) {
@@ -28,6 +28,7 @@ const Quest = (() => {
       // What you checked before deciding: the copy that checked more counts.
       for (const [id, l] of Object.entries(q.looks || {})) if (Array.isArray(l) && Array.isArray(l[0]) && l[0].every(x => typeof x === 'string') && Number.isFinite(l[1])) { const o = n.looks[id]; if (!o || l[0].length > o[0].length || (l[0].length === o[0].length && l[1] < o[1])) n.looks[id] = [l[0].slice(0, 6), l[1]]; }
       for (const [k, d] of Object.entries(q.forgot || {})) if (validDay(d) && d > addDays(today(), -14) && !(n.forgot[k] >= d)) n.forgot[k] = d;   // words you said you had forgotten
+      for (const [k, r] of Object.entries(q.mix || {})) if (Array.isArray(r) && Number.isInteger(r[0]) && r[0] > 0 && Number.isInteger(r[1]) && validDay(r[2])) { const o = n.mix[k]; if (!o || r[0] > o[0] || (r[0] === o[0] && r[2] > o[2])) n.mix[k] = [r[0], Math.max(0, Math.min(r[1], 4)), r[2]]; }   // pairs told apart: more rounds count
       for (const [w, d] of Object.entries(q.met || {})) if (validDay(d) && (!n.met[w] || d < n.met[w])) n.met[w] = d;   // words first met before a scene
       for (const [k, s] of Object.entries(q.best || {})) if (Number.isFinite(s) && s > 0) n.best[k] = Math.min(n.best[k] || Infinity, s);
       if (Number.isInteger(q.won)) n.won = Math.max(n.won, q.won);
@@ -177,7 +178,7 @@ const Quest = (() => {
     const hard = (cardOf(key).lapses || 0), g = ok && !it.hinted && !it.partial ? 3 : 1, event = recordAnswer(it, g, key);
     schedule(key, g, it, event);
     const c = cardOf(key), gap = daysBetween(today(), c.due);
-    if (g > 1 && !pick) proud(x, hard);
+    if (g > 1 && !pick) proud(key, hard);
     if (pick && ok && gap > 1) c.due = addDays(today(), Math.max(1, Math.round(gap * 0.7)));
     logReview(g > 1);
     session.done++;
@@ -222,8 +223,14 @@ const Quest = (() => {
     $('modal').hidden = false; $('own-hook').focus();
   }
   function saveHook(key) { data().hooks[key] = [$('own-hook').value.trim().slice(0, 300), Date.now()]; saveData(); $('modal').hidden = true; if (session) renderSession(); }
-  // The end screen opens with the hardest thing you remembered.
-  function proud(x, lapses) { if (lapses >= 3 && lapses > (session.proud?.n || 0)) session.proud = { w: x.w || x.kanji, r: x.w ? x.r : '', n: lapses }; }
+  // The session ends with the card of the hardest thing you remembered: naming the word alone does not make it stick.
+  function proud(key, lapses) { if (lapses >= 3 && lapses > (session.proud?.n || 0)) session.proud = { key, n: lapses }; }
+  function proudCard() {
+    const { key, n } = session.proud || {}, type = !key ? '' : key.startsWith('v:') ? 'vocab' : key.startsWith('g:') ? 'grammar' : key.startsWith('c:') ? 'part' : 'kanji', x = key && lookup(type, key);
+    if (!x) return '';
+    const own = ownHook(key, cardOf(key)), mine = !!data().hooks[key]?.[0];
+    return `<div class="eyebrow">Missed ${n} times · remembered today ✓</div>${lessonHtml({ type, x }, mine ? own : '')}${mine ? '' : own}`;
+  }
   // Another tab may have moved on: take its answers in before grading. False: the page is about to reload.
   function fresh() { try { return readOtherTab() !== false; } catch { storageOk = false; return true; } }
 
@@ -431,7 +438,7 @@ const Quest = (() => {
     // Fewer new cards while many are still waiting for a check.
     const fresh = lessons(waiting > 25 ? 4 : 5, 0), verbs = typeof conjItems === 'function' ? conjItems(2) : [], test = practice();
     const gate = gates.map(x => Object.assign(grammarQuiz(x.x, 'order'), { gate: true }));
-    const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 3), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it,
+    const queue = [m && m.it, ...recall.slice(0, 4), ...fresh.slice(0, 3), ...gate.slice(0, 1), ...verbs.slice(0, 1), r && r.it, mixItem(),
       ...recall.slice(4), ...fresh.slice(3), ...gate.slice(1), ...verbs.slice(1), test].filter(Boolean);
     if (hard.length >= 4) queue.push({ type: 'boss', mode: 'play', boss: played() % 3 + 1, keys: shuffle(hard.map(x => x.key)), hp: hard.length, max: hard.length, hearts: 5, miss: [], again: [] });
     queue.push({ type: 'find', mode: 'play', n: 1 });
@@ -465,16 +472,86 @@ const Quest = (() => {
   }
 
   // ---------- screens ----------
-  const mine = it => ['match', 'boss', 'find', 'story'].includes(it?.type);
+  const mine = it => ['match', 'boss', 'find', 'story', 'mix'].includes(it?.type);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   function draw(it, frame) {
     clearInterval(clock);
     if (it.type === 'match') return drawMatch(it, frame);
     if (it.type === 'boss') return drawBoss(it, frame);
     if (it.type === 'find') return drawFind(it, frame);
+    if (it.type === 'mix') return drawMix(it, frame);
     return drawStory(it, frame);
   }
   const secs = ms => (ms / 1000).toFixed(1);
+  // ---------- two you mix up ----------
+  // A pair you take for each other, asked side by side: in a sentence, alone in kanji and (named pairs) by sound in another form. One pair a
+  // session, at growing gaps (quest.mix[pair] = [rounds, clean rounds in a row, last day]). Nothing is graded: picking one of two proves little.
+  const MIX_GAP = [1, 3, 7, 21, 60];
+  function sides(pair) {
+    const [a, b] = String(pair).split('|'), x = BY_WORD[a] && BY_WORD[b] ? [BY_WORD[a], BY_WORD[b]] : BY_KANJI[a] && BY_KANJI[b] ? [BY_KANJI[a], BY_KANJI[b]] : null;
+    return x && { x, word: !!x[0].w, same: !!x[0].w && x[0].r === x[1].r };
+  }
+  function mixPairs() {   // the pairs you named, then kanji you picked wrongly, then words missed often that have a near twin
+    const out = new Map(), miss = v => (cardOf('v:' + v.w)?.lapses || 0) + (v.ki ? cardOf(v.ki)?.lapses || 0 : 0), add = (a, b, n) => { const k = pairKey(a, b); if (sides(k) && n > (out.get(k) || 0)) out.set(k, n); };
+    for (const v of VOCAB) if (v.nc && cardOf('v:' + v.w)) for (const w of v.nc.other.split('・')) if (BY_WORD[w] && cardOf('v:' + w)) { const n = v.nc.ask === w ? 1000 : miss(v) + miss(BY_WORD[w]); if (n >= 4) add(v.w, w, n); }
+    for (const k of [...Object.keys(appData.confusions), ...Object.keys(appData.cards).filter(k => k.startsWith('p:')).map(k => k.slice(2))]) { const [a, b] = k.split('|'); if (BY_KANJI[a] && BY_KANJI[b] && cardOf(a) && cardOf(b)) add(a, b, 500); }
+    return [...out].filter(([k]) => { const r = data().mix?.[k]; return !r || daysBetween(r[2], today()) >= MIX_GAP[r[1]]; }).sort((a, b) => b[1] - a[1]).map(a => a[0]);
+  }
+  const mixItem = (pair = mixPairs()[0]) => pair && sides(pair) ? { type: 'mix', mode: 'play', pair, q: shuffle([...(pairKeys(pair) ? [[0, 'e'], [1, 'e']] : []), [0, 's'], [1, 's'], [0, 'k'], [1, 'k']]), i: 0, miss: 0, chosen: null, met: !!data().mix?.[pair] } : null;
+  // The card of a named pair: what you hear differently (つくる, つかう), one picture with both, and what it stands for. It comes
+  // before the questions, after every answer and from the cards of both words.
+  function pairKeys(pair) { const s = sides(pair), k = s?.word && s.x[0].nc?.key; return k && s.x.every(v => k[v.w]) ? k : null; }
+  const lit1 = (r, i) => [...r].map((c, j) => j === i ? `<mark>${esc(c)}</mark>` : esc(c)).join('');
+  function pairCard(pair, me) {
+    const s = sides(pair), k = pairKeys(pair), te = v => conjugate(v)?.te?.[1];
+    return `<div class="pair-card"><img class="card-img" src="${esc(s.x[0].nc.img)}" data-kanji="${esc('m:' + pair)}" alt="One picture for both words" onerror="imgFallback(this)">
+      ${s.x.map(v => `<div class="${v === me ? 'me' : ''}"><b lang="ja">${lit1(v.r, k[v.w][0])}</b><span><b>${esc(short(v))}</b> <span lang="ja">${esc(v.w)}</span><br>${esc(k[v.w][1]).replace(/[A-Z]{3,}/, '<em>$&</em>')}</span>${sayBtn(sayText(v.w, v.r), 'Play ' + v.w)}</div>`).join('')}
+      <p>It stays in every form: <span lang="ja">${s.x.map(v => lit1(te(v) || v.r, k[v.w][0])).join(' · ')}</span></p></div>`;
+  }
+  function showPair(pair) { if (pairKeys(pair)) { showModal('', `<h2>Tell these two apart</h2>${pairCard(pair)}`); document.querySelector('#modal .eyebrow').textContent = 'Easy to mix up'; } }
+  function mixNote({ x, word }) {
+    if (word) return (x.filter(v => v.nc && v.nc.other.split('・').includes(x[v === x[0] ? 1 : 0].w)).sort((a, b) => a.nc.other.length - b.nc.other.length)[0]?.nc.note) || '';
+    const g = groupsOf(x[0].kanji).find(g => g.kanji.includes(x[1].kanji));
+    return g ? x.map(k => `${k.kanji} ${(g.tips || {})[k.kanji] || k.keyword}`).join('. ') + '.' : '';
+  }
+  function drawMix(it, frame) {
+    const s = sides(it.pair), [at, how] = it.q[it.i], me = s.x[at], shown = it.chosen != null, name = x => s.word ? x.w : x.kanji, mean = x => s.word ? short(x) : x.keyword;
+    const note = mixNote(s), line = note ? `<div class="g-contrast"><span lang="ja">${esc(note).replace(/([.。]) (?=[^ ]*[\u3040-\u30ff\u4e00-\u9fff])/g, '$1<br>')}</span></div>` : '';
+    const both = pairKeys(it.pair);
+    if (!it.met && both) return frame(`<div class="eyebrow">They sound alike</div><h2>Tell these two apart</h2>${pairCard(it.pair)}`, '<div class="row one"><button class="ans next" id="mix-go">Try it</button></div>');
+    if (!it.met) return frame(`<div class="eyebrow">Easy to mix up</div><h2>Tell these two apart</h2><div class="match-list mix-two">${s.x.map(x => `<div><b lang="ja">${s.word ? rubyHtml(x.w, x.r) : esc(x.kanji)}</b><span>${esc(mean(x))}</span>${s.word ? sayBtn(sayText(x.w, x.r), 'Play ' + x.w) : ''}</div>`).join('')}</div>${line}`,
+      '<div class="row one"><button class="ans next" id="mix-go">Try it</button></div>');
+    // What is asked: the sentence with the word missing (or its meaning), then the word alone. Answers in hiragana, unless both sound the same.
+    let ask, pick = s.word && !s.same ? x => x.r : name, done = '';
+    if (s.word && how === 's') {
+      const g = (it.g ||= {})[at] ||= RailPath.gapFor(me, (data().mix?.[it.pair]?.[0] || 0) + at) || ['', '', 0];
+      ask = g[0] && GL[g[0]] ? `<div class="g-q gap" lang="ja">${shown ? glossHtml(g[0]) : RailPath.gapHtml(g, me)}</div><p>${esc(g[1])}</p>` : `<h2>${esc(mean(me))}</h2>`;
+    } else if (how === 'e') {   // only the sound, in a form that hides the ending: つくって, つかいます
+      const forms = conjugate(me) || {}, f = ['te', 'masu', 'ta', 'nai', 'tara'].filter(f => forms[f]), say = f.length ? forms[f[((data().mix?.[it.pair]?.[0] || 0) + it.i) % f.length]] : [me.w, me.r];
+      ask = `<div class="rail-glyph" lang="ja" style="--letters:${[...say[1]].length}">${esc(say[1])}</div>${shown ? '' : '<p>Make or use?</p>'.replace('Make or use', esc(s.x.map(v => short(v).replace(/^to /, '')).join(' or ').replace(/^./, c => c.toUpperCase())))}`; pick = mean;
+      if (!shown && it.heard !== it.i) { it.heard = it.i; autoSpeak(say[1]); }
+    } else if (s.word) { ask = `<div class="rail-glyph" lang="ja" style="--letters:${Math.max(3, [...me.w].length)}">${esc(me.w)}</div>${shown ? '' : `<p>${s.same ? 'What does it mean?' : 'How do you read it?'}</p>`}`; if (s.same) pick = mean; }
+    else { const v = how === 's' && (me.vocab || []).find(v => v.w.length > 1 && v.w.includes(me.kanji) && !v.w.includes(s.x[1 - at].kanji));
+      ask = v ? `<div class="g-q gap" lang="ja">${esc(shown ? v.w : v.w.replaceAll(me.kanji, '〇'))}</div><p><span lang="ja">${esc(v.r)}</span> · ${esc(v.m)}</p>` : `<h2>${esc(mean(me))}</h2>`; }
+    if (shown && both) done = pairCard(it.pair, me);
+    else if (shown) done = `<p class="mix-right"><b lang="ja">${s.word ? rubyHtml(me.w, me.r) : esc(me.kanji)}</b> ${esc(mean(me))}</p>${RailPath.hookFor({ type: s.word ? 'vocab' : 'kanji', x: me, bare: true }).replace(/<button class="small-btn own-edit"[\s\S]*?<\/button>/, '')}${it.chosen !== at ? line : ''}`;
+    frame(`<div class="eyebrow">Tell them apart · ${it.q.length - it.i - (shown ? 1 : 0)} to go</div>${ask}<div class="boss-opts">${s.x.map((x, i) => `<button class="tile${shown ? (i === at ? ' got' : i === it.chosen ? ' bad' : ' gone') : ''}" data-which="${i}" ${shown ? 'disabled' : ''} lang="${how === 'e' || (s.same && how === 'k') ? 'en' : 'ja'}"><span>${esc(pick(x))}</span></button>`).join('')}</div>${done}`,
+      shown ? '<div class="row one"><button class="ans next" id="mix-next">Next</button></div>' : '');
+    if (shown && !it.said) { it.said = true; if (s.word) autoSpeak(sayText(me.w, me.r)); }
+  }
+  function pickMix(i) {
+    const it = session?.queue[session.i]; if (it?.type !== 'mix' || it.chosen != null || !fresh()) return;
+    it.chosen = i; if (i !== it.q[it.i][0]) { it.miss++; if (it.q.length < 10) it.q.push(it.q[it.i]); }   // a wrong one is asked again at the end, up to ten questions in all
+    drawnItem = null; renderSession();
+  }
+  function nextMix() {
+    const it = session?.queue[session.i]; if (it?.type !== 'mix' || it.chosen == null) return;
+    it.chosen = null; it.said = false; stopAudio(); drawnItem = null;
+    if (++it.i < it.q.length) return renderSession();
+    const all = data().mix ||= {}, r = all[it.pair] || [0, 0]; all[it.pair] = [r[0] + 1, it.miss ? 0 : Math.min(r[1] + 1, 4), today()]; saveData(); next();
+  }
+  // A word in a result list opens its card: picture, story and examples.
+  const openRow = v => `<button class="row-word" data-v="${esc(v.w)}" aria-label="${esc(v.w)}: open its card"><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span><i aria-hidden="true">›</i></button>`;
   function drawMatch(it, frame) {
     const done = it.ok.length === it.keys.length, board = it.hard ? it.by + '8' : it.by, best = data().best[board];
     it.t0 = Date.now() - it.ms;
@@ -486,7 +563,7 @@ const Quest = (() => {
     frame(`<div class="eyebrow">Speed match${it.hard && !done ? ` · ${it.ok.length} of ${it.keys.length}` : ''}</div>
       <h2>${done ? `${secs(it.ms)} seconds${it.record ? ' · new best!' : ''}` : it.by === 'r' ? 'Match each word to its reading' : 'Match each word to its meaning'}</h2>
       ${done ? '' : `<div class="match-top"><span id="match-clock">${secs(it.ms)} s</span>${combo}<span>${best ? `Best ${secs(best)} s` : 'Set your first time'}</span></div>`}
-      ${done ? `<div class="match-list">${it.keys.map((k, i) => { const v = wordOf(k); return `<div${it.mix?.[i] ? ' class="mixed"' : ''}><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span>${it.miss.includes(i) ? `<small>${it.mix?.[i] ? `not <span lang="ja">${esc(it.mix[i])}</span> · ` : ''}comes back in a moment</small>` : '<small>✓</small>'}</div>`; }).join('')}</div>`
+      ${done ? `<div class="match-list">${it.keys.map((k, i) => { const v = wordOf(k); return `<div${it.mix?.[i] ? ' class="mixed"' : ''}>${openRow(v)}${it.miss.includes(i) ? `<small>${it.mix?.[i] ? `not <span lang="ja">${esc(it.mix[i])}</span> · ` : ''}comes back in a moment</small>` : '<small>✓</small>'}</div>`; }).join('')}</div>`
         : `<div class="tiles${it.hard ? ' hard' : ''}"><div>${it.left.map(i => tile('l', i)).join('')}</div><div>${it.right.map(i => tile('r', i)).join('')}</div></div>`}`,
       done ? '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>' : '');
     if (!done) clock = setInterval(() => { const el = document.getElementById('match-clock'); if (!el || document.hidden) return el || clearInterval(clock); el.textContent = secs(Date.now() - it.t0) + ' s'; }, 100);
@@ -563,15 +640,15 @@ const Quest = (() => {
       if (!it.closed) { it.closed = true; if (won) data().won++; saveData(); }
       return frame(`${scene(won ? 'down' : '')}<h2>${won ? 'You won your words back!' : `${esc(en.split(',')[0])} got away`}</h2>
         <p>${won ? `${it.miss.length ? `${it.max - it.miss.length} from memory, ${it.miss.length} on the second try. Those come back tomorrow.` : 'All of them from memory.'}` : `${it.max - it.miss.length} word${it.max - it.miss.length === 1 ? ' is' : 's are'} yours. The others will be easier next time.`}</p>
-        ${it.miss.length ? `<div class="match-list">${it.miss.map(k => { const v = wordOf(k); return `<div><b lang="ja">${furiHtml(v.w, v.r)}</b><span>${esc(short(v))}</span></div>`; }).join('')}</div>` : ''}`,
+        ${it.miss.length ? `<div class="match-list">${it.miss.map(k => { const v = wordOf(k); return `<div>${openRow(v)}</div>`; }).join('')}</div>` : ''}`,
         '<div class="row one"><button class="ans next" id="game-next">Continue</button></div>');
     }
     const q = ask(it), v = wordOf(q.key), word = (html, cls = '') => `<div class="rail-glyph boss-word ${cls}" lang="ja" style="--letters:${Math.max(3, Math.min(9, [...v.w].length))}">${html}</div>`;
     const full = `${word(furiHtml(v.w, v.r))}<p><span lang="ja">${esc(v.r)}</span> · <b>${esc(short(v))}</b> ${sayBtn(sayText(v.w, v.r))}</p>`;
     if (picks(q)) {   // winning a word back
       const shown = it.chosen != null, ok = shown && q.opts[it.chosen] === q.right;
-      return frame(`${scene(shown ? (ok ? 'hit' : 'laugh') : '')}${shown ? full : `${word(q.by === 'r' ? esc(v.w) : front(v))}<p>Win it back: ${q.by === 'r' ? 'how do you read it?' : 'what does it mean?'}</p>`}
-        <div class="boss-opts">${q.opts.map((o, i) => `<button class="tile${shown ? (o === q.right ? ' got' : i === it.chosen ? ' bad' : '') : ''}" data-boss="${i}" ${shown ? 'disabled' : ''} ${q.by === 'r' ? 'lang="ja"' : ''}><span>${esc(o)}</span></button>`).join('')}</div>`,
+      return frame(`${scene(shown ? (ok ? 'hit' : 'laugh') : '', shown)}${shown ? full : `${word(q.by === 'r' ? esc(v.w) : front(v))}<p>Win it back: ${q.by === 'r' ? 'how do you read it?' : 'what does it mean?'}</p>`}
+        ${shown ? RailPath.hookFor({ type: 'vocab', x: v }) : ''}<div class="boss-opts">${q.opts.map((o, i) => `<button class="tile${shown ? (o === q.right ? ' got' : i === it.chosen ? ' bad' : '') : ''}" data-boss="${i}" ${shown ? 'disabled' : ''} ${q.by === 'r' ? 'lang="ja"' : ''}><span>${esc(o)}</span></button>`).filter((_, i) => !shown || q.opts[i] === q.right || i === it.chosen).join('')}</div>`,
         shown ? `<div class="row one"><button class="ans ${ok ? 'good' : 'again'}" id="boss-next">${ok ? 'Won back · next' : 'Next'}</button></div>` : '');
     }
     const say = q.by === 'say', kana = [...v.r], pic = it.hint ? RailPath.pictureFor({ type: 'vocab', x: v }) : '';
@@ -804,9 +881,11 @@ const Quest = (() => {
   // ---------- clicks ----------
   function click(t) {
     if (t.dataset.tile) return tapTile(t.dataset.tile), true;
+    if (t.dataset.which) return pickMix(+t.dataset.which), true;
     if (t.dataset.boss) return strike(+t.dataset.boss), true;
     if (t.dataset.hook) return editHook(t.dataset.hook), true;
     if (t.id === 'hook-save') return saveHook(t.dataset.key), true;
+    if (t.id === 'proud-done') { if (session) { session.proudSeen = true; stopAudio(); drawnItem = null; renderSession(); } return true; }
     if (t.id === 'guess-done') { if (session) { session.guessed = true; drawnItem = null; renderSession(); } return true; }
     if (t.dataset.check) return answerCheck(+t.dataset.check), true;
     if (t.dataset.path) return choose(+t.dataset.path), true;
@@ -842,6 +921,8 @@ const Quest = (() => {
         else { const i = m.q.shift(); if (t.id === 'meet-miss') m.q.push(i); m.open = false; if (!m.q.length) meetDone(it); }
         stopAudio(); drawnItem = null; renderSession(); return true;
       }
+      case 'mix-go': if (it?.type === 'mix') { it.met = true; drawnItem = null; renderSession(); } return true;
+      case 'mix-next': return nextMix(), true;
       case 'boss-next': return strikeNext(), true;
       case 'story-next': if (it?.type === 'story') { it.at++; stopAudio(); renderSession(); } return true;
       case 'story-voice': try { localStorage.setItem('kanji_srs_voice', voiceOn() ? '0' : '1'); } catch { /* private window */ }
@@ -870,7 +951,9 @@ const Quest = (() => {
   function finish(frame) {
     clearInterval(clock);
     if (session.scene) return frame(`<div class="eyebrow">Story</div><h2>Next scene: one session away</h2>${dots()}${guessHtml(upcoming())}`, '<div class="row one"><button class="ans next" id="s-finish">Back to today</button></div>', true);
-    // First the cliffhanger, on a screen of its own; then the day.
+    // First the hardest word you remembered, with its card; then the cliffhanger, on a screen of its own; then the day.
+    const hardest = session.proudSeen ? '' : proudCard();
+    if (hardest) return frame(hardest, '<div class="row one"><button class="ans next" id="proud-done">Continue</button></div>', true);
     const tease = upcoming();
     if (tease?.guess && !session.guessed) {
       const made = guessed(tease) != null;
@@ -883,9 +966,8 @@ const Quest = (() => {
     const boss = session.history?.find(x => x.type === 'boss');
     frame(`<div class="eyebrow">Session ${n} complete</div>
       ${won.length ? Rally.won(won) : `<h2>${full ? 'That’s today done' : n === 1 ? 'One session down' : 'Nicely played'}</h2>`}
-      ${session.proud ? `<div class="proud"><b lang="ja">${session.proud.r ? furiHtml(session.proud.w, session.proud.r) : esc(session.proud.w)}</b><span>Missed ${session.proud.n} times before.<br>Remembered today.</span></div>` : ''}
       ${dots(n)}
-      ${session.proud ? '' : `<div class="leg-sum"><div><b>${session.done}</b><small>answers</small></div>${t?.n ? `<div><b>${Math.round(t.ok / t.n * 100)}%</b><small>right in games</small></div>` : ''}${boss ? `<div><b>${boss.max - boss.miss.length}/${boss.max}</b><small>from memory</small></div>` : ''}</div>`}
+      <div class="leg-sum"><div><b>${session.done}</b><small>answers</small></div>${t?.n ? `<div><b>${Math.round(t.ok / t.n * 100)}%</b><small>right in games</small></div>` : ''}${boss ? `<div><b>${boss.max - boss.miss.length}/${boss.max}</b><small>from memory</small></div>` : ''}</div>
       ${next ? `<div class="next-up"><img src="images/story/${next.id}.jpg" alt=""><div><small>${full ? 'Tomorrow' : 'Next'} · ${chapter(next)}</small><b lang="ja">？？？</b>${next.guess ? `<em>${esc(next.guess[0])}</em>` : ''}</div></div>` : scenes().length ? '<p>You’ve reached the end of this part of the story. Your sessions go on; new scenes are added in an update.</p>' : ''}
       <p role="status">${!storageOk ? 'Storage unavailable. Back up from More.' : full ? 'You can stop here. Anything more is a bonus.' : `You can stop here: today counts. ${g - n} more for the full day.`}</p>`,
       full ? '<div class="row two"><button class="ans skip" id="leg-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
@@ -914,5 +996,5 @@ const Quest = (() => {
       <small id="sync-line" role="status">${message}</small>
     </section>`;
   }
-  return { blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get team() { return team; }, loadTeam, loadNear, hardBoard, alike, fits, answerText, hunt, meter, current, chapter, upcoming, lastRead, get chat() { return team ? [chatGot(), team.chat.lines.length] : null; }, get read() { return bothStories().flatMap(x => x.scenes).filter(s => data().read[s.id]).length; } };
+  return { sides, showPair, pairKeys, mixPairs, mixItem, blank, merge, forgot, practice, examReady, load, start, draw, mine, missed, click, home, finish, open, dots, legs, goal, build, script, canGrade, short, storyWords, lessons, find, openBox, get items() { return allItems(); }, played, proud, tomorrow, still, ownHook, pace, gentle, easing, ahead, get finds() { return allItems().filter(has).length; }, get story() { return story; }, get team() { return team; }, loadTeam, loadNear, hardBoard, alike, fits, answerText, hunt, meter, current, chapter, upcoming, lastRead, get chat() { return team ? [chatGot(), team.chat.lines.length] : null; }, get read() { return bothStories().flatMap(x => x.scenes).filter(s => data().read[s.id]).length; } };
 })();

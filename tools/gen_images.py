@@ -275,7 +275,9 @@ def simple_prompt(card):
 
 
 def generate(card, model, quality, suffix=''):
-    if card.get('grammar'):   # a grammar point's memory hook
+    if card.get('pair'):   # two words that are mixed up, in one picture
+        name, out, text, key = Path(card['img']).name, WOUT, f"{STYLE}\n\nScene: {card['picture']}", card['pair']
+    elif card.get('grammar'):   # a grammar point's memory hook
         name, out, text, key = f"{card['id']}.jpg", GROUT, f"{STYLE}\n\nScene: {depict(card['mn']['picture'])}\nThe idea to convey is '{card['meaning'].split(';')[0]}'.", card['id']
     elif card.get('partcard'):   # a part card
         name, out, text, key = f"{ord(card['kanji']):x}.jpg", POUT, f"{STYLE}\n\nScene: {depict(card['picture'])}\nThe idea to convey is '{card['keyword']}'.", card['kanji']
@@ -321,6 +323,7 @@ def main():
     g.add_argument('--features', action='store_true', help='one picture per kanji in each look-alike group (its distinguishing feature)')
     g.add_argument('--words', action='store_true', help='every word with a memory hook but no picture yet')
     g.add_argument('--word', help='specific words, comma-separated, e.g. 賃貸,桜')
+    g.add_argument('--pairs', action='store_true', help='one picture for two words that are mixed up (data/word_twins.json, picture), if it has none yet')
     g.add_argument('--parts', action='store_true', help='part cards without a picture')
     g.add_argument('--grammar', action='store_true', help='grammar points with a memory hook but no picture')
     g.add_argument('--leeches', metavar='PROGRESS_JSON', help='cards missed 3+ times, from a progress download')
@@ -349,6 +352,9 @@ def main():
     if a.grammar:
         GROUT.mkdir(parents=True, exist_ok=True)
         jobs = [(dict(g, grammar=True), a.quality, '') for g in grammar if (g.get('mn') or {}).get('picture') and not g.get('img')]
+    elif a.pairs:
+        tw = json.loads((ROOT / 'data' / 'word_twins.json').read_text(encoding='utf8'))
+        jobs = [(dict(t, pair=w), a.quality, '') for w, t in tw.items() if t.get('picture') and not (ROOT / t['img']).exists()]
     elif a.parts:
         POUT.mkdir(parents=True, exist_ok=True)
         pc = json.loads((ROOT / 'data' / 'part_cards.json').read_text(encoding='utf8'))
@@ -387,7 +393,7 @@ def main():
                 done += 1
                 if a.grammar:
                     by_gid[k]['img'] = rel
-                elif a.parts:
+                elif a.parts or a.pairs:
                     pass   # build_parts.py picks up images/parts/<code>.jpg
                 elif a.features:
                     by_group[k[0]]['mn'][k[1]]['img'] = rel
@@ -403,7 +409,7 @@ def main():
 
     if a.grammar:
         GRAMMAR.write_text(json.dumps(grammar, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
-    elif a.parts:
+    elif a.parts or a.pairs:
         pass
     elif a.groups or a.features:
         GROUPS.write_text(json.dumps(groups, ensure_ascii=False, indent=1), encoding='utf8')
@@ -411,7 +417,7 @@ def main():
         VOCAB.write_text(json.dumps(vocab, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
     elif not a.test:
         DECK.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
-    if not a.test and not a.parts and not a.groups and not a.features and done:   # remember which hook each picture shows
+    if not a.test and not a.parts and not a.pairs and not a.groups and not a.features and done:   # remember which hook each picture shows
         import hook_pictures
         lost = {k for k, _ in failed}
         drawn = {('g:' + j[0]['id']) if a.grammar else ('v:' + j[0]['w']) if (a.words or a.word) else j[0]['kanji'] for j in jobs if (j[0].get('id') if a.grammar else j[0].get('w') or j[0].get('kanji')) not in lost}

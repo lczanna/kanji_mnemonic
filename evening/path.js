@@ -266,9 +266,21 @@ const RailPath = (() => {
     const src = type === 'vocab' ? (pk ? pk.image : x.img) : type === 'grammar' ? x.img : x.image;
     const id = type === 'vocab' ? (pk ? pk.kanji : x.id) : type === 'grammar' ? 'g:'+x.id : type === 'part' ? 'c:'+x.kanji : x.kanji;
     const text = type === 'vocab' ? wordHook(x) : type === 'grammar' ? (x.mn ? hookHtml(x.mn.hook,x.pattern).html : '') : storyHtml(x.story || '');
-    if (!src && !text) return own;
-    return `<div class="rail-hook">${own}${src ? `<img class="card-img small" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}
-      ${text ? `<div class="story">${text}</div>` : ''}</div>`;
+    const near = it.bare ? '' : mixLine(it);
+    if (!src && !text) return own + near;
+    const written = own.includes('own-hook');   // your own hook comes before the picture, the button to write one after it
+    return `<div class="rail-hook">${written ? own : ''}${src ? `<img class="card-img small" src="${esc(src)}" data-kanji="${esc(id)}" alt="Picture for the memory hook" loading="lazy" onerror="imgFallback(this)">` : ''}
+      ${text ? `<div class="story">${text}</div>` : ''}${near}${written ? '' : own}</div>`;
+  }
+  // The word it is easily taken for, when you have met that one too: 作る or 使う.
+  function mixLine({x,type}) {
+    const v = type === 'vocab' ? x : type === 'kanji' ? VOCAB.find(v=>v.ki === x.kanji && v.nc) : null;
+    return v?.nc && v.nc.other.split('・').some(w=>appData.cards['v:'+w]) ? `<div class="g-contrast"><span class="tag">NOT</span> <span lang="ja">${kanjiLinks(v.nc.other)}</span> · <span>${esc(v.nc.note)}</span>${v.nc.key && Quest.pairKeys(pairKey(v.w,v.nc.ask)) ? ` <button class="small-btn" data-pair="${esc(pairKey(v.w,v.nc.ask))}">See both side by side</button>` : ''}</div>` : '';
+  }
+  // A kanji's readings as you would say them: サク・サ・つく（る）, each stem once (not つく.る · つく.り · -づく.り).
+  function readings(k) {
+    const seen = new Set(), kun = (k.kun || []).map(r=>r.replace(/-/g,'').split('.')).filter(([s])=>{ const key = soften(s); return !seen.has(key) && seen.add(key); });
+    return [...(k.on || []),...kun.map(([s,e])=>e ? `${s}（${e}）` : s)].join(' · ');
   }
   // Only the picture, with no words: a hint before the answer.
   function pictureFor(it) {
@@ -293,7 +305,7 @@ const RailPath = (() => {
     const front = word ? (it.task === 'read' ? x.w : x.r) : type === 'grammar' ? x.pattern : x.kanji;
     const ask = kanji || it.task === 'read' ? 'Recall a reading and the meaning.' :
       type === 'part' ? 'What does this part represent?' : 'What does this mean?';
-    const reading = word ? x.r : kanji ? [...x.on,...x.kun].join(' · ') : '';
+    const reading = word ? x.r : kanji ? readings(x) : '';
     if (it.gap && !GL[it.gap[0]]) delete it.gap;   // its sentence hasn't loaded (a resumed session): the plain word will do
     const gloss = word ? x.m : type === 'grammar' ? x.meaning : x.keyword;
     const shown = session.revealed;
@@ -360,5 +372,5 @@ const RailPath = (() => {
       quest ? '<div class="row two"><button class="ans skip" id="s-finish">Done for now</button><button class="ans next" id="trip-again">Another 2 min</button></div>' : goal.reached ? '<div class="row two"><button class="ans skip" id="trip-again">One more</button><button class="ans next" id="s-finish">Done for today</button></div>'
         : '<div class="row two"><button class="ans skip" id="s-finish">Stop for now</button><button class="ans next" id="trip-again">Next trip</button></div>',true);
   }
-  return {home,start,duePool,gapHtml,hookFor,pictureFor,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
+  return {home,start,duePool,gapHtml,gapFor,readings,hookFor,pictureFor,dayGoal,draw,answer,finish,refresh,afterGrade,practiceCard,getQuestion,syncMessage};
 })();
